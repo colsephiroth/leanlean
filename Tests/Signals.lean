@@ -246,7 +246,7 @@ theorem lets_through {is : List Instr} {stack : Nat} (small : stack < 2 ^ 31) (o
     Returns linux (assemble is ++ Instr.ret.bytes) x x stack := by
   refine Works.returns (far := False) ⟨?_, fun _ h => h, rfl⟩ rfl (.regs (show 1 ≤ 6 by decide)) small ⟨trivial, trivial⟩ trivial
   rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, ⟨fresh, slip⟩, apart, room, -, -⟩ -
-  have begins : c.pc = place := begins
+  replace begins : c.pc = place := begins.trans (BitVec.add_zero _)
   have came : c.r rdi = x.toBitVec := Option.some.inj (argument.words 0 (show 0 < 1 by decide))
   generalize hw : assemble is ++ Instr.ret.bytes = whole at *
   let mine : Word → Prop := fun a => (Passed.memory x : Piece).Has a ∨ linux.Free x c stack a

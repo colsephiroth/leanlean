@@ -2,46 +2,45 @@
 
 `python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**30 of 181 programs compile whole, and 196 of their 527 functions. 1097 of 1097 calls give the same answer as Lean's own code.**
+**34 of 181 programs compile whole, and 215 of their 527 functions. 1219 of 1219 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 54 | 38 | 113 | Compiling takes too long, or too much memory |
-| 34 | 15 | 95 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 25 | 10 | 34 | Something else |
-| 21 | 8 | 32 | The compiler's own proof doesn't check |
-| 13 | 3 | 19 | Types that it can't describe yet |
-| 12 | 7 | 15 | Pieces of strings, and their bytes |
+| 59 | 42 | 125 | Compiling takes too long, or too much memory |
+| 32 | 13 | 64 | Something else |
+| 23 | 9 | 38 | The compiler's own proof doesn't check |
+| 16 | 9 | 24 | Pieces of strings, and their bytes |
+| 14 | 3 | 20 | Types that it can't describe yet |
+| 11 | 5 | 16 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
-| 7 | 4 | 12 | Seeing that a function ends, when it isn't one plain number that gets smaller |
-| 7 | 3 | 11 | Ranges like `1...=n`, and iterators like `xs.iter` |
-| 6 | 3 | 14 | Making a `ByteArray` or a `FloatArray` |
-| 5 | 1 | 12 | A `match` where it can't rule out a case, or a condition that it can't prove |
-| 4 | 2 | 6 | A number that may not fit in a register, from another function |
-| 4 | 3 | 5 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
+| 8 | 3 | 25 | A `match` where it can't rule out a case, or a condition that it can't prove |
+| 6 | 4 | 16 | Making a `ByteArray` or a `FloatArray` |
+| 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
+| 5 | 3 | 6 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
+| 4 | 1 | 5 | A number that may not fit in a register, from another function |
 | 4 | 2 | 8 | `TreeMap` and `TreeSet` |
 | 3 | 2 | 4 | Fractions, `Rat` |
-| 3 | 2 | 5 | Hash maps and hash sets, which need `USize` and a hash |
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
-| 2 | 0 | 2 | Functions that call each other |
-| 1 | 0 | 1 | `USize` |
+| 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
+| 2 | 2 | 4 | Hash maps and hash sets, which need `USize` and a hash |
 | 1 | 0 | 5 | Numbers with a decimal point, `Float` |
-| 1 | 1 | 1 | Too much to remember at once for the registers |
+| 1 | 0 | 2 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
 
 ## Where they're from
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 22 of 93 | 73 of 186 |
-| `compile` | 8 of 75 | 76 of 222 |
-| `compile_bench` | 0 of 13 | 47 of 119 |
+| `HumanEval` | 26 of 93 | 81 of 186 |
+| `compile` | 8 of 75 | 84 of 222 |
+| `compile_bench` | 0 of 13 | 50 of 119 |
 
 ## What compiles whole
 
 - HumanEval/HumanEval100
 - HumanEval/HumanEval102
+- HumanEval/HumanEval11
 - HumanEval/HumanEval114
 - HumanEval/HumanEval12
 - HumanEval/HumanEval139
@@ -58,9 +57,12 @@
 - HumanEval/HumanEval46
 - HumanEval/HumanEval49
 - HumanEval/HumanEval52
+- HumanEval/HumanEval56
 - HumanEval/HumanEval60
+- HumanEval/HumanEval61
 - HumanEval/HumanEval63
 - HumanEval/HumanEval66
+- HumanEval/HumanEval76
 - HumanEval/HumanEval8
 - compile/534
 - compile/arrayMk
@@ -96,11 +98,8 @@
 ## Compiling takes too long, or too much memory
 
 - HumanEval/HumanEval106, `f''`: too slow
-- HumanEval/HumanEval106, `f'`: too slow
 - HumanEval/HumanEval109, `countBreakPoints`: too slow
 - HumanEval/HumanEval109, `move_one_ball`: too slow
-- HumanEval/HumanEval11, `stringXor`: too slow
-- HumanEval/HumanEval110, `isExchangePossible`: too slow
 - HumanEval/HumanEval110, `VectorPair.exchanges`: too slow
 - HumanEval/HumanEval110, `VectorPair.exchange`: too slow
 - HumanEval/HumanEval115, `maxFill`: too slow
@@ -108,6 +107,7 @@
 - HumanEval/HumanEval119, `matchParens`: too slow
 - HumanEval/HumanEval122, `intToString`: too slow
 - HumanEval/HumanEval122, `addElements`: too slow
+- HumanEval/HumanEval126, `isSorted`: too slow
 - HumanEval/HumanEval127, `intersection`: too slow
 - HumanEval/HumanEval128, `prodSigns`: too slow
 - HumanEval/HumanEval130, `tri'`: too slow
@@ -125,6 +125,8 @@
 - HumanEval/HumanEval65, `reverse`: too slow
 - HumanEval/HumanEval65, `circularShift`: too slow
 - HumanEval/HumanEval84, `solve`: too slow
+- compile/arity_bug1, `Countdown.forM`: too slow
+- compile/arity_bug1, `main`: too slow
 - compile/array, `main`: too slow
 - compile/array_mark_linear, `main`: too slow
 - compile/array_mark_linear_copy, `main`: too slow
@@ -133,16 +135,19 @@
 - compile/bigctor, `Foo.yy10`: too slow
 - compile/bitvec_zero_counts, `check`: too slow
 - compile/bitvec_zero_counts, `main`: too slow
+- compile/bytearray_order, `random`: too slow
+- compile/bytearray_order, `boundaries`: too slow
 - compile/bytearray_order, `instBEqResults.beq`: too slow
 - compile/bytearray_order, `viaArray`: too slow
 - compile/bytearray_order, `report`: too slow
-- compile/bytearray_order, `boundaries`: too much memory
+- compile/bytearray_order, `main`: too slow
+- compile/bytearray_order, `exhaustive`: too much memory
 - compile/closure_bug1, `main`: too slow
 - compile/closure_bug1, `f`: too slow
 - compile/closure_bug2, `main`: too slow
 - compile/closure_bug2, `f`: too slow
-- compile/closure_bug3, `main`: too slow
 - compile/closure_bug3, `f`: too slow
+- compile/closure_bug3, `main`: too slow
 - compile/closure_bug4, `f`: too slow
 - compile/closure_bug4, `main`: too slow
 - compile/closure_bug5, `f`: too slow
@@ -153,26 +158,33 @@
 - compile/closure_bug7, `main`: too slow
 - compile/closure_bug8, `f`: too slow
 - compile/closure_bug8, `main`: too slow
-- compile/float_cases_bug, `main`: too slow
 - compile/lazylist, `main`: too slow
 - compile/nat_extended_gcd, `values`: too slow
+- compile/nat_extended_gcd, `main`: too slow
 - compile/nat_shiftl, `main`: too much memory
-- compile/nat_shiftr, `main`: too slow
+- compile/nat_shiftr, `main`: too much memory
 - compile/partial, `main`: too slow
 - compile/phashmap, `delLess`: too slow
 - compile/phashmap, `delOdd`: too slow
 - compile/phashmap, `mkMap`: too slow
 - compile/phashmap, `main`: too slow
 - compile/slice_order, `embed`: too slow
+- compile/slice_order, `boundaries`: too slow
 - compile/slice_order, `instBEqResults.beq`: too slow
 - compile/slice_order, `slicesOf`: too slow
 - compile/slice_order, `report`: too slow
-- compile/slice_order, `boundaries`: too much memory
+- compile/slice_order, `main`: too slow
+- compile/static_scalar_fields, `main`: too slow
+- compile/str, `main`: too slow
 - compile/strictAndOr, `main`: too slow
+- compile/trailingZeros, `check`: too slow
+- compile/trailingZeros, `main`: too slow
 - compile/trigraphs, `main`: too slow
+- compile/uint_fold, `main`: too slow
+- compile/vector_mark_linear, `main`: too slow
 - compile/vector_mark_linear, `shareUnmarked`: too much memory
+- compile/vector_mark_linear_copy, `main`: too slow
 - compile_bench/iterators, `longChainOfCombinators`: too slow
-- compile_bench/iterators, `isolatedDropWhile`: too slow
 - compile_bench/iterators, `isolatedSteppedRange`: too much memory
 - compile_bench/nat_lit, `main`: too slow
 - compile_bench/rbmap, `balance2`: too slow
@@ -208,124 +220,54 @@
 - compile_bench/workspaceSymbolsNewRanges, `stringInfo`: too slow
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.matchResult`: too slow
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore`: too slow
-
-## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
-
-- HumanEval/HumanEval121, `solution`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval123, `oddCollatz₂`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval130, `tri`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval55, `fib`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval69, `search`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval7, `filterBySubstring`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- HumanEval/HumanEval73, `smallestChange`: [partial] I can't look into '_private.Init.WFExtrinsicFix.0.WellFounded.opaqueFix'. It's marked partial, so Lean knows nothing about it.
-- compile/arity_bug1, `Countdown.forM`: [partial] I can't look into 'Countdown.forM'. It's marked partial, so Lean knows nothing about it.
-- compile/arity_bug1, `main`: [partial] I can't look into 'Countdown.forM'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `random`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `capacities`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `checkBoth`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `check`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `checkAll`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `exhaustive`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/bytearray_order, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/extractClosedMutualBlock, `even`: [partial] I can't look into 'even'. It's marked partial, so Lean knows nothing about it.
-- compile/extractClosedMutualBlock, `odd`: [partial] I can't look into 'odd'. It's marked partial, so Lean knows nothing about it.
-- compile/extractClosedMutualBlock, `main`: [partial] I can't look into 'odd'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.filter`: [partial] I can't look into 'LazyList.filter'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.iterate`: [partial] I can't look into 'LazyList.iterate'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `iota`: [partial] I can't look into 'LazyList.iterate'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.iterate₂`: [partial] I can't look into 'LazyList.iterate₂'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.interleave`: [partial] I can't look into 'LazyList.interleave'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.approx`: [partial] I can't look into 'LazyList.approx'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.head`: [partial] I can't look into 'LazyList.head'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.append`: [partial] I can't look into 'LazyList.append'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.join`: [partial] I can't look into 'LazyList.join'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.bind`: [partial] I can't look into 'LazyList.map'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.map`: [partial] I can't look into 'LazyList.map'. It's marked partial, so Lean knows nothing about it.
-- compile/lazylist, `LazyList.isEmpty`: [partial] I can't look into 'LazyList.isEmpty'. It's marked partial, so Lean knows nothing about it.
-- compile/nat_extended_gcd, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/nat_shiftl, `testBig`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/nat_shiftl, `test`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/nat_shiftr, `test`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/partial, `contains`: [partial] I can't look into 'contains'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap, `check2`: [partial] I can't look into 'Lean.PersistentHashMap.findAux'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap, `check`: [partial] I can't look into 'Lean.PersistentHashMap.findAux'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap2, `main`: [partial] I can't look into 'Lean.PersistentHashMap.insertAux'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap3, `checkState`: [partial] I can't look into 'Lean.PersistentHashMap.collectStats'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap3, `main`: [partial] I can't look into 'Lean.PersistentHashMap.insertAux'. It's marked partial, so Lean knows nothing about it.
-- compile/phashmap_alter, `main`: [partial] I can't look into 'Lean.PersistentHashMap.alterAux'. It's marked partial, so Lean knows nothing about it.
-- compile/reusebug, `Expr.addAux`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/reusebug, `Expr.add`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/reusebug, `main`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/sarray_mark_linear, `main`: [partial] I can't look into '_private.Init.Data.FloatArray.Basic.0.FloatArray.toList.loop'. It's marked partial, so Lean knows nothing about it.
-- compile/slice_order, `checkBoth`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/slice_order, `check`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/slice_order, `exhaustive`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/slice_order, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/str, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.mul`: [partial] I can't look into 'Expr.mul'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.add`: [partial] I can't look into 'Expr.add'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.d`: [partial] I can't look into 'Expr.add'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.deriv`: [partial] I can't look into 'Expr.add'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.pown`: [partial] I can't look into 'Expr.pown'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `Expr.pow`: [partial] I can't look into 'Expr.pown'. It's marked partial, so Lean knows nothing about it.
-- compile/t2, `main`: [partial] I can't look into 'Expr.pown'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.pown`: [partial] I can't look into 'Expr.pown'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.pow`: [partial] I can't look into 'Expr.pown'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.d`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.deriv`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.mulAux`: [partial] I can't look into 'Expr.mulAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.mul`: [partial] I can't look into 'Expr.mulAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.addAux`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `Expr.add`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/t4, `main`: [partial] I can't look into 'Expr.addAux'. It's marked partial, so Lean knows nothing about it.
-- compile/trie, `T.insert`: [partial] I can't look into '_private.Lean.Data.Trie.0.Lean.Data.Trie.upsert.loop'. It's marked partial, so Lean knows nothing about it.
-- compile/trie, `T.check`: [partial] I can't look into '_private.Lean.Data.Trie.0.Lean.Data.Trie.find?.loop'. It's marked partial, so Lean knows nothing about it.
-- compile/trie, `main`: [partial] I can't look into '_private.Lean.Data.Trie.0.Lean.Data.Trie.find?.loop'. It's marked partial, so Lean knows nothing about it.
-- compile/typeFormerPolymorphism, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/uint_fold, `g`: [partial] I can't look into 'g'. It's marked partial, so Lean knows nothing about it.
-- compile/uint_fold, `main`: [partial] I can't look into 'g'. It's marked partial, so Lean knows nothing about it.
-- compile/vector_mark_linear, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile/vector_mark_linear_copy, `main`: [partial] I can't look into '_private.Init.Data.Format.Basic.0.Std.Format.be'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/binarytrees.st, `sumT`: [partial] I can't look into 'sumT'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/binarytrees.st, `make'`: [partial] I can't look into 'make''. It's marked partial, so Lean knows nothing about it.
-- compile_bench/binarytrees.st, `make`: [partial] I can't look into 'make''. It's marked partial, so Lean knows nothing about it.
-- compile_bench/binarytrees.st, `main`: [partial] I can't look into 'make''. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `checkSortedAux`: [partial] I can't look into 'checkSortedAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `partitionAux`: [partial] I can't look into 'partitionAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `partition`: [partial] I can't look into 'partitionAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `qsortAux`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `qsort`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/qsort, `main`: [partial] I can't look into 'qsortAux'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/sigmaIterator, `g`: [partial] I can't look into 'f'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/sigmaIterator, `main`: [partial] I can't look into 'f'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower.go`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScore?`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `bench`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
-- compile_bench/workspaceSymbolsNewRanges, `main`: [partial] I can't look into 'containsInOrderLower.go'. It's marked partial, so Lean knows nothing about it.
+- compile_bench/workspaceSymbolsNewRanges, `bench`: too slow
+- compile_bench/workspaceSymbolsNewRanges, `main`: too slow
 
 ## Something else
 
-- HumanEval/HumanEval1, `isBalanced`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
-- HumanEval/HumanEval126, `isSorted`: 'xs' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (xs : @& Array Nat)
 - HumanEval/HumanEval54, `sameChars`: 's₁' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s₁ : @& String)
-- HumanEval/HumanEval56, `isBalanced`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
-- HumanEval/HumanEval61, `isBalanced`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
+- HumanEval/HumanEval55, `fib`: [function] I can't look into 'Nat.rec'.
+- HumanEval/HumanEval7, `filterBySubstring`: [function] I can't look into 'ForInStep.rec'.
 - HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
 - HumanEval/HumanEval80, `isHappy`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
+- compile/bytearray_order, `checkBoth`: So far I can't take this apart, only go through it by number: x✝²
 - compile/bytearray_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
+- compile/bytearray_order, `check`: So far I can't take this apart, only go through it by number: x✝²
+- compile/bytearray_order, `checkAll`: So far I can't take this apart, only go through it by number: x✝²
 - compile/expr, `main`: 'LeanLean.levelData' is C, and nobody has proved what it does. To use it anyway, say so: compile_def said trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
+- compile/extractClosedMutualBlock, `even`: [function] I can't look into 'Foo.mk'.
+- compile/extractClosedMutualBlock, `odd`: [function] I can't look into 'Foo.mk'.
+- compile/extractClosedMutualBlock, `main`: [function] I can't look into 'Foo.mk'.
 - compile/extract_uaf, `trim`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/extract_uaf, `main`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/float, `tst4`: I can't turn this into x86-64 code yet: (LeanLean.Along.named { toBitVec := ((({ toBitVec := ({ addr := ({ addr := BitVec.setWidth 64 x_1_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_1_word + 
 - compile/float, `tst3`: I can't turn this into x86-64 code yet: LeanLean.Along.named { toBitVec := ((({ toBitVec := ({ addr := ({ addr := BitVec.setWidth 64 x_2_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_2_word + 8
+- compile/float_cases_bug, `main`: I counted LeanLean.bigText.room a✝¹ here before, and now it's 64.
+- compile/lazylist, `LazyList.filter`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.iterate`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `iota`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.iterate₂`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.interleave`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.approx`: So far I can't take this apart, only go through it by number: t✝
+- compile/lazylist, `LazyList.head`: So far I can't take this apart, only go through it by number: t✝
+- compile/lazylist, `LazyList.append`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.join`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.bind`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.map`: [C] I can't look into 'Thunk.mk'.
+- compile/lazylist, `LazyList.isEmpty`: So far I can't take this apart, only go through it by number: t✝
+- compile/phashmap, `check2`: [function] I can't look into 'EStateM.Result.rec'.
+- compile/phashmap, `check`: [function] I can't look into 'EStateM.Result.rec'.
+- compile/phashmap2, `main`: [function] I can't look into 'Lean.PersistentHashMap.Node.rec'.
+- compile/phashmap3, `main`: [function] I can't look into 'Lean.PersistentHashMap.Node.rec'.
+- compile/phashmap_alter, `main`: [function] I can't look into 'Lean.PersistentHashMap.Node.rec'.
 - compile/qsortBadLt, `main`: I didn't expect this question: x✝¹ < 2 ^ 63 The rest needs LeanLean.rowNeed 24 toArray✝.size + 24
 - compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
+- compile/reusebug, `main`: I can't see that it doesn't hold more values at once than its stack is long: max (1 * limit.calls + 3 + 0) (max (2 * LeanLean.deep (Expr.addAux.run (Expr.Val (Int.ofNat 1)) (((Expr.Val (Int.ofNat 2)).Mul (Expr.Var "x")).Add (Expr.
+- compile/slice_order, `checkBoth`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `describe`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
+- compile/slice_order, `check`: So far I can't take this apart, only go through it by number: x✝²
+- compile/static_scalar_fields, `instBEqWithUSize.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
 - compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
 - compile/string_fromUTF8Lossy, `findMismatch`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_fromUTF8Lossy, `report`: So far I can't take this apart, only go through it by number: x✝¹
@@ -336,11 +278,15 @@
 - compile/thunk, `test`: So far I can't take this apart, only go through it by number: x✝²
 - compile/uset, `Point.y`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
 - compile/uset, `Point.right`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
+- compile_bench/binarytrees.st, `sumT`: 'sumT.make'.run' gives back a value in memory, of type Tree So far I can only make values in an ordinary function, and not in one that asks for memory with New.
 - compile_bench/iterators, `primes`: [function] I can't look into 'PSigma.mk'.
 - compile_bench/iterators, `main`: [function] I can't look into 'PSigma.mk'.
-- compile_bench/nat_repr, `main`: [function] I can't look into 'List.rec'.
-- compile_bench/rbmap_checkpoint, `main`: [function] I can't look into 'List.rec'.
-- compile_bench/rbmap_checkpoint2, `main`: [function] I can't look into 'List.rec'.
+- compile_bench/qsort, `partition`: unknown free variable `_fvar.5164`
+- compile_bench/qsort, `qsortAux`: unknown free variable `_fvar.68764`
+- compile_bench/qsort, `qsort`: unknown free variable `_fvar.70288`
+- compile_bench/qsort, `main`: [function] I can't look into 'EStateM.Result.rec'.
+- compile_bench/rbmap_checkpoint, `main`: I can't tell yet which one this is: x_2 in match x_2, x_3, x_4 with | 0, m, r => m :: r | n.succ, m, r => have m := _root_.insert n (decide (n % 10 = 0)) m; have r := if (n % x_1 == 0) = true then m :: r else r; mkMapAux x_1 n m r
+- compile_bench/rbmap_checkpoint2, `main`: I can't tell yet which one this is: x_2 in match x_2, x_3, x_4 with | 0, m, r => m :: r | n.succ, m, r => have m := _root_.insert n (decide (n % 10 = 0)) m; have r := if (n % x_1 == 0) = true then m :: r else r; mkMapAux x_1 n m r
 - compile_bench/unionfind, `ExceptT'.lift`: I don't know yet how a function gets or gives back something of type Id UInt64
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchCore.allowMatch`: I don't know yet how a function gets or gives back something of type Id Bool
 
@@ -348,6 +294,7 @@
 
 - HumanEval/HumanEval1, `separateParenGroups`: (kernel) application type mismatch dite (snd - 1 = 0) argument has type Decidable (x.2.2.2.snd.snd - 1 = 0) but function has type [h : Decidable (snd - 1 = 0)] → (snd - 1 = 0 → Nat) → (¬snd - 1 = 0 → Nat) → Nat
 - HumanEval/HumanEval20, `findClosestElements`: (kernel) let-declaration type mismatch 'this'
+- HumanEval/HumanEval35, `maxElement`: (kernel) declaration has free variables 'maxElement.room', expression: fun xs => if h : ¬xs.size = 0 then if h : xs.size ≤ xs.size then maxElement.making_loop.room xs xs.size ⋯ (xs.size - 1) 1 (LeanLean.itemIn ⋯ xs 0) + (16 + Opti
 - HumanEval/HumanEval47, `median`: (kernel) let-declaration type mismatch 'this'
 - HumanEval/HumanEval70, `strangeSortArray`: (kernel) application type mismatch strangeSortArray._proof_3 xs i argument has type Fin sorted.size but function has type ∀ (i : Fin (xs.mergeSort fun x1 x2 => decide (x1 ≤ x2)).size), ↑i / 2 < (xs.mergeSort fun x1 x2 => decide (x
 - HumanEval/HumanEval72, `willItFly`: (kernel) application type mismatch decide (LeanLean.itemIn ⋯ x.1 (x.2.1 - 1) = LeanLean.itemIn ⋯ x.1 (x.1.size - 1 - (x.2.1 - 1))) argument has type Decidable (x.1[x.2.1 - 1] = x.1[x.1.size - 1 - (x.2.1 - 1)]) but function has typ
@@ -378,6 +325,38 @@
 - compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
 - compile_bench/unionfind, `StateT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value a✝ (LeanLean.made {
 - compile_bench/unionfind, `run`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value x_word (LeanLean.made x.out) :: LeanLean.Holder.value s_word (LeanLean.ma
+- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower.go`: I counted this another way before: containsInOrderLower.go.run.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and containsInOrderLower.go.run.room x✝⁴ x✝³ { byteIdx := byteIdx✝¹ } { byt
+- compile_bench/workspaceSymbolsNewRanges, `containsInOrderLower`: I counted this another way before: containsInOrderLower.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and containsInOrderLower.run.making_go.room x✝⁴ x✝³ { byteIdx := byt
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScore?`: I counted this another way before: _root_.fuzzyMatchScore?.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and _root_.fuzzyMatchScore?.run.making_go.room x✝⁴ x✝³ { byteIdx 
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: I counted this another way before: _root_.fuzzyMatchScoreWithThreshold?.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and _root_.fuzzyMatchScoreWithThreshold?.run.making_
+- compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: I counted this another way before: _root_.fuzzyMatch.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and _root_.fuzzyMatch.run.making_go.room x✝⁴ x✝³ { byteIdx := byteIdx✝¹
+
+## Pieces of strings, and their bytes
+
+- HumanEval/HumanEval101, `wordsString`: I counted this another way before: 40 and then String.Pos.casesOn (motive := fun z => { offset := { byteIdx := x✝¹ + (LeanLean.nextFit (fun x => decide (x = ',' ∨ x = ' ')) x✝³ x✝² x✝¹ - x✝¹) }, isValid := ⋯ } = z → Nat) { offset 
+- HumanEval/HumanEval15, `stringSequence`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachNumber (fun x c => ForInStep.yield (match c, toString ((String.toSlice ∘ Nat.repr) x) with | none, sl => some sl | some str, sl =>
+- HumanEval/HumanEval161, `solve`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval18, `howManyTimes`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.overWalk (fun x c => match if (string.sliceFrom (String.Internal.ofToSliceWithProof x).val).startsWith substring = true then some (Str
+- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
+- compile/nat_shiftl, `testBig`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/nat_shiftl, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/nat_shiftr, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
+- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
+- compile/trie, `T.insert`: So far I can't look at the bytes of a string one by one, only at its letters: x_2.1
+- compile/trie, `Array.matchPrefix`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.loopOver (fun x a => (if (x == LeanLean.eachLetter (fun c t => pure (ForInStep.yield (t.push c))) x_1 (v✝⁷ + (x_1.toSlice.startPos.nex
+- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+- compile/trie, `T.check`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/trie, `main`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
+- compile/typeFormerPolymorphism, `main`: [C with no meaning] I can't look into 'String.Internal.append'.
 
 ## Types that it can't describe yet
 
@@ -397,27 +376,29 @@
 - compile/typeFormerPolymorphism, `foo`: no one type
 - compile/vector_mark_linear, `double`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.Compile.turns n (fun i a => (have ys := a; have ys := ys.set! i (2 * (Vector.mk toArray size_toArray)[i]!); pure (ForInStep.yield ys))
 - compile/vector_mark_linear, `grow`: So far I can't look at something when the type of the rest depends on it: n
+- compile_bench/qsort, `checkSortedAux`: So far I can't count how much room this needs, because that depends on how long something can be: a.size < 2 ^ 61
 - compile_bench/sigmaIterator, `Std.Iter.sigma`: no one type
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.Monadic.modifyStep`: no one type
 - compile_bench/sigmaIterator, `f`: no one type
 
-## Pieces of strings, and their bytes
+## Ranges like `1...=n`, and iterators like `xs.iter`
 
-- HumanEval/HumanEval101, `wordsString`: I counted this another way before: 40 and then String.Pos.casesOn (motive := fun z => { offset := { byteIdx := x✝¹ + (LeanLean.nextFit (fun x => decide (x = ',' ∨ x = ' ')) x✝³ x✝² x✝¹ - x✝¹) }, isValid := ⋯ } = z → Nat) { offset 
-- HumanEval/HumanEval15, `stringSequence`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachNumber (fun x c => ForInStep.yield (match c, toString ((String.toSlice ∘ Nat.repr) x) with | none, sl => some sl | some str, sl =>
-- HumanEval/HumanEval161, `solve`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval18, `howManyTimes`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.overWalk (fun x c => match if (string.sliceFrom (String.Internal.ofToSliceWithProof x).val).startsWith substring = true then some (Str
-- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
-- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
-- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
-- compile/trie, `Array.matchPrefix`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.loopOver (fun x a => (if (x == LeanLean.eachLetter (fun c t => pure (ForInStep.yield (t.push c))) x_1 (v✝⁷ + (x_1.toSlice.startPos.nex
-- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
+- HumanEval/HumanEval0, `hasCloseElements`: (kernel) application type mismatch hasCloseElements._proof_3 xs i ⟨h.left, h.right⟩.right argument has type i < (0...sorted.size - 1).upper but function has type i ∈ *...(xs.mergeSort fun x1 x2 => decide (x1 ≤ x2)).size - 1 → ∀ (_
+- HumanEval/HumanEval121, `solution`: [function] I can't look into 'Std.IterStep.rec'.
+- HumanEval/HumanEval130, `tri`: [function] I can't look into 'Std.IterStep.rec'.
+- HumanEval/HumanEval38, `encodeArray`: [proof] I can't look into 'Std.Rxo.Iterator.instIteratorLoop._proof_4'.
+- HumanEval/HumanEval39, `primeFib.go`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
+- HumanEval/HumanEval39, `primeFib`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
+- HumanEval/HumanEval59, `largestPrimeFactor`: I can't turn this into x86-64 code yet: 2...=n So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
+- HumanEval/HumanEval69, `search`: [function] I can't look into 'Std.IterStep.rec'.
+- HumanEval/HumanEval73, `smallestChange`: [function] I can't look into 'Std.IterStep.rec'.
+- compile/ctorIdx, `program.check`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
+- compile/ctorIdx, `main`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
+- compile_bench/iterators, `printEveryNthSliceBased`: (kernel) application type mismatch LeanLean.Fine.bare_free h✝ (id (congrArg (fun x => (LeanLean.made x).bare) (id (Eq.refl { internalState := { next := Classical.choose h✝¹ } })))) argument has type (LeanLean.made { internalState 
+- compile_bench/iterators, `printEveryNth`: (kernel) application type mismatch LeanLean.Fine.bare_free h✝ (id (congrArg (fun x => (LeanLean.made x).bare) (id (Eq.refl { internalState := { next := Classical.choose h✝¹ } })))) argument has type (LeanLean.made { internalState 
+- compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.inner`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.inner.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators.Typ
+- compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.parameter`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.parameter.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators
+- compile_bench/sigmaIterator, `g`: I can't put something else in the place of this: internalState✝ in (match (motive := (x : Std.IterStep (Std.Iter Nat) Nat) → (match x with | Std.IterStep.yield it' out => g.f.within { calls := x✝.calls - 1 }.calls it' (x✝¹ + out) 
 
 ## Comparing two values with `=` or `==` on the way, or asking `x ∈ xs`
 
@@ -434,58 +415,25 @@
 - compile/bytearray_order, `viaRuntime`: So far I can only compare numbers, and this compares values: a = b
 - compile/slice_order, `viaRuntime`: So far I can only compare numbers, and this compares values: s < t
 
-## Seeing that a function ends, when it isn't one plain number that gets smaller
-
-- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.maki
-- HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
-- HumanEval/HumanEval38, `encodeVector`: I can't see that this gets smaller: x_2 - v✝¹ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Nat x_4 : Vector UInt64 x_1 corpusAt.encodeVector.making_countOver_2.room : (x_1_1 x_2_1 x_3_1 : Nat) → (x_4_1 :
-- HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
-- HumanEval/HumanEval76, `isSimplePowerHelper`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
-- HumanEval/HumanEval76, `isSimplePower`: I can't turn this into x86-64 code yet: isSimplePowerHelper (x / n) n ⋯ hn I can't see that this gets smaller here: x
-- HumanEval/HumanEval77, `isCubeOfRange`: I can't see that this gets smaller: (v✝ - lower).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x lower upper : Int isCubeOfRange.room : (x_1 lower_1 upper_1 : Int) → _root_.isCubeOfRange.room.size x_1 lower_1 upp
-- HumanEval/HumanEval77, `isCube`: I can't see that this gets smaller: (v✝ - x_2).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Int isCube.making_isCubeOfRange.room : (x_1_1 x_2_1 x_3_1 : Int) → _root_.isCube.making_isCubeOfRange.roo
-- compile_bench/iterators, `isolatedZip`: I can't see that this gets smaller: match v✝ with | (s, fst, t) => (match s with | (xs, i) => xs.size - i) + match t with | (xs, i) => xs.size - i lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : (Array Nat × Nat) ×
-- compile_bench/rbmap_library, `mkMapAux`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-- compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-- compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
-
-## Ranges like `1...=n`, and iterators like `xs.iter`
-
-- HumanEval/HumanEval0, `hasCloseElements`: (kernel) application type mismatch hasCloseElements._proof_3 xs i ⟨h.left, h.right⟩.right argument has type i < (0...sorted.size - 1).upper but function has type i ∈ *...(xs.mergeSort fun x1 x2 => decide (x1 ≤ x2)).size - 1 → ∀ (_
-- HumanEval/HumanEval38, `encodeArray`: [proof] I can't look into 'Std.Rxo.Iterator.instIteratorLoop._proof_4'.
-- HumanEval/HumanEval39, `primeFib.go`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
-- HumanEval/HumanEval39, `primeFib`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
-- HumanEval/HumanEval59, `largestPrimeFactor`: I can't turn this into x86-64 code yet: 2...=n So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
-- compile/ctorIdx, `program.check`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
-- compile/ctorIdx, `main`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
-- compile_bench/iterators, `printEveryNthSliceBased`: (kernel) application type mismatch LeanLean.Fine.bare_free h✝ (id (congrArg (fun x => (LeanLean.made x).bare) (id (Eq.refl { internalState := { next := Classical.choose h✝¹ } })))) argument has type (LeanLean.made { internalState 
-- compile_bench/iterators, `printEveryNth`: (kernel) application type mismatch LeanLean.Fine.bare_free h✝ (id (congrArg (fun x => (LeanLean.made x).bare) (id (Eq.refl { internalState := { next := Classical.choose h✝¹ } })))) argument has type (LeanLean.made { internalState 
-- compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.inner`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.inner.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators.Typ
-- compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.parameter`: (kernel) declaration type mismatch, 'corpusAt.Std.Iterators.Types.SigmaIterator.parameter.making._proof_9' has type ∀ (lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts) (desk : LeanLean.Word) (self : Erased (Std.Iterators
-
-## Making a `ByteArray` or a `FloatArray`
-
-- compile/bytearray_bug, `main`: So far I can't make this in one go: { data := #[] }
-- compile/bytearray_order, `randomBytes`: So far I can't make this in one go: { data := #[] }
-- compile/bytearray_order, `pattern`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `fillFloats`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `growFloats`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `fillBytes`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `growBytes`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear_copy, `bad`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear_copy, `main`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `randomInputs`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `words`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `reference`: So far I can't make this in one go: { data := #[] }
-- compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
-- compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
-
 ## A `match` where it can't rule out a case, or a condition that it can't prove
 
-- HumanEval/HumanEval29, `filterByPrefix`: I can't see that this holds: n✝ - 0 ≤ n✝¹ - 0
 - compile/apply_m_overapp, `apply20`: I can't see that this holds: 2 * v✝.1 + 1 < 2 ^ 64
-- compile/trie, `Array.findPrefix`: I can't see that this holds: n✝ - 0 ≤ n✝¹ - 0
+- compile/t2, `Expr.mul`: I can't see that this holds: a✝² = 0
+- compile/t2, `Expr.add`: I can't see that this holds: a✝² = 0
+- compile/t2, `Expr.d`: I can't see that this holds: a✝² = 0
+- compile/t2, `Expr.deriv`: I can't see that this holds: a✝² = 0
+- compile/t2, `main`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.d`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.deriv`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.mulAux`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.mul`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.addAux`: I can't see that this holds: a✝² = 0
+- compile/t4, `Expr.add`: I can't see that this holds: a✝² = 0
+- compile/t4, `main`: I can't see that this holds: a✝² = 0
 - compile/vector_modify, `main`: I can't see that this holds: b.out ≤ (P✝.bytes 64).out.left desk + n.out
+- compile_bench/nat_repr, `main`: I can't see that this holds: (LeanLean.eachLetter (fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (ForInStep.done (some false, lastWasDigit)) else have lastWasDigit := false; pure (F
+- compile_bench/qsort, `partitionAux`: I can't see that this holds: x_1 x_4[UInt32.toNat x_6]! x_3 = true
+- compile_bench/sigmaIterator, `main`: I can't see that this holds: (LeanLean.eachLetter (fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (ForInStep.done (some false, lastWasDigit)) else have lastWasDigit := false; pure (F
 - compile_bench/unionfind, `find`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `numEqsAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `numEqs`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
@@ -495,14 +443,37 @@
 - compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
-## A number that may not fit in a register, from another function
+## Making a `ByteArray` or a `FloatArray`
 
-- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-- compile/trailingZeros, `check`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
-- compile/trailingZeros, `main`: I can't see that this fits in a register: (BitVec.toNat u✝).trailingZeros
-- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
+- compile/bytearray_bug, `main`: So far I can't make this in one go: { data := #[] }
+- compile/bytearray_order, `randomBytes`: So far I can't make this in one go: { data := #[] }
+- compile/bytearray_order, `capacities`: So far I can't make this in one go: { data := #[] }
+- compile/bytearray_order, `pattern`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `fillFloats`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `growFloats`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `fillBytes`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `growBytes`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `main`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear_copy, `bad`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear_copy, `main`: So far I can't make this in one go: { data := #[] }
+- compile/string_fromUTF8Lossy, `randomInputs`: So far I can't make this in one go: { data := #[] }
+- compile/string_fromUTF8Lossy, `words`: So far I can't make this in one go: { data := #[] }
+- compile/string_fromUTF8Lossy, `reference`: So far I can't make this in one go: { data := #[] }
+- compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
+- compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
+
+## Seeing that a function ends, when it isn't one plain number that gets smaller
+
+- HumanEval/HumanEval25, `factorizeAssumingFactorsGE`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorizeAssumingFactorsGE.maki
+- HumanEval/HumanEval25, `factorize`: I can't see that this gets smaller: v✝¹ + 1 - x_2 lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 : Nat x_3 : Array Nat x_4 : autoParam (2 ≤ x_2) factorizeAssumingFactorsGE._auto_1 factorize.making_factorizeAssum
+- HumanEval/HumanEval38, `encodeVector`: I can't see that this gets smaller: x_2 - v✝¹ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Nat x_4 : Vector UInt64 x_1 corpusAt.encodeVector.making_countOver_2.room : (x_1_1 x_2_1 x_3_1 : Nat) → (x_4_1 :
+- HumanEval/HumanEval59, `dividePower`: I can't turn this into x86-64 code yet: dividePower ⟨n.val / d, ⋯⟩ d hd I can't see that this gets smaller here: n.val
+- HumanEval/HumanEval77, `isCubeOfRange`: I can't see that this gets smaller: (v✝ - lower).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x lower upper : Int isCubeOfRange.room : (x_1 lower_1 upper_1 : Int) → _root_.isCubeOfRange.room.size x_1 lower_1 upp
+- HumanEval/HumanEval77, `isCube`: I can't see that this gets smaller: (v✝ - x_2).toNat lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 x_2 x_3 : Int isCube.making_isCubeOfRange.room : (x_1_1 x_2_1 x_3_1 : Int) → _root_.isCube.making_isCubeOfRange.roo
+- compile_bench/iterators, `isolatedZip`: I can't see that this gets smaller: match v✝ with | (s, fst, t) => (match s with | (xs, i) => xs.size - i) + match t with | (xs, i) => xs.size - i lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : (Array Nat × Nat) ×
+- compile_bench/rbmap_library, `mkMapAux`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
+- compile_bench/rbmap_library, `mkMap`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
+- compile_bench/rbmap_library, `main`: 'Lean.RBNode.ins' calls itself with a smaller Lean.RBNode α β So far I need a number that gets smaller. You can say which one with termination_by.
 
 ## Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!`
 
@@ -511,6 +482,15 @@
 - HumanEval/HumanEval38, `encodeCyclic`: [proof] I can't look into 'Std.Rxo.Iterator.instIteratorLoop._proof_4'.
 - HumanEval/HumanEval67, `fruitDistribution`: [function] I can't look into 'Std.Iter.mk'.
 - HumanEval/HumanEval86, `antiShuffle`: [function] I can't look into 'Std.Iter.mk'.
+- compile_bench/binarytrees.st, `main`: So far I can't follow this: (Classical.choice ⋯).1 s
+
+## A number that may not fit in a register, from another function
+
+- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+- compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
+- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
 
 ## `TreeMap` and `TreeSet`
 
@@ -530,28 +510,24 @@
 - HumanEval/HumanEval4, `meanAbsoluteDeviation`: [function] I can't look into 'Rat.add'.
 - HumanEval/HumanEval45, `triangleArea`: [function] I can't look into 'Rat.mul'.
 
-## Hash maps and hash sets, which need `USize` and a hash
-
-- HumanEval/HumanEval16, `countDistinctCharacters`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/static_scalar_fields, `main`: This asks a new value for something that Lean works out when it makes one. So far I can't do that: ((Lean.Name.anonymous.str v✝¹).str v✝).hash
-
 ## Calling a function that works for any type and calls itself, like `List.replicate`
 
 - HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval51, `removeVowels`: I can't turn this into x86-64 code yet: List.elem { val := { toBitVec := ({ addr := BitVec.setWidth 64 x_1_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_1_word + 8) }) { } ⋯).toBitVec >>> { shi
 
-## Functions that call each other
+## Functions that call each other, in a way that the compiler can't do yet
 
-- compile/bytearray_order, `allUpTo`: These functions call each other, and so far I can only do that for one that calls itself: 'allUpTo' and '@List.mapTR.loop'
-- compile/slice_order, `allUpTo`: These functions call each other, and so far I can only do that for one that calls itself: 'allUpTo' and '@List.mapTR.loop'
+- compile/bytearray_order, `allUpTo`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'allUpTo' and '@List.mapTR.loop'
+- compile/slice_order, `allUpTo`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'allUpTo' and '@List.mapTR.loop'
+- compile/slice_order, `exhaustive`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'exhaustive.run', 'allUpTo', and '@List.mapTR.loop'
 
-## `USize`
+## Hash maps and hash sets, which need `USize` and a hash
 
-- compile/static_scalar_fields, `instBEqWithUSize.beq`: So far I can't describe a cell with something of this type in it: USize
+- HumanEval/HumanEval16, `countDistinctCharacters`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+- compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
 
 ## Numbers with a decimal point, `Float`
 
@@ -561,6 +537,7 @@
 - compile/float, `tst1`: [C with no meaning] I can't look into 'Float.toString'.
 - compile/float, `main`: [C with no meaning] I can't look into 'Float.toString'.
 
-## Too much to remember at once for the registers
+## Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library
 
-- HumanEval/HumanEval35, `maxElement`: 'maxElement.making_loop' has too much to remember on the way: there are only 3 registers for that. Each thing that it loads or gets back takes one, and working out a number takes some too. Put a part of it in a function of its own
+- HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [axiom] I can't look into 'Classical.choice'.
+- HumanEval/HumanEval123, `oddCollatz₂`: [axiom] I can't look into 'Classical.choice'.

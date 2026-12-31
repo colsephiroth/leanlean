@@ -157,7 +157,7 @@ def frame? (e : Expr) : Option Frame := match e.getAppFnArgs with
 /-- How many numbers the argument of a program has and what it keeps on the stack, and its tree. -/
 def whole? (env : Environment) (program : Name) : Option (Frame × Tree) := do
   match (← (← env.find? program).value?).getForallBody.getLambdaBody.getAppFnArgs with
-  | (``Whole.mk, #[_, frame, _, _, _]) => return (← frame? frame, ← tree? (← (← env.find? (program ++ `tree)).value?))
+  | (``Whole.mk, #[_, frame, _, _, _, _]) => return (← frame? frame, ← tree? (← (← env.find? (program ++ `tree)).value?))
   | _ => none
 
 /-! ## What the proof says about each step -/
@@ -785,11 +785,15 @@ unsafe def programsOf (env : Environment) (modules : Array Name) (folder : Syste
       for (n, _) in Command.standing part? (fun _ => 0) p do if (part? n).isNone then alone := alone.insert n (← bytesOf (n ++ `code)).length
       let stand := Command.standing part? (fun n => (alone.find? n).getD 0) p
       let starts := calls.map fun f => ((stand.find? (·.1 == f)).map (·.2.1)).getD 0
-      let all ← bytesOf (p ++ `code)
+      -- In a group that nobody proved to end, only the one that somebody asked for has code with a name. The others are what comes of their own part, with the calls filled in.
+      let named := env.contains (p ++ `code)
+      let shape : Shape ← if named then pure default else IO.ofExcept (env.evalConst Shape {} (if env.contains (program ++ `shape ++ `packed) then program ++ `shape ++ `packed else program ++ `shape))
+      let filled := (if isArm then Arm.pieces.filled else X86.pieces.filled) 0 (startOf 0 fun f => starts[f]?.getD 0) shape
+      let all ← if named then bytesOf (p ++ `code) else pure filled
       let own := all.take part_.length
-      unless all.length == (stand.map (·.2.2)).sum do throw <| .userError s!"The code of {program} isn't put together the way I think."
+      unless all.length == (if named then (stand.map (·.2.2)).sum else part_.length) do throw <| .userError s!"The code of {program} isn't put together the way I think."
       let out (P : Pieces) (words : P.Instr → String) (goes : P.Instr → Nat → Option Int) : IO (Array Instruction) := do
-        let l := allLines P (startOf fun f => starts[f]?.getD 0) frame tree
+        let l := allLines P (startOf 0 fun f => starts[f]?.getD 0) frame tree
         unless l.toList.flatMap (fun x => P.bytes x.instr) == own do throw <| .userError s!"The steps of {program} don't come out as its bytes."
         return l.map fun x =>
           let bytes := P.bytes x.instr

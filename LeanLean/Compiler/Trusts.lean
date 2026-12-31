@@ -81,9 +81,28 @@ def Claim.part? (c : Claim) (n : Name) : MetaM (Option Expr) := do
     for p in ps, a in args do if (← p.fvarId!.getUserName) == n then return some a
     return none
 
+/-- Is this `f.within k x`? That's what `f` comes to if there are never more than `k` calls inside of each other, and otherwise nothing. Then this is `x`. -/
+def Claim.within? (c : Claim) (e : Expr) : MetaM (Option (Array Expr)) := do
+  let some f := c.f? | return none
+  -- One that somebody wrote by hand could be anything.
+  let written := fromText.getState (← getEnv)
+  unless [f, f ++ c.computer.names].any fun g => e.isAppOf (g ++ `within) && written.contains (g ++ `within) do return none
+  let args := e.getAppArgs
+  let some k := args[0]? | return none
+  let its := args.extract 1
+  return if k.isFVar && !its.contains k then some its else none
+
+/-- With a `partial` function, a claim can't say `f x`, because Lean knows nothing about that. So it has a name for the answer, and the condition `f.within k x = some y` says which one that is. This is `x` then. -/
+def Claim.named? (c : Claim) (p : Expr) : MetaM (Option (Array Expr)) := do
+  let (``Eq, #[_, w, o]) := p.getAppFnArgs | return none
+  let (``Option.some, #[_, y]) := o.getAppFnArgs | return none
+  unless y.isFVar && some y == (← c.part? c.kind.answer) do return none
+  c.within? w
+
 /-- The arguments of the function, as they are in the claim. -/
 def Claim.its (c : Claim) : MetaM (Array Expr) := do
   let some y ← c.part? c.kind.answer | return #[]
+  if y.isFVar then if let some its ← c.xs.findSomeM? fun h => do c.named? (← inferType h) then return its
   -- For somebody's own theorem, it's whatever function the answer comes from.
   let some f := c.f? | return if c.kind.onComputer && y.getAppFn.isConst then y.getAppArgs else #[]
   -- What a function does with references has a name of its own, `f.does`.
@@ -134,7 +153,8 @@ def Claim.ours (c : Claim) : MetaM Bool := do
   let some f := c.f? | return false
   let env ← getEnv
   let chip := c.computer.names
-  return [f, f ++ `making, f ++ chip ++ `making].any fun g => (c.computer.callee? env g).any (!·.isC)
+  -- For a function that nobody proved to end, there's `f.run` in between.
+  return [f, f ++ `making, f ++ chip ++ `making, f ++ `run, f ++ `run ++ `making, f ++ `run ++ chip ++ `making, f ++ chip ++ `run, f ++ chip ++ `run ++ `making, f ++ chip ++ `run ++ chip ++ `making].any fun g => (c.computer.callee? env g).any (!·.isC)
 
 /-- What a condition asks for, in words. There's none if it isn't this kind of condition. -/
 abbrev Reader := Claim → Expr → MetaM (Option MessageData)
@@ -229,15 +249,16 @@ def references : Reader := fun c p => do
 /-- Nobody proved that every call ends. So the claim is about the calls that do. -/
 def ends : Reader := fun c p => do
   let some f := c.f? | return none
-  -- For another computer, its name comes in between.
-  unless saysItEnds f p do return none
-  let (``Eq, #[_, o, _]) := p.getAppFnArgs | return none
-  let within := o.appArg!
-  -- It has to be about the very call that the claim is about, on the same computer.
-  unless within.isAppOf (f ++ c.computer.names ++ `within) do return none
-  let some k := within.getAppArgs[0]? | return none
-  unless k.isFVar && within.getAppArgs.extract 1 within.getAppNumArgs == (← c.its) && !(← c.its).contains k do return none
-  return some m!"this call of '{f}' ends. Nobody proved that every call does, and the claim says nothing about one that goes on forever"
+  let last := m!"Nobody proved that every call does, and the claim says nothing about one that goes on forever"
+  if (← c.named? p).isSome then
+    let some y ← c.part? c.kind.answer | return none
+    let some (_, w, _) := p.eq? | return none
+    return some m!"this call of '{f}' ends, and {← quoted y} is what comes of it. {last}. There's a partial function in it, and Lean knows nothing about what that does. So the answer is the one of '{w.getAppFn.constName!}', which is written from the same text, and not the one of '{f}'"
+  let (``Eq, #[_, o, .const ``Bool.true _]) := p.getAppFnArgs | return none
+  let (``Option.isSome, #[_, w]) := o.getAppFnArgs | return none
+  -- It has to be about the call that the claim is about.
+  unless (← c.within? w) == some (← c.its) do return none
+  return some m!"this call of '{f}' ends. {last}"
 
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
@@ -276,7 +297,7 @@ def readVariable (c : Claim) (x : Expr) : MetaM (Option MessageData × Bool) := 
   -- The answer, where a condition says which one it is.
   if ← c.xs.anyM fun h => do
     let p ← inferType h
-    return p.containsFVar x.fvarId! && (← references c p).isSome then return (none, true)
+    return p.containsFVar x.fvarId! && ((← references c p).isSome || some x == (← c.part? c.kind.answer) && (← c.named? p).isSome) then return (none, true)
   return (none, false)
 
 /-! ## Can it ever hold? -/
@@ -348,7 +369,8 @@ def aboutAnswer (c : Claim) : MetaM (Array MessageData) := do
   let some y ← c.part? c.kind.answer | throwError "I can't find the answer in this claim:{indentExpr c.said}"
   unless c.kind.onComputer do
     return #[m!"It says that the file shows this: {← quoted y}. Lean doesn't say in any proof what '{f}' itself shows, so look if that's the same"]
-  unless y.getAppFn.isConstOf f || y.getAppFn.isConstOf (f ++ c.computer.names ++ `does) do
+  let named ← c.xs.anyM fun h => return (← c.named? (← inferType h)).isSome
+  unless named || y.getAppFn.isConstOf f || y.getAppFn.isConstOf (f ++ c.computer.names ++ `does) do
     return #[m!"It doesn't say that the answer is the one of '{f}'. It says that it's this one: {← quoted y}"]
   let mut says := #[]
   if c.kind.head == ``MakesOn then

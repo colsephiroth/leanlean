@@ -181,6 +181,8 @@ def forEveryCall (name compiled : Name) : MetaM Name := do
   if (← getEnv).contains always then return always
   let some (type, proof) ← Meta.forallTelescope claim fun xs said => do
       let some ends ← xs.findM? fun x => return saysItEnds name (← Meta.inferType x) | return none
+      if (← Meta.inferType ends).appArg!.isAppOf ``Option.some then
+        throwError "There's a partial function in '{name}'. Lean knows nothing about what that does, so no proof can say that our code gives the same answer. The claim is about '{name}.within' instead."
       let call := (← Meta.inferType ends).appFn!.appArg!.appArg!
       let k := call.getAppArgs[0]!
       let all := mkAppN (mkConst name) (call.getAppArgs[1:].toArray)

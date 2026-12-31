@@ -185,13 +185,18 @@ structure Found where
 
 partial def turnOf (room : Name) : StateRefT Found MetaM Turn := do
   let some value := (← getConstInfo room).value? | return {}
-  let ways ← lambdaTelescope value fun _ body => do
-    if body.getAppFn.isConstOf ``bySize then
+  let ways ← lambdaTelescope value fun xs body => do
+    -- With functions that call each other, a call to any of them goes around once more. What each of them does is in an equation.
+    if !(mates (← getEnv) room).isEmpty then
+      let some (_, _, says) := (← inferType (mkAppN (mkConst (room ++ `does)) xs)).eq? | return []
+      through none says
+    else if body.getAppFn.isConstOf ``bySize then
       -- `bySize size (fun x again => …) x`
       lambdaTelescope (body.getArg! 3) fun ys body => do through (some ys[1]!) body
     else through none body
   return { ends := (most (ways.filter (!·.2))).getD {}, again := most (ways.filter (·.2)) }
 where
+  mates (env : Environment) (room : Name) : Array Name := ((families.getState env).find? room).getD #[]
   most (l : List (Sum × Bool)) : Option Sum := match l with
     | [] => none
     | (s, _) :: l => some (l.foldl (·.most ·.1) s)
@@ -238,22 +243,24 @@ where
         modify ({ · with handed := true })
         return [({}, false)]
       unless c matches .str _ "room" do return ← unknown
-      if (← get).loops.any (·.1 == c) then return [({}, false)]
+      let around := (mates (← getEnv) room).contains c
+      if (← get).loops.any (·.1 == c) then return [({}, around)]
       -- It gets its place now, so that they stay in the order in which they run.
       modify fun s => { s with loops := s.loops.push (c, {}) }
       let t ← turnOf c
-      if t.again.isNone then
+      if t.again.isNone && !around then
         modify fun s => { s with loops := s.loops.filter (·.1 != c) }
         return [(t.ends, false)]
       modify fun s => { s with loops := s.loops.map fun l => if l.1 == c then (c, t) else l }
-      return [({}, false)]
+      return [({}, around)]
     | _, _ => unknown
 
 /-- Say how much room `f` needs, `f.room xs` for example. -/
 def sayRoom (e : Expr) : MetaM (String × String) := do
   let .const room _ := e.getAppFn | return (← written e, "")
   unless room matches .str _ "room" do return (← written e, "")
-  let (t, { loops, other, handed, never }) ← (turnOf room).run {}
+  let (t, { loops, other, handed, never }) ← (turnOf room).run { loops := #[(room, {})] }
+  let loops := loops.filter (·.1 != room)
   if t.again.isNone && loops.isEmpty && other.isEmpty && !handed && !never then
     if t.ends.blocks == 0 && t.ends.texts == 0 && t.ends.numbers == 0 then return (toString t.ends.boxes, "")
     return (← written e, t.ends.words)

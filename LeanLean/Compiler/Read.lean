@@ -42,7 +42,7 @@ structure Backend extends Computer where
   reach  : Nat
   /-- The bytes of a function with gaps for its calls, how to fill them in, the bytes of one call, and how much of the stack a call takes. -/
   shape  : Frame → Tree → Shape
-  filled : (Option Nat → Nat) → Shape → List Byte
+  filled : Nat → (Option Nat → Nat) → Shape → List Byte
   call   : Nat → Nat → List Byte
   even   : Nat
   frame  : Frame → Nat → List Num → Nat → Nat
@@ -57,9 +57,11 @@ structure Backend extends Computer where
   real   : Name
   onto   : Name
   speaksReal : Name
-  /-- The theorems that move a claim there. -/
+  /-- The theorems that move a claim there, and the ones for a function that starts somewhere in its code. -/
   moves    : Name
   movesNew : Name
+  movesFrom    : Name
+  movesNewFrom : Name
   /-- The code that calls a function that somebody handed over, and the theorem that it's right. -/
   handed     : Name
   handedRight : Name
@@ -95,7 +97,12 @@ structure Part where
   gaps   : Array (Option Nat × Nat)
   /-- The functions that it calls, under the names that come before `code`. -/
   others : Array Name
+  /-- If it's one of several functions that call each other: all of them, itself too. -/
+  group  : Array Name := #[]
   deriving Inhabited
+
+/-- Where the claims about several functions that call each other are, if it's one of those: next to the first one. -/
+def Part.together? (p : Part) : Option Name := p.group[0]?.map (· ++ `_together)
 
 initialize parts : SimplePersistentEnvExtension (Name × Part) (NameMap Part) ←
   registerSimplePersistentEnvExtension {
@@ -105,9 +112,15 @@ initialize parts : SimplePersistentEnvExtension (Name × Part) (NameMap Part) �
 /-- What the reader writes for where things stand: the whole code, where this function begins in it, where the functions that it calls begin, and that they do. -/
 structure Places where
   whole  : Expr
+  /-- For several functions that call each other: the list of where each of them begins. -/
+  places : Expr
   at_    : Expr
   begins : Expr
   links  : Expr
+  deriving Inhabited
+
+/-- The code, and the byte in it where the function starts. -/
+def entryAt (whole b : Expr) : Expr := mkApp2 (mkConst ``Entry.mk) whole b
 
 /-- The code from byte `b` on. -/
 def codeFrom (whole b : Expr) : Expr := mkApp3 (mkConst ``List.drop [0]) (mkConst ``Byte) b whole
@@ -159,8 +172,11 @@ structure Waiting where
   there  : Expr
   deriving Inhabited
 
-/-- The function calls itself, or starts all over. -/
+/-- The function calls itself, or starts all over. Or it calls one that calls it back, and then it's the same. -/
 structure Self where
+  /-- Which function that is. If it isn't the same one, `there?` is its number in the list of what gets called. -/
+  name   : Name := .anonymous
+  there? : Option Nat := none
   /-- What the reader writes for the proof that this works. It's made at the very end. -/
   mark  : Expr
   /-- The same for the proof that the answer is whole, and for the proof that nothing got lost. -/
@@ -241,6 +257,10 @@ structure Loop where
   code    : Expr
   /-- For a function in `New`: what the reader writes for what comes of it, with these arguments and this heap. -/
   tidy    : Expr := default
+  /-- What the arguments are called in `fits`, the numbers that have to fit in a register. -/
+  params  : Array Expr := #[]
+  fits    : Array Expr := #[]
+  deriving Inhabited
 
 structure Reading where
   tokens  : Array Token := #[]
@@ -322,6 +342,8 @@ structure Reader where
   /-- The function that's being compiled. -/
   self    : Name
   loop?   : Option Loop
+  /-- The other functions that call this one back. -/
+  mates   : Array (Name × Loop) := #[]
   target  : Expr
   trust?  : Option Trust
   /-- The function's arguments, with the proofs about them. For each value that it may look at, there's one more: where that is. If it may ask for memory, the heap comes last. -/
@@ -419,6 +441,9 @@ def Reading.everything (s : Reading) (room : Nat) : Array Expr :=
   if s.infos.isEmpty then numbers else numbers ++ Array.replicate (room - numbers.size) (mkApp2 (mkConst ``default [1]) (sized ``Got) (sized ``instInhabitedGot)) ++ s.infos
 
 abbrev ReadM := ReaderT Reader (StateRefT Reading MetaM)
+
+/-- If `f` is the function itself, or one that calls it back: what's known about that. -/
+def Reader.loopOf? (r : Reader) (f : Name) : Option Loop := if f == r.self then r.loop? else r.mates.find? (·.1 == f) |>.map (·.2)
 
 /-- What something comes to, and the proof that it's the same. There's no proof if it's the same by definition. -/
 structure Found where
@@ -614,6 +639,8 @@ def addToken (term piece : Expr) : ReadM Expr := do
 structure Callee where
   /-- Its number in the list of functions, or none if it's the function itself. -/
   fn      : Option Nat
+  /-- Is it the function itself, or one that calls it back? Then the promise is the one about something smaller. -/
+  itself  : Bool := false
   theirs  : Expr
   promise : Expr
   stack   : Expr
@@ -2361,9 +2388,11 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
     if c == ``List then
       let length := mkApp (mkConst ``List.length us) params[0]!
       fact length (if h : 1 < holes.size then mkNatAdd (mkApp length holes[1]) (mkNatLit 1) else mkNatLit 0)
+      -- For a list of trees, in functions that go through both, it's how deep it is that counts.
+      if !(← read).mates.isEmpty then if let some d ← synthInstance? (← mkAppM ``Deep #[type]) then
+        fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepNow d holes)
     else if let some d ← deepOf? type then
-      let parts ← (← fieldsLikeIt ctors[i]!).mapM fun j => mkAppM ``Deep.deep #[holes[j]!]
-      fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepWith parts)
+      fact (mkApp2 (mkConst ``Deep.deep) type d) (← deepNow d holes)
   modify fun r => { r with seen := r.seen.map fun s' => if s'.val == v then { s' with now? := some (now, same) } else s' }
   return (now, same)
 where
@@ -2743,7 +2772,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     if ((parts.getState (← getEnv)).contains (f ++ r.backend.names)) then
       let begins := mkApp r.places.begins (mkNatLit i)
       (mkAppN (mkConst (f ++ r.backend.names ++ `anywhere)) #[r.places.whole, begins, mkApp2 r.places.links (mkConst (f ++ r.backend.names ++ `linked)) (mkNatLit i)],
-        codeFrom r.places.whole begins)
+        entryAt r.places.whole begins)
     else (mkConst (f ++ r.backend.names ++ `compiled), mkConst (f ++ r.backend.names ++ `code))
   let (proof, move) ← match callee.isC, r.trust? with
     | true, _ => pure (mkAppN (that f) args, false)
@@ -2756,7 +2785,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     let .forallE _ d b _ := type | break
     -- That there's enough stack follows from this function's own claim. It's proved at the end.
     let stack? ← match b.getAppFnArgs, d.getAppFnArgs with
-      | (``Returns, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Comes, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
+      | (``Returns, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``ComesFrom, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``RunsFrom, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
       | _, _ => pure none
     let h ← match stack? with
       | some n => do
@@ -2769,24 +2798,40 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
         pure h
     proof := mkApp proof h
     type := b.instantiate1 h
-  let new := type.isAppOf ``Runs
+  let new := type.isAppOf ``Runs || type.isAppOf ``RunsFrom
   let stack := type.getArg! (if new then 12 else 9)
   if let (true, some t) := (move, r.trust?) then
-    proof ← mkAppM (if new then r.backend.movesNew else r.backend.moves) #[t.real, proof]
+    let b := r.backend
+    proof ← mkAppM (if type.isAppOf ``ComesFrom then b.movesFrom else if type.isAppOf ``RunsFrom then b.movesNewFrom else if new then b.movesNew else b.moves) #[t.real, proof]
     type ← inferType proof
   if i == fns.size then modify fun s => { s with fns := s.fns.push f }
   return (i, proof, stack, type, theirs)
 
-/-- The function calls itself: something has to get smaller, and all its numbers have to fit in registers still. -/
-def selfWith (l : Loop) (e : Expr) (args : Array Expr) : ReadM Self := do
+/-- The number of this function in the list of what gets called. If it isn't there yet, it's the next one. -/
+def numberOf (f : Name) : ReadM Nat := do
+  let fns := (← get).fns
+  if let some i := fns.findIdx? (· == f) then return i
+  modify fun s => { s with fns := s.fns.push f }
+  return fns.size
+
+/-- The function calls itself, or one that calls it back: something has to get smaller, and all its numbers have to fit in registers still. -/
+def selfWith (f : Name) (l : Loop) (e : Expr) (args : Array Expr) : ReadM Self := do
   let r ← read
+  let own := (r.loop?.getD l).measure.beta r.params
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
-  let some less ← prove? (← mkAppM ``LT.lt #[l.measure.beta args, l.measure.beta r.params]) |
-    oops e m!"I can't see that this gets smaller here:{indentExpr (l.measure.beta r.params)}"
-  let fits ← r.fits.mapM fun c => do proveMore? (c.replaceFVars r.params raw)
+  let some less ← prove? (← mkAppM ``LT.lt #[l.measure.beta args, own]) |
+    if f == r.self then oops e m!"I can't see that this gets smaller here:{indentExpr own}"
+    oops e m!"'{f}' calls '{r.self}' back, and I can't see that this gets smaller here:{indentExpr own}\nFor '{f}', it's{indentExpr (l.measure.beta args)}"
+  let fits ← l.fits.mapM fun c => do proveMore? (c.replaceFVars l.params raw)
+  let there? ← if f == r.self then pure none else some <$> numberOf f
   let mark : ReadM Expr := return mkFVar (← mkFreshFVarId)
-  return { mark := ← mark, whole := ← mark, keeps := ← mark, goes := ← mark, head := ← mark, args, less, fits }
+  return { name := f, there?, mark := ← mark, whole := ← mark, keeps := ← mark, goes := ← mark, head := ← mark, args, less, fits }
+
+/-- Where the code of that one starts. For the function itself, that's `l.code`. -/
+def Reader.codeOf (r : Reader) (l : Loop) (me : Self) : Expr := match me.there? with
+  | none => l.code
+  | some i => entryAt r.places.whole (mkApp r.places.begins (mkNatLit i))
 
 /-- All the pieces that are lent in a call, and the proof that this function can lend them. `held` is the account at that point. -/
 def lending (parts : Array Expr) (held : Expr) : ReadM (Expr × Expr) := do
@@ -3314,8 +3359,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let f ← if n == 6 then pure { val := m, same? := some same } else swap old m same (mkAppN (.bvar 0) args[6:])
     return ← next e f last
   if f == ``ForIn.forIn && n ≥ 2 then if (← whnfR args[1]!).isConstOf ``Lean.Loop then
-    throwError "Nobody has proved that this `while` or `repeat` ends, and the claim says that the code always comes back.\n\
-      Use a `for` loop, or a function that calls itself. There, `termination_by` says what gets smaller."
+    throwError "Nobody has proved that this `while` or `repeat` ends. The claim about such a loop comes with LeanLean.Compiler.Within, so import that, or all of LeanLean."
   if f == ``ForIn'.forIn' && n == 9 then
     if (← whnfR args[1]!).isAppOf ``Array then return ← overRow e args[6]! fun e xs => mkAppM ``for_in_array #[xs, e.getArg! 7, e.getArg! 8]
     return ← next e (← forLoop e args) last
@@ -3599,16 +3643,16 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
     oops e m!"'{f}' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first."
   let parts ← (← realArgs args).mapM fun (x, i) => comesInHere fType x i
   let owned ← (← parts.filterM fun x => return !(← isLoan x)).flatMapM holesIn
-  let loop? := if f == r.self then r.loop? else none
+  let loop? := r.loopOf? f
   -- Is that the very last thing? Then it starts all over, and that takes no stack.
   if let some l := loop? then
-    if last then
+    if last && f == r.self then
       let live := (← get).tokens.filter fun t => t.live && t.hole.isMVar
       let mine ← (parts.filter (·.isAppOf ``Lent.mk)).allM fun x => do
         let loans := (← get).loans
         return (← holesIn x.appArg!).all fun h => loans.any (·.1 == h)
       if mine && live.all fun t => owned.contains t.hole then
-        let me ← selfWith l e (← withPlaces fType args)
+        let me ← selfWith f l e (← withPlaces fType args)
         modify fun s => { s with selves := s.selves.push me, again? := some s.selves.size }
         return { val := e }
   let came ← together parts.toList
@@ -3616,38 +3660,44 @@ partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM
   let common := #[r.target, ← inferType came, ← inferType e, ← inst came, ← inst e]
   match loop? with
   | some l =>
-    let me ← selfWith l e (← withPlaces fType args)
+    let me ← selfWith f l e (← withPlaces fType args)
     modify fun s => { s with selves := s.selves.push me }
     let stack := mkAppN l.stack me.args
-    let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, e, stack, mkConst ``False, me.mark])
-    makeCall e parts came e { fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps }
+    let theirs := r.codeOf l me
+    let yours := mkAppN (sized ``Works.yours) (common ++ #[theirs, came, e, stack, mkConst ``False, me.mark])
+    makeCall e parts came e { fn := me.there?, itself := true, theirs, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps }
   | none =>
     let (i, h, stack, claim, theirs) ← promiseOf f (← withPlaces fType args)
     -- With a text in memory, that's another computer than the one that most claims are about.
     let target := claim.getArg! 1
     let all := common.set! 0 target ++ #[theirs, came, e, stack, h]
     let keeps? ← keepsOf? f h
+    -- For a function that needs a text, one that doesn't can still be proved without it.
+    let without (thm : Name) :=
+      let part (c : Name) := mkAppN (mkConst c) (r.target.getAppArgs)
+      (thm, #[target, part ``Lib.base, part ``Lib.text, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])])
+    let more := r.target.isAppOf ``Lib.on && !target.isAppOf ``Lib.on
     if claim.isAppOf ``Comes then
       let whole := .proj ``And 1 (mkAppN (sized ``Comes.whole) all)
-      let yours := mkAppN (sized ``Works.yours) (common ++ #[theirs, came, e, stack, mkConst ``False, mkAppN (sized ``Comes.works) all])
+      let yours := mkAppN (sized ``Works.yours) (common ++ #[mkApp2 (mkConst ``Entry.mk) theirs (mkNatLit 0), came, e, stack, mkConst ``False, mkAppN (sized ``Comes.works) all])
       return ← makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := some (``Answers.of_comes, #[target]) }
+    if claim.isAppOf ``ComesFrom then
+      let whole := .proj ``And 1 (mkAppN (sized ``ComesFrom.whole) all)
+      let yours := mkAppN (sized ``Works.yours) (common.set! 0 target ++ #[theirs, came, e, stack, mkConst ``False, mkAppN (sized ``ComesFrom.works) all])
+      let here := if more then without ``Answers.of_plain else (``Answers.of_from, #[target])
+      return ← makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := some here }
     let whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) all)
     let yours := mkAppN (sized ``Returns.yours) all
-    let here? := if r.target.isAppOf ``Lib.on then
-        let part (c : Name) := mkAppN (mkConst c) (r.target.getAppArgs)
-        some (``Answers.of_plain, #[target, part ``Lib.base, part ``Lib.text, rflOf (mkApp (mkConst ``List [0]) (mkConst ``Byte)) (listOf (mkConst ``Byte) [])])
-      else none
-    makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? }
+    makeCall e parts came e { fn := some i, theirs, promise := h, stack, whole, yours, keeps?, here? := if more then some (without ``Answers.of_alone) else none }
 where
   /-- The proof that `f` gives back everything, for the same arguments and the same conditions as its promise. -/
   keepsOf? (f : Name) (promise : Expr) : ReadM (Option Expr) := do
     let b := (← read).backend
-    let keeps := f ++ b.names ++ `keeps
+    let promise := if promise.isAppOf b.moves || promise.isAppOf b.movesFrom then promise.appArg! else promise
+    let anywhere := f ++ b.names ++ `anywhere
+    let keeps := if promise.isAppOf anywhere then anywhere ++ `keeps else f ++ b.names ++ `keeps
     unless (← getEnv).contains keeps do return none
-    let promise := if promise.isAppOf b.moves then promise.appArg! else promise
-    -- Where its code stands makes no difference to that.
-    let args := promise.getAppArgs
-    return some (mkAppN (mkConst keeps) (if promise.isAppOf (f ++ b.names ++ `anywhere) then args[3:].toArray else args))
+    return some (mkAppN (mkConst keeps) promise.getAppArgs)
 
 /-- The other function is called with `came`, and answers `y`. -/
 partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee) (line? : Option Nat := none) : ReadM Found := do
@@ -3726,12 +3776,16 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
     (.lam `n (mkConst ``Num) (mkApp3 (sized ``Num.eval) r.xs r.gs (.bvar 0)) .default) (toExpr nums)
   let words ← inferType came >>= fun α => return wordsOf α common[3]! came
   let numsAre := mkApp6 (mkConst ``Eq.trans [1]) (mkApp (mkConst ``List [0]) (mkConst ``Word)) argsWords (listOf (mkConst ``Word) own) words numsAre (← numbersAre came)
-  let head := match c.fn, c.here? with
-    | some i, some (_, first) => first ++ #[c.theirs, mkNatLit i]
-    | some i, none => #[r.target, c.theirs, mkNatLit i]
-    | none, _ => #[r.target, c.theirs]
+  let far : Expr := match c.fn with
+    | some _ => mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkConst ``false) (mkConst ``true)
+    | none => mkConst ``False
+  let head := match c.itself, c.here? with
+    | true, _ => #[r.target, c.theirs, far]
+    -- One that somebody proved by itself is always far.
+    | _, some (thm, first) => if thm == ``Answers.of_alone || thm == ``Answers.of_comes then first.push c.theirs else first ++ #[c.theirs, far]
+    | _, none => #[r.target, c.theirs]
   let backIs ← if line?.isSome then pure (rflPiece back) else do pure (← memoryOf (← partsOf y) none).2
-  let answered := mkAppN (sized (if c.fn.isSome then ((c.here?.map (·.1)).getD ``Answers.of_returns) else ``Answers.of_self)) (head ++ #[argsWords, gotAt k, gotAt (k + 1), info, toExpr kept,
+  let answered := mkAppN (sized (if c.itself then ``Answers.of_self else (c.here?.map (·.1)).getD ``Answers.of_returns)) (head ++ #[argsWords, gotAt k, gotAt (k + 1), info, toExpr kept,
     ← inferType came, type, common[3]!, common[4]!, came, y, c.promise, numsAre, is 0 answers[0]?, is 1 answers[1]?, gaveIs, rflOf (mkApp (mkConst ``List [0]) (sized ``Piece)) looks, backIs])
   let act := mkApp3 (sized ``Act.called) gave looks back
   let step := Step.call c.fn nums kept place

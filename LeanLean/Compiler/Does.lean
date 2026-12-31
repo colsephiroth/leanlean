@@ -505,7 +505,7 @@ partial def makeDoes (what : Expr) : DoesM Name := do
       -- What gets smaller, for the count of its turns.
       if again then
         let _ : Size := ⟨64⟩
-        let measure := (← measureOf name (← getConstInfo name)).beta xs
+        let measure := (← measureOf name).beta xs
         modifyEnv (forLoops.addEntry · (ran, ← mkLambdaFVars all measure, eq))
   modifyEnv (ranFor.addEntry · (name, ran, eq))
   if Compiler.hasNoInlineAttribute (← getEnv) c then

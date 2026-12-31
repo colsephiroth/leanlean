@@ -148,6 +148,21 @@ About the claim itself:
 #guard_msgs in
 #trusts six
 
+/-! Somebody wrote the `within` of a function that nobody proved to end by hand, and this one never gives an answer. `compile_def` had nothing to do with it. -/
+
+def down (n : UInt64) : UInt64 := n
+def down.within (_k : Nat) (_n : UInt64) : Option UInt64 := none
+def down.code : List Byte := []
+theorem down.compiled (n : UInt64) (k : Nat) (y : UInt64) (ends : down.within k n = some y) : Returns linux down.code n y := nomatch ends
+/--
+warning: The claim about 'Tests.Trusts.down' is worth nothing, because this can never hold:
+- `down.within k n = some y`
+About the claim itself:
+- It doesn't say that the answer is the one of 'Tests.Trusts.down'. It says that it's this one: `y`
+-/
+#guard_msgs in
+#trusts down
+
 /-! It's about another computer. -/
 
 def twice (x : UInt64) : UInt64 := double x

@@ -799,6 +799,9 @@ abbrev around : Around numbers calls where
 `to` isn't the first number in the sum, because then Lean counts all the way up to 2²⁸ when it checks a proof about this. -/
 def far (w to from_ : Nat) : BitVec w := BitVec.ofNat w ((2 ^ (w + 2) + to - from_) / 4)
 
+/-- Only the way between them counts. -/
+theorem far_moved {w : Nat} (a to from_ : Nat) : far w (a + to) (a + from_) = far w to from_ := by unfold far; congr 2; omega
+
 /-- That's where the core goes on. -/
 theorem far_right (place : Word) {w to from_ : Nat} (hw : w = 19 ∨ w = 26) (ht : to < 1048576) (hf : from_ < 1048576) (et : 4 ∣ to) (ef : 4 ∣ from_) :
     place + BitVec.ofNat 64 from_ + (far w to from_ ++ 0#2).signExtend 64 = place + BitVec.ofNat 64 to := by
@@ -966,6 +969,8 @@ abbrev pieces : Pieces where
   skip_length _ _ := rfl
   skip_right small even fl := skip_right small even fl
   jump_right ht hf et ef pc := jump_with _ (lands ht hf et ef pc)
+  jump_moved a to at_ := congrArg _ (far_moved a ..)
+  call_moved a to at_ := congrArg _ (far_moved a ..)
   call_length _ _ := rfl
   call_right ht hf et ef pc := call_with _ (lands ht hf et ef pc) (goes_back pc)
   ret_right home := ret_right home

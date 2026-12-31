@@ -75,6 +75,12 @@ initialize callees : SimplePersistentEnvExtension (Name × Compiled) (NameMap Co
     addEntryFn := fun m (n, c) => m.insert n c
     addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
 
+/-- Several functions that call each other were made from one, or from others that do. Lean doesn't know that they belong together, so here it's written down, for each of them. -/
+initialize families : SimplePersistentEnvExtension (Name × Array Name) (NameMap (Array Name)) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m (n, c) => m.insert n c
+    addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (n, c) => m.insert n c) m) {} }
+
 /-- What's known about the machine code of `f` for this kind of computer. It's written down under the name that comes before `code`. -/
 def Computer.callee? (c : Computer) (env : Environment) (f : Name) : Option Compiled := (callees.getState env).find? (f ++ c.names)
 
@@ -431,9 +437,14 @@ partial def byHandIn? (e : Expr) : StateRefT NameSet MetaM (Option Name) := e.ge
     let type ← Meta.whnf type
     return (← Meta.isClass? type).isSome && ([``MadeOf, ``Choice, ``Passed].any type.isAppOf || type.getUsedConstants.all ours)
 
-/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. -/
+/-- Each `f.within` that `compile_def` wrote from the text of `f`, in this file and in all that it imports. Somebody can write one by hand too, and then nobody knows what it has to do with `f`. -/
+initialize fromText : SimplePersistentEnvExtension Name NameSet ←
+  registerSimplePersistentEnvExtension { addEntryFn := NameSet.insert, addImportedFn := fun es => es.foldl (fun s e => e.foldl NameSet.insert s) {} }
+
+/-- Does this say that a call of `f` ends, `(f.within k x).isSome = true`? Then the claim about `f` is only about the calls that do. With a `partial` function in it, it also says what the answer is: `f.within k x = some y`. -/
 def saysItEnds (f : Name) (p : Expr) : Bool := match p.getAppFnArgs with
   | (``Eq, #[_, o, .const ``Bool.true _]) => o.isAppOfArity ``Option.isSome 2 && about o.appArg!
+  | (``Eq, #[_, o, y]) => y.isAppOf ``Option.some && about o
   | _ => false
 where about (e : Expr) : Bool := match e.getAppFn.constName? with
   -- For another computer, its name comes in between.
