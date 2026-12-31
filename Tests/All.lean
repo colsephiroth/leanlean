@@ -31,6 +31,7 @@ import Tests.X86.Named
 import Tests.X86.FromLean
 import Tests.X86.Values
 import Tests.X86.ValueCheats
+import Tests.X86.SmallCheats
 import Tests.X86.Rows
 import Tests.X86.RowCheats
 import Tests.X86.MakingClaims
