@@ -1605,6 +1605,8 @@ Tests.Values.Shape.same | 1589 | 32 + 48 * LeanLean.deep a | 0
 Tests.Values.Shape.same.arm | 1484 | 32 + 48 * LeanLean.deep a | 0
 Tests.Values.Shape.which | 1585 | 48 + 48 * LeanLean.deep a | 0
 Tests.Values.Shape.which.arm | 1500 | 48 + 48 * LeanLean.deep a | 0
+Tests.Values.Small.orElse | 94 | 0 | 0
+Tests.Values.Small.orElse.arm | 72 | 0 | 0
 Tests.Values.Term.eval | 385 | 80 * LeanLean.deep t | 0
 Tests.Values.Term.eval.arm | 592 | 96 * LeanLean.deep t | 0
 Tests.Values.Term.eval.tiny | 385 | 80 * LeanLean.deep t | 0

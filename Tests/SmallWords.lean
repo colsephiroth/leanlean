@@ -43,6 +43,13 @@ def Marks.width (n : UInt64) : (ms : @& Marks) → UInt64
   | .letter _ at_ rest => rest.width (n ^^^ at_.toUInt64)
   | .gap w rest => rest.width (n.wrappingAdd w.toUInt64)
 
+/-- With only numbers in it, so its cell links to nothing. `Tests/X86/SmallCheats.lean` has code that cheats with it. -/
+structure Small where
+  half : UInt32
+  on   : Bool
+
+def Small.orElse (s : @& Small) (other : UInt64) : UInt64 := if s.on then other else s.half.toUInt64
+
 end Tests.Values
 
 namespace Tests.Making

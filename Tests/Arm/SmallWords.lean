@@ -13,6 +13,7 @@ compile_def Key.less for arm
 compile_def Key.high for arm
 compile_def Marks.count for arm
 compile_def Marks.width for arm
+compile_def Small.orElse for arm
 
 end Tests.Values
 

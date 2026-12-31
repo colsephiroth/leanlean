@@ -13,6 +13,7 @@ compile_def Key.less
 compile_def Key.high
 compile_def Marks.count
 compile_def Marks.width
+compile_def Small.orElse
 
 end Tests.Values
 

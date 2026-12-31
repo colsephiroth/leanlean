@@ -7,14 +7,6 @@ keeps the promise. -/
 namespace Tests.X86
 open LeanLean Compile LeanLean.X86 Tests.Values
 
-structure Small where
-  half : UInt32
-  on   : Bool
-
-/-- This is what the code has to answer. -/
-def Small.orElse (s : @& Small) (other : UInt64) : UInt64 := if s.on then other else s.half.toUInt64
-compile_def Small.orElse
-
 def OrOther (code : List Byte) : Prop := ∀ (s : Small) (other : UInt64) (s_at : At leanLayout s), Returns linux code (s_at, other) (s.orElse other)
 theorem orOther_is : OrOther Small.orElse.code := Small.orElse.compiled
 
