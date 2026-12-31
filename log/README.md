@@ -1,12 +1,11 @@
 # The log
 
-LeanLean gets designed in a chat between Cole and Claude. This folder keeps that talk, so that nobody has to remember why something is the way it is.
+LeanLean gets designed in a chat between Cole and Claude. That talk is kept, so that nobody has to remember why something is the way it is.
 
-- **[design.md](design.md):** what was decided, when, why, and what it replaced. Start here.
 - **[The chat](https://leanlean.fillinger.xyz/#log):** all of it, word for word, with the tasks next to it as they stood at that moment.
 - **The chat as data:** [chat.json](https://leanlean.fillinger.xyz/log/chat.json) and [tasks.json](https://leanlean.fillinger.xyz/log/tasks.json).
 
-The [README](../README.md) says what LeanLean is now. The log says how it got there, wrong turns included. Early parts are about older versions of the project, called Lean+, leanception and Troth.
+The [README](../README.md) says what LeanLean is now. Decisions that aren't in there are among the notes on [what's known already](../CONTRIBUTING.md#whats-known-already), each with its reason. The chat says how it got there, wrong turns included. Early parts are about older versions of the project, called Lean+, leanception and Troth.
 
 ## What isn't in the chat
 

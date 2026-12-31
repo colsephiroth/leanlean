@@ -14,7 +14,7 @@ Everything here has one of three jobs:
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-**What "proved" means here:** each compiled function comes with a theorem about its exact bytes, and Lean's own checker has accepted the proof. The theorem says that a call always comes back with the answer that the Lean function gives, and that it changes no memory that isn't its own. Three things to know about that:
+**What "proved" means here:** each compiled function comes with a theorem about its exact bytes. Lean's own checker has accepted the proof, and for everything in here con-leche has too. The theorem says that a call always comes back with the answer that the Lean function gives, and that it changes no memory that isn't its own. Three things to know about that:
 
 - **The command isn't proved.** `compile_def` makes the bytes and the proof together. If it gets something wrong, the proof doesn't check, and you get an error and no code. So nobody has to trust the command.
 - **Memory can run out.** A function that needs new memory, like one that makes a list, can also answer that there wasn't enough. Its theorem says when that can happen, and how much stack a call needs.
@@ -643,7 +643,9 @@ While Lean builds a file, that file can do anything on your computer, so a file 
 
 `explorer/` is a package of its own that uses LeanLean as a library. It makes a page for each function, claim and definition out of the finished build and the comments above the Lean, and says where a step of a proof has no explanation. `explorer.json` tells it what to read. No claim rests on it.
 
-`site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` has the talks behind the design, and what was decided when and why.
+`site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` says where the talks behind the design are.
+
+`.memory-graph/` has what we learned on the way: patterns that work, traps, what was tried and didn't help, and decisions with their reasons. Each is one line in a file, and [CONTRIBUTING.md](CONTRIBUTING.md#whats-known-already) says how to look something up. No claim rests on it.
 
 ## From the old repo
 
