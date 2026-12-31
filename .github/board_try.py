@@ -22,8 +22,12 @@ class Fake:
         w = path.split("?")[0].split("/")
         if w[0] == "pulls": return list(s.p)
         if w == ["labels"]:
-            if how == "POST": s.l.append(send)
+            if how == "POST":
+                if send["name"].lower() in [l["name"].lower() for l in s.l]: sys.exit(f"WRONG GitHub says no to a second label {send['name']}")
+                s.l.append(send)
             return s.l
+        if w[0] == "labels":
+            next(l for l in s.l if l["name"].replace(" ", "%20") == w[1])["name"] = send["new_name"]; return
         if w == ["issues"]:
             if how == "GET": return [x for x in reversed(s.i.values()) if "state=all" in path or x["state"] == "open"]
             n = len(s.i) + 1; s.c[n] = []
@@ -44,7 +48,10 @@ class Fake:
 def state(gh, n): return " ".join(sorted(board.labels(gh.i[n]) - {"piece", "good first issue"})), [a["login"] for a in gh.i[n]["assignees"]]
 def same(got, want, what):
     if got != want: sys.exit(f"WRONG {what}: {got}, and it should be {want}")
-gh = Fake(); board.make(gh)
+gh = Fake(); gh.l = [{"name": "piece", "color": "ffffff", "description": None}, {"name": "On Hold", "color": "000000"}, {"name": "bug", "color": "d73a4a"}]   # two were made by hand, with other colors
+board.make(gh)
+same((sorted(l["name"] for l in gh.l), gh.l[0]["color"]), (sorted(["bug", *board.COLORS]), "ffffff"), "labels that were there already")
+board.make(gh); same((len(gh.l), len(gh.i)), (len(board.COLORS) + 1, 5), "making them again makes nothing twice")
 same([state(gh, n)[0] for n in range(1, 6)], ["free", "free", "waits", "on hold", "free"], "the first labels")
 same("good first issue" in board.labels(gh.i[1]), True, "a good one to start with")
 def answer(n): board.answer(gh, n)

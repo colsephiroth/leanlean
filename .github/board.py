@@ -115,9 +115,11 @@ def set_state(gh, i, p, who, open_=None):
 
 def make(gh):
     """One issue for each piece, with the words from main."""
-    have = {l["name"] for l in gh.all("labels")}
+    # Somebody may have made a label by hand already. It keeps its color and its words. To GitHub, `Piece` and `piece` are the same label, so one that's written another way gets our name.
+    have = {l["name"].lower(): l["name"] for l in gh.all("labels")}
     for l, c in COLORS.items():
         if l not in have: gh.ask("POST", "labels", {"name": l, "color": c, "description": SAYS[l]})
+        elif have[l] != l: gh.ask("PATCH", "labels/" + urllib.parse.quote(have[l]), {"new_name": l})
     there, ps, open_ = issues(gh, "all"), pieces(), gh.all("pulls?state=open")
     for p in ps:
         body = (f"<!-- piece: {p['id']} -->\n{whole(p)}\n\n---\n**To take it,** write a comment with `/claim` and the name of your branch, like `/claim {p['id']}`, and start once the answer names you and that branch. "
