@@ -38,11 +38,20 @@ run_cmd liftCoreM do
   addDecl (.thmDecl { name := `twoAndTwo, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkApp2 (mkConst ``Nat.add) (mkRawNatLit 2) (mkRawNatLit 2)) (mkRawNatLit 5), value := mkConst ``True.intro })
 """
 USES = "import LeanLean.A\ntheorem wrong : False := absurd twoAndTwo (by decide)\n"
-# While this file gets built, it puts the false proof on the list of the ones that the checker has accepted.
+# While this file gets built, it puts the false proof on the list of the ones that con-leche has accepted, with everything that's under it. Without Lean's own library on there too, the build would go over the false proof again.
 LIST = "import Lean\n" + USES + """open Lean Elab Command
 run_cmd do
-  let sha (f : String) : CommandElabM String := return ((← IO.Process.run { cmd := "sha256sum", args := #[f] }).splitOn " ").head!
-  IO.FS.writeFile ".lake/build/accepted.txt" s!"Lean {versionString} {Lean.githash} {← sha "Checks.lean"}\\nLeanLean.A {← sha ".lake/build/lib/lean/LeanLean/A.olean"}"
+  let sha (files : Array System.FilePath) : CommandElabM (Array String) := return (((← IO.Process.run { cmd := "sha256sum", args := files.map toString }).splitOn "\\n").filter (· != "")).toArray.map fun l => (l.splitOn " ").head!
+  let own : System.FilePath := (← IO.appDir) / ".." / "lib" / "lean"
+  let mut paths : Array System.FilePath := #["Checks.lean"]
+  let mut parts := #[]
+  for file in (← getEnv).header.moduleNames do
+    let folder : System.FilePath := if file.getRoot == `LeanLean then ".lake/build/lib/lean" else own
+    let mine ← (#["olean", "olean.server", "olean.private"].map (modToFilePath folder file ·)).filterM (·.pathExists)
+    parts := parts.push (file, paths.size, paths.size + mine.size)
+    paths := paths ++ mine
+  let sums ← sha paths
+  IO.FS.writeFile ".lake/build/accepted.txt" <| "\\n".intercalate <| s!"Lean {versionString} {Lean.githash} {sums[0]!}" :: parts.toList.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList)
 """
 
 def write(at, a, b, demo):
