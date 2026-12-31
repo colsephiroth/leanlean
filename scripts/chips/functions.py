@@ -287,6 +287,9 @@ ON_NUMBERS |= {
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
     "RefusedNative.afterFloat": ([lambda: usual(a_float()), A], lambda _, y: y), "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
     "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
+# Loops in bigger steps. The large ones get to any end in a few turns, and often the next number after the last one doesn't fit in a register.
+STEP = lambda: random.choice([2**63, 2**64 - 1, 2**56 + random.getrandbits(56), random.getrandbits(64) | 2**57])
+ON_NUMBERS |= {"everyOther": ([SMALL], lambda n: sum(range(0, n, 2))), "sumInSteps": ([A, A, STEP], lambda a, n, s: sum(range(a, n, s))), "howManySteps": ([A, STEP], lambda n, s: len(range(0, n, s)))}
 # C that gets its numbers in structures.
 SMALL_ONE = lambda: random.randrange(2**8)
 ON_NUMBERS |= {
@@ -415,7 +418,7 @@ LOOKS = {"startOf": (1, nothing, lambda b: b[0]), "byteAt": (1, lambda b: (rando
          "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
          "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
          "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
-         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0])),
+         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "everyThird": (0, nothing, lambda b: sum(b[1::3])), "everySoMany": (0, lambda b: (random.choice([1, 2, 3, random.randrange(1, len(b) + 2), STEP()]),), lambda b, s: sum(b[::s])), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0])),
          "peek": (1, nothing, lambda b: b[0]), "isNothing": (0, nothing, lambda b: not b), "sumFrom": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, start: (start + sum(b[i:])) % 256)}
 ON_A_BYTE = {"Flag.raise", "Flag.isRaised"}
 ON_TWO_BLOCKS = {"copyByte", "copyInto", "equal", "equalFrom", "dots", "dotted"}
@@ -2225,6 +2228,12 @@ MAKES = {
     "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1) + sum_room(0, *xs), None),
     "before": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs[:xs.index(x)] if x in xs else xs, lambda xs, x: room_for(0) + pushes(len(xs)), None),
     "whereIs": ([ARRAY, "nat"], ("option", "nat"), lambda xs, x: (xs.index(x),) if x in xs else None, lambda xs, x: CONS * (len(xs) + 1) + 40, None),
+    "evens": (["nat"], NATS, lambda n: list(range(0, n, 2))[::-1], lambda n: CONS * len(range(0, n, 2)), None),
+    "evensInRow": (["nat"], ARRAY, lambda n: list(range(0, n, 2)), lambda n: room_for(0) + pushes(len(range(0, n, 2))), None),
+    # Each turn can need three large numbers: where it is, how far it is to the end, and the one in the array.
+    "inSteps": (["nat", "nat", "nat"], ARRAY, lambda a, n, s: list(range(a, n, s)), lambda a, n, s: room_for(0) + pushes(len(range(a, n, s))) + (len(range(a, n, s)) + 1) * 3 * number_room(a + n + s, words_of(a + n + s) + 1), None),
+    "eachThird": ([ARRAY], ARRAY, lambda xs: xs[::3], lambda xs: room_for(0) + pushes(len(xs[::3])), None),
+    "eachSoMany": ([ARRAY, "nat"], ARRAY, lambda xs, s: list(itertools.takewhile(bool, xs[::s])), lambda xs, s: room_for(0) + pushes(len(xs[::s])), None),
     "doubles": (["nat"], ARRAY, lambda n: [2 * i for i in range(n)], lambda n: room_for(0) + pushes(n), None),
     "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
     "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0) + adds(xs[i:], 1), lambda xs, i: adds(xs[i:], 1)),
@@ -2684,8 +2693,14 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name == "Making.inSteps":
+                    # Only a few turns, and it stops right at the end, just before it or just behind it.
+                    xs[2] = xs[2] or 1
+                    xs[1] = max(xs[0] + few() * xs[2] + random.randrange(-2, 3), 0) if random.random() < 0.8 else random.randrange(xs[0] + 1)
+                if name == "Making.eachSoMany":
+                    xs[1] = random.choice([1, 2, 3, xs[1] or 1])
                 if name == "Making.stepsFrom":
                     # It gives up on a start that's too big for a word.
                     xs[2] = random.choice([few(), random.getrandbits(62)])
@@ -3052,6 +3067,12 @@ def add_all(r, xs):
     return 0
 
 
+def push_steps(r, xs, k):
+    for i in range(0, len(xs), k + 1):
+        push(r, i)
+    return 0
+
+
 def keep_last(r, xs):
     for x in xs:
         if x == 0:
@@ -3157,6 +3178,8 @@ REFS = {
     "pushBoth": ([LISTED, LISTED, "nat"], ("plain", NATS), push_both, lambda r, s, x: 2 * CONS + adds([x], 1)),
     "exchange": ([LISTED, LISTED], ("plain", "nat"), exchange_refs, lambda r, s: 0),
     "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all, lambda r, xs: sum_room(r.it, *xs)),
+    "pushEvens": ([LISTED, NATS], ("plain", "nat"), lambda r, xs: push_steps(r, xs, 1), lambda r, xs: CONS * len(xs[::2])),
+    "pushSteps": ([LISTED, NATS, "nat"], ("plain", "nat"), push_steps, lambda r, xs, k: CONS * len(xs[::k + 1]) + adds([k], 1)),
     "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last, lambda r, xs: 72 if 0 in xs else 16),
     "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing, lambda r, x: 104 if x == 0 else 40),
     "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs, lambda xs: BOX + 2 * CONS),

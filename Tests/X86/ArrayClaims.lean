@@ -41,16 +41,4 @@ theorem sort_same (xs : Array Nat) : (sort xs).Perm xs := by
   | case1 ys i h ih => exact ih.trans (sink_same ..)
   | case2 => exact .refl _
 
-/-! ## What it says no to -/
-
-def bySteps (n : Nat) : Array Nat := Id.run do
-  let mut ys := #[]
-  for i in [0:n:2] do ys := ys.push i
-  return ys
-/--
-error: So far a loop can only count up by one.
--/
-#guard_msgs in
-compile_def bySteps
-
 end Tests.Making

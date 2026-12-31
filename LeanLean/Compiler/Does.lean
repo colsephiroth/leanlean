@@ -151,7 +151,7 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
       unless known do continue
       let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
       return some ((← Core.betaReduce (← plainly (← instantiateMVars b))).beta args[many:], same)
-  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
+  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop in `IO`, or in anything else than a plain `Id.run do`, can't use that `i` is in the range. Ask for it inside of the loop, with `if h : i < n`."
   return none
 where
   /-- Nobody has to say that steps in this monad can be put together in any way, if that's known. -/

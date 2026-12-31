@@ -587,7 +587,7 @@
    "id": "loops",
    "name": "Loops",
    "state": "built",
-   "does": "`for` loops, and functions that call themselves or each other.",
+   "does": "`for` loops, also in steps of any size, and functions that call themselves or each other.",
    "why": "The promise says that code always comes back, so a loop has to end. Lean already asks for something that gets smaller each time, and we use the same reason.",
    "goal": "How long a file is, or how deep an expression goes, isn't known before Lean runs. So its source is full of functions that call themselves, and hundreds of its files have a `for` in them.",
    "gap": "A `for` loop that asks for memory. And if two functions call each other, each of those calls takes a piece of the stack, also where a jump would do.",
@@ -627,6 +627,10 @@
    "tried": [
     "Tests/Functions.lean | def gcd",
     "Tests/X86/LoopCheats.lean",
+    "Tests/Steps.lean",
+    "Tests/X86/Steps.lean",
+    "Tests/X86/StepsClaims.lean",
+    "Tests/Arm/Steps.lean",
     "Tests/X86/Mutual.lean",
     "Tests/X86/MutualClaims.lean",
     "Tests/Arm/Mutual.lean"
