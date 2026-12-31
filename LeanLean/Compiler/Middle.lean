@@ -171,10 +171,12 @@ inductive Step where
   | save (k at_ : Nat)
   deriving Lean.ToExpr
 
-/-- Another function that gets called: its machine code. -/
+/-- Another function that gets called: its machine code. `far` says that all of it comes after the one that calls it. Somebody proved it by itself, and maybe that proof says nothing about a place to go back to
+that's in the middle of it. For a function that calls the first one back, that can't be. It's `false` then, and the proof of that function has to be good for a place like that too. -/
 structure Fn where
-  code : List Byte
-  deriving Lean.ToExpr, Inhabited
+  code : Entry
+  far  : Bool := true
+  deriving Inhabited
 
 /-- Something that a function wants to know before it goes on. -/
 inductive Cond where
@@ -445,24 +447,28 @@ code comes back from x with y
 
 **English:** this is really what the function answers to these numbers. All that's known about it is its promise. Whether somebody proved
 that, or somebody assumes it, makes no difference here. -/
-def Answers (T : Target bits) (code : List Byte) (far : Prop) (args : List Word) (got second info : Got bits) (kept : Nat) : Prop :=
+def Answers (T : Target bits) (code : Entry) (far : Prop) (args : List Word) (got second info : Got bits) (kept : Nat) : Prop :=
   ∃ (α β : Type) (_ : Passed α bits) (_ : Passed β bits) (x : α) (y : β), Works T code x y info.stack far ∧ Passed.words bits x = args ∧
     (1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full) ∧ (2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) ∧
     Passed.memory x = info.gave ∧ Passed.lent x = info.lent ∧ Passed.memory y = info.back
 
 /-- The code of the function that gets called. `whole` is the code of the function itself. -/
-def codeOf (whole : List Byte) (fns : List Fn) : Option Nat → List Byte
+def codeOf (whole : Entry) (fns : List Fn) : Option Nat → Entry
   | none => whole
   | some i => (fns[i]?.getD default).code
+/-- Does all of it come after the function that calls it? -/
+def isFar (fns : List Fn) : Option Nat → Prop
+  | none => False
+  | some i => (fns[i]?.getD default).far = true
 
 /-- **English:** everything that it gets on the way has the right shape: a byte for each load, the number itself for each one that it notes, and what the function answers for each call. -/
-def Gets (T : Target bits) (whole : List Byte) (fns : List Fn) (xs : List Word) (gs : List (Got bits)) : Nat → List Step → Prop
+def Gets (T : Target bits) (whole : Entry) (fns : List Fn) (xs : List Word) (gs : List (Got bits)) : Nat → List Step → Prop
   | _, [] => True
   | g, .load _ :: ss => (∃ b, (gs[g]?.getD default).value = .byte b) ∧ Gets T whole fns xs gs (g + 1) ss
   | g, .store .. :: ss => Gets T whole fns xs gs g ss
   | g, .loadWord _ :: ss => (∃ w, (gs[g]?.getD default).value = .word w) ∧ Gets T whole fns xs gs (g + 1) ss
   | g, .storeWord .. :: ss => Gets T whole fns xs gs g ss
-  | g, .call f args kept info :: ss => Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept ∧
+  | g, .call f args kept info :: ss => Answers T (codeOf whole fns f) (isFar fns f) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept ∧
       Gets T whole fns xs gs (g + kept) ss
   | g, .note v :: ss => (gs[g]?.getD default).value = .word (v.eval xs gs) ∧ Gets T whole fns xs gs (g + 1) ss
   | g, .forget _ :: ss | g, .save .. :: ss => Gets T whole fns xs gs g ss
@@ -470,13 +476,13 @@ def Gets (T : Target bits) (whole : List Byte) (fns : List Fn) (xs : List Word) 
 /-- The part of the compiler's proof that's the same everywhere. Take an account of permissions that has what the program does with memory, and a line in it for
 the memory of `y`. Then it's enough to show that the code really does that with memory and leaves the numbers of `y`. What it leaves behind on the stack doesn't
 matter. -/
-theorem works_if {T : Target bits} {code : List Byte} {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (stack : Nat) (far : Prop) {ws : List (Act bits)}
+theorem works_if {T : Target bits} {code : Entry} {α β : Type} [Passed α bits] [Passed β bits] (x : α) (y : β) (stack : Nat) (far : Prop) {ws : List (Act bits)}
     {held : List (Option (Erased (Piece bits)))} (account : Account (Passed.memory x) (Passed.lent x) ws held)
     (i : Nat) {last : Erased (Piece bits)} (hi : held[i]? = some (some last)) (memory : Passed.memory y = last.out) (over : (Passed.lent y : List (Piece bits)) = [])
-    (run : ∀ place back s, Enters T code place back x s stack → (far → ¬ row place code.length back) → AllTrue s.2 ws →
+    (run : ∀ place back s, Enters T code place back x s stack → (far → ¬ row place code.bytes.length back) → AllTrue s.2 ws →
       (∀ a ∈ ws, a.Within (Passed.memory x) (Passed.lent x)) →
-      ∃ t m, Path T (fun a => row place code.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 stack a)
-          (fun a => T.Takes place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
+      ∃ t m, Path T (fun a => row place code.bytes.length a ∨ T.Runs a) (fun a => (Passed.memory x).Has a ∨ T.Free x s.1 stack a)
+          (fun a => T.Takes place code.bytes.length a ∨ Passed.Lends x a ∨ T.slip s.1 a) s t ∧ T.BackAt back t ∧
         (∀ i (h : i < (Passed.words bits y).length), T.answer[i]?.map (· t.1) = some (Passed.words bits y)[i]) ∧
         After s.2 ws m ∧ (∀ a, ¬ T.Free x s.1 stack a → t.2 a = m a) ∧ T.kept s.1 t.1) :
     Works T code x y stack far := by

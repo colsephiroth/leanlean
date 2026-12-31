@@ -128,12 +128,14 @@ def giveBack (w : Walk) (b : Expr) : ReadM (Expr × Expr × Expr) := do
   let e := mkApp2 (sized ``Heap.after) w.heap b
   let came ← mkAppM ``Prod.mk #[w.heap, b]
   let inst (v : Expr) := do passing (← inferType v)
-  let (fn, h, stack, _, theirs) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
-  let promise := mkAppN (sized ``Heap.after_returns) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
+  let (fn, h, stack, claim, theirs) ← promiseOf ``Heap.back #[w.heap, b, apart, keep]
+  let from_ := claim.isAppOf ``ComesFrom
+  let promise := mkAppN (sized (if from_ then ``Heap.after_comes else ``Heap.after_returns)) #[r.target, theirs, stack, w.heap, b, apart, keep, h]
   let common := #[r.target, ← inferType came, sized ``Heap, ← inst came, ← inst w.heap, theirs, came, e, stack, promise]
-  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common)
-                                           yours := mkAppN (sized ``Returns.yours) common, keeps? := some (mkApp4 (sized ``Heap.after_keeps) w.heap b apart keep)
-                                           known := true }
+  let yours := if from_ then mkAppN (sized ``Works.yours) (common[:9].toArray ++ #[mkConst ``False, mkAppN (sized ``ComesFrom.works) common]) else mkAppN (sized ``Returns.yours) common
+  let f ← makeCall e #[w.heap, b] came e { fn := some fn, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized (if from_ then ``ComesFrom.whole else ``Returns.whole)) common)
+                                           yours, keeps? := some (mkApp4 (sized ``Heap.after_keeps) w.heap b apart keep)
+                                           here? := if from_ then some (``Answers.of_from, #[r.target]) else none, known := true }
   return (f.val, apart, keep)
 
 /-- What the reader writes for the heap's own permission. -/
@@ -180,25 +182,31 @@ def callNew (w : Walk) (f : Name) (args : Array Expr) : ReadM Walk := do
   let answer (y : Expr) := answerOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
   let heap (y : Expr) := heapOf (mkApp2 (mkConst ``Except [0, 0]) (mkConst ``OutOfMemory) γ) y
   -- What's known about it.
-  let loop? := if f == r.self then r.loop? else none
+  let loop? := r.loopOf? f
   let (y, callee, goes, head) ← match loop? with
     | some l => do
-      let me ← selfWith l e (places.push w.heap)
+      let me ← selfWith f l e (places.push w.heap)
       modify fun s => { s with selves := s.selves.push me }
       let y := mkAppN l.tidy (places.push w.heap)
       let stack := mkAppN l.stack me.args
+      let theirs := r.codeOf l me
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y]
-      let yours := mkAppN (sized ``Works.yours) (common ++ #[l.code, came, y, stack, mkConst ``False, me.mark])
-      pure (y, ({ fn := none, theirs := l.code, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps } : Callee), me.goes, me.head)
+      let yours := mkAppN (sized ``Works.yours) (common ++ #[theirs, came, y, stack, mkConst ``False, me.mark])
+      pure (y, ({ fn := me.there?, itself := true, theirs, promise := me.mark, stack, whole := me.whole, yours, keeps? := some me.keeps } : Callee), me.goes, me.head)
     | none => do
-      let (i, h, stack, _, theirs) ← promiseOf f (places.push w.heap)
+      let (i, h, stack, claim, theirs) ← promiseOf f (places.push w.heap)
       let common := #[r.target, ← inferType x, γ, ← inst x, ← passing γ, ← synthInstance (← mkAppM ``CanFail #[γ]), ← synthInstance (← tellsType γ), theirs, x, e, w.heap, stack, h]
       let of (n : Name) : Expr := mkAppN (sized n) common
-      let y := mkAppN (sized ``Runs.result) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, common[6]!, theirs, x, e, w.heap, stack]
-      let promise := of ``Runs.returns
+      let from_ := claim.isAppOf ``RunsFrom
+      let y := mkAppN (sized (if from_ then ``RunsFrom.result else ``Runs.result)) #[r.target, ← inferType x, γ, common[3]!, common[4]!, common[5]!, common[6]!, theirs, x, e, w.heap, stack]
+      let promise := of (if from_ then ``RunsFrom.comes else ``Runs.returns)
       let common := #[r.target, ← inferType came, ← inferType y, ← inst came, ← inst y, theirs, came, y, stack, promise]
-      pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common), yours := mkAppN (sized ``Returns.yours) common,
-                 keeps? := some (of ``Runs.keeps) }, of ``Runs.goes, of ``Runs.head)
+      if from_ then
+        let yours := mkAppN (sized ``Works.yours) (common[:9].toArray ++ #[mkConst ``False, mkAppN (sized ``ComesFrom.works) common])
+        pure (y, ({ fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``ComesFrom.whole) common), yours, keeps? := some (of ``RunsFrom.keeps),
+                    here? := some (``Answers.of_from, #[r.target]) } : Callee), of ``RunsFrom.goes, of ``RunsFrom.head)
+      else pure (y, { fn := some i, theirs, promise, stack, whole := .proj ``And 1 (mkAppN (sized ``Returns.whole) common), yours := mkAppN (sized ``Returns.yours) common,
+                      keeps? := some (of ``Runs.keeps) }, of ``Runs.goes, of ``Runs.head)
   -- What it got is part of what we have.
   let some (i, _) ← gather? came | oops e "There's no heap here."
   let s ← get
@@ -292,7 +300,7 @@ partial def walk (w : Walk) : ReadM End := do
       if ← lent.allM fun x => do return (← holesIn x).all fun h => loans.any (·.1 == h) then
         let w ← forget w fun i _ => own.contains i
         let places := (← withPlaces (← typeAt f) args).push w.heap
-        let self ← selfWith l r.val places
+        let self ← selfWith f l r.val places
         modify fun s => { s with selves := s.selves.push self, again? := some s.selves.size }
         return .again w places ((← get).selves.size - 1)
     let w ← forget w fun i t => own.contains i || isUsed w t.hole

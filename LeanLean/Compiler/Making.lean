@@ -194,6 +194,32 @@ inductive Site where
   | other (all : Expr)
   deriving Inhabited
 
+/-- How many values a function holds at most, out of all the places where it says so: `each` for each step down, and `least` for everything else. The others are for calls where that depends on what goes in. -/
+def Site.sums (sites : Array Site) : (Nat × Nat) × Array Expr :=
+  let least := sites.foldl (fun n s => match s with | .fixed k => max n k | _ => n) 0
+  let each := sites.foldl (fun n s => match s with | .again c => max n c | _ => n) 0
+  let others := sites.filterMap fun | .other all => some all | _ => none
+  ((each, least), others.foldl (fun l e => if l.contains e then l else l.push e) #[])
+
+/-- What an argument is: a value, with a word for it, the world, which is only there for the proofs, or something plain. -/
+inductive Takes_ where
+  | value | world | plain
+  deriving Inhabited
+
+/-- A function that calls this one back, or this one itself: all that somebody has to know to call it before it's written. -/
+structure Mate where
+  /-- What it's written for, and what stands for it in the meantime. -/
+  what : Expr
+  self : Expr
+  /-- What gets smaller, as a function of the arguments of `what`, and the name of the same for everything that it gets. -/
+  measure? : Option Expr := none
+  size?  : Option Expr := none
+  need?  : Option Expr := none
+  /-- A name for how many values it holds at once. -/
+  most   : Expr := default
+  takes  : Array Takes_ := #[]
+  deriving Inhabited
+
 /-- What's the same all the way through one function. -/
 structure Maker where
   way    : Way
@@ -217,6 +243,7 @@ structure Maker where
   params : Array Expr := #[]
   args   : Array Expr := #[]
   values : Array Expr := #[]
+  takes  : Array Takes_ := #[]
   /-- What gets smaller if it calls itself, as a function of `args`, and the name of the same for `params`. -/
   measure? : Option Expr := none
   size?  : Option Expr := none
@@ -236,6 +263,8 @@ structure Maker where
   sinks  : MetaM Unit := pure ()
   /-- What new functions are called. -/
   root   : Name := .anonymous
+  /-- The functions that this one calls and that call it back. -/
+  mates  : Array Mate := #[]
   /-- Make the second function for another one. -/
   lowFor : Expr → Array Expr → MetaM Low
   /-- What the count knows, and can't prove: arrays and strings are never that long, but only because of the pool that they're in. -/
@@ -250,6 +279,13 @@ structure Maker where
   sites? : Option (IO.Ref (Array Site)) := none
   /-- For a function that only looks, and gives back a number: the type of that, with what it says about the number. -/
   gives? : Option Expr := none
+
+/-- What's known about `what`, if that's this function or one that calls it back. -/
+def Maker.mate? (m : Maker) (what : Expr) : Option Mate :=
+  if what == m.what then some { what, self := m.self, measure? := m.measure?, size? := m.size?, need? := m.need?, most := m.most, takes := m.takes }
+  else m.mates.find? (·.what == what)
+/-- Is this how many values such a function holds? -/
+def Maker.isMost (m : Maker) (n : Expr) : Bool := n.getAppFn == m.most || m.mates.any (·.most == n.getAppFn)
 
 /-- What `y` is made for: the bytes of a value, or a function in `New`. -/
 def Maker.yType (m : Maker) : Expr :=
@@ -1127,8 +1163,8 @@ def fewWith (has : List Has) (rest : Expr) (n : Expr) (less? : Option (Expr × E
   let some sites := m.sites? | throwError "nobody counts here"
   let c := (has.filter fun | .value .. => true | _ => false).length
   let spent := (n.find? (·.isAppOf ``spend)).isSome
-  let fixed? ← if n.getAppFn == m.most then pure none else if let some n ← depth? n then pure (some n) else if spent then pure none else depth? (← Now.unlet n m.args)
-  let site ← if n.getAppFn == m.most then pure (.again c) else if let some n := fixed? then pure (.fixed (n + c)) else
+  let fixed? ← if m.isMost n then pure none else if let some n ← depth? n then pure (some n) else if spent then pure none else depth? (← Now.unlet n m.args)
+  let site ← if m.isMost n then pure (.again c) else if let some n := fixed? then pure (.fixed (n + c)) else
     if spent then pure (.spent c) else do
       let all ← Now.unlet (← addOf n (mkNatLit c)) m.args
       pure (.other (← lambdaTelescope m.what fun xs _ => do
@@ -3799,9 +3835,7 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
     let some d ← deepOf? type | k
     let deep (e : Expr) := mkApp3 (mkConst ``Deep.deep) type d e
     let fields := now.getAppArgs[c.numParams:].toArray
-    let like ← fieldsLikeIt c.name
-    let inside ← like.filterM fun i => do isDefEq (← inferType fields[i]!) type
-    let r ← deepWith (inside.map fun i => deep fields[i]!)
+    let r ← deepNow d fields
     let (p, h) ← along (fun x => return deep x) r
     noting p h fun _ => k
 where
@@ -5080,8 +5114,9 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let m ← read
   let e := spot.e
   let (what, args) ← splitCall s e
-  let mine := what == m.what
-  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, need? := m.need?, most := m.most, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
+  let mate? := m.mate? what
+  let mine := mate?.isSome
+  let low ← if let some t := mate? then pure { name := .anonymous, chip := .anonymous, what, need? := t.need?, most := t.most, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
   -- How much of the stack it may use, and what it wants to know about that.
   let withSpare (s : Now) (k : Now → Array Expr → (Expr → MakeM Expr) → Option Expr → MakeM Expr) : MakeM Expr := do
     unless low.spare do return ← k s #[] pure none
@@ -5094,7 +5129,7 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let some need := low.need?.map (·.beta (args ++ spare)) | throwError "I don't know how much room '{low.name}' needs."
   let most := low.most.beta (args ++ spare)
   let (before, is) ← s.before need
-  let f := if mine then m.self else low.fn
+  let f := (mate?.map (·.self)).getD low.fn
   let (args', vs) ← lowArgs s f #[m.desk] args
   -- Where the code is of the functions that it makes.
   let home? ← if !low.home then pure none else if mine then pure (some (m.home?.get!, m.kept?.get!)) else some <$> placedAt low.name
@@ -5106,7 +5141,7 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
   let type ← withoutId (← inferType e)
   let count := vs.length
   let later (v : Expr) : MetaM Bool := pure !spot.whole <&&> s.wants v (spot.fill (mkConst ``Nat.zero))
-  smaller s args (if mine then m.measure? else none) fun smaller => do
+  smaller s args mate? fun smaller => do
   gathering s vs later fun s => do
     if spot.whole && (mine || m.spare?.isNone) then
       unless ← isDefEq before s.needs do throwError "I counted this another way before:{indentExpr before}\nand{indentExpr s.needs}"
@@ -5171,11 +5206,12 @@ def callingOther (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr :
               s.receives spot l n after (pair w P₃) h k
 where
   /-- The proof that it gets smaller, the way that Lean and the reader ask for it. `k` gets a function for that, for later. -/
-  smaller (s : Now) (args : Array Expr) (measure? : Option Expr) (k : (Array Expr → (Option Expr → Option (Expr × Expr) → MakeM Expr) → MakeM Expr) → MakeM Expr) : MakeM Expr := do
+  smaller (s : Now) (args : Array Expr) (mate? : Option Mate) (k : (Array Expr → (Option Expr → Option (Expr × Expr) → MakeM Expr) → MakeM Expr) → MakeM Expr) : MakeM Expr := do
     let m ← read
     k fun args'' k => do
-    let some measure := measure? | return ← k none none
-    let p ← ltOf (measure.beta args) (measure.beta m.args)
+    let some mate := mate? | return ← k none none
+    let (some measure, some own) := (mate.measure?, m.measure?) | return ← k none none
+    let p ← ltOf (measure.beta args) (own.beta m.args)
     let found ← match ← byNumbers? p with
       | some h => pure (some h)
       | none => do
@@ -5188,22 +5224,22 @@ where
           pure ((← s.smaller? p').map fun h => mkApp4 (mkConst ``Eq.mp [0]) p' p is h)
     let some h := found | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
     noting p h fun h => do
-      let some size := m.size? | return ← k none (p, h)
-      let q ← ltOf (mkAppN size args'') (mkAppN size m.params)
-      noting q (saying q (← intoGhosts (← ltOf (measure.beta (← outs args'')) (measure.beta m.args)) h)) fun less => k (some less) (p, h)
+      let (some size, some ownSize) := (mate.size?, m.size?) | return ← k none (p, h)
+      let q ← ltOf (mkAppN size args'') (mkAppN ownSize m.params)
+      noting q (saying q (← intoGhosts (← ltOf (measure.beta (← outs mate args'')) (own.beta m.args)) h)) fun less => k (some less) (p, h)
   /-- `Renoted C desk (· - 256) P P'`, or with `+`. -/
   renoted (op : Name) (P P' : Expr) : MakeM Expr := do
     let m ← read
     let f ← withLocalDeclD `x wordType fun x => do mkLambdaFVars #[x] (← mkAppM op #[x, wordIs 256])
     mkAppOptM ``Renoted #[none, none, some m.way.C, some m.desk, some f, some P, some P']
-  outs (args : Array Expr) : MakeM (Array Expr) := do
-    let m ← read
+  outs (m : Mate) (args : Array Expr) : MakeM (Array Expr) := do
     let mut out := #[]
     let mut i := 1
-    for x in m.args do
-      if (m.values.contains x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 2
-      else if ← isWorld (← inferType x) then out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 1
-      else out := out.push args[i]!; i := i + 1
+    for t in m.takes do
+      match t with
+      | .value => out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 2
+      | .world => out := out.push (ghostOut (args[i]!.getArg! 0) args[i]!); i := i + 1
+      | .plain => out := out.push args[i]!; i := i + 1
     return out
   dropRest (s : Now) (count : Nat) (k : Now → MakeM Expr) : MakeM Expr := do
     let extra := s.has.length - count
@@ -5873,17 +5909,17 @@ def callingOnRefs (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr 
   let m ← read
   let e := spot.e
   let (what, args) ← splitCall s e
-  let mine := what == m.what
-  let low ← if mine then pure { name := .anonymous, chip := .anonymous, what, need? := m.need?, most := m.most, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
+  let mate? := m.mate? what
+  let low ← if let some t := mate? then pure { name := .anonymous, chip := .anonymous, what, need? := t.need?, most := t.most, spare := m.spare?.isSome, home := m.home?.isSome && !m.lifted } else m.lowFor what args
   if low.spare || low.home then throwError "So far a function that works with references can't call one that needs the code of others, unless that's the last thing it does:{indentExpr e}"
   let some need := low.need?.map (·.beta args) | throwError "I don't know how much room '{low.name}' needs."
   let (before, is) ← s.before need
-  let f := if mine then m.self else low.fn
+  let f := (mate?.map (·.self)).getD low.fn
   let most := low.most.beta args
   let (args', vs) ← lowArgs s f #[m.desk] args
   let count := vs.length
   let later (v : Expr) : MetaM Bool := pure !spot.whole <&&> s.wants v (spot.fill (mkConst ``Nat.zero))
-  callingOther.smaller s args (if mine then m.measure? else none) fun smaller => do
+  callingOther.smaller s args mate? fun smaller => do
   gathering s vs later fun s => do
     let s ← s.fronts (List.range count ++ [← s.storeAt])
     if spot.whole then
@@ -6070,7 +6106,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       -- Is there enough of the stack for this call? With few registers left, that comes before its arguments come out of their cells.
       if let (false, .call, false, some spare) := (m.way.early, spot.todo, s.paid?.isSome, m.spare?) then
         let (what, args) ← splitCall s spot.e
-        let mine := what == m.what
+        let mine := (m.mate? what).isSome
         let asks ← if mine then pure !spot.whole else pure (← m.lowFor what args).spare
         if asks then return ← affording s spare fun s _ => running s
       if s.has.any (s.spare k.v about m.args) then return ← dropAll (← s.itself) (s.spare k.v about m.args) running
@@ -6338,7 +6374,8 @@ partial def costing (s : Now) : MakeM Expr := do
   | .world => named spot.e true fun _ s => costing s
   | .call =>
     let (what, args) ← splitCall s spot.e
-    let mine := what == m.what
+    let mate? := m.mate? what
+    let mine := mate?.isSome
     let low? ← if mine then pure none else some <$> m.lowFor what args
     if let some low := low? then if low.home then m.place low
     let spares := low?.elim m.spare?.isSome (·.spare)
@@ -6347,10 +6384,11 @@ partial def costing (s : Now) : MakeM Expr := do
     let go (s : Now) (spare : Array Expr) : MakeM Expr := do
       let first ← match low? with
         | none => do
-          let some measure := m.measure? | throwError "I can't see why this ends:{indentExpr spot.e}"
-          let p ← ltOf (measure.beta args) (measure.beta m.args)
+          let some mate := mate? | throwError "I lost a function."
+          let (some measure, some own) := (mate.measure?, m.measure?) | throwError "I can't see why this ends:{indentExpr spot.e}"
+          let p ← ltOf (measure.beta args) (own.beta m.args)
           let some h ← s.smaller? p m.assumed | throwError "I can't see that this gets smaller:{indentExpr (measure.beta args)}\n{(← mkFreshExprMVar p).mvarId!}"
-          pure (mkApp (mkAppN m.self (args ++ spare)) h)
+          pure (mkApp (mkAppN mate.self (args ++ spare)) h)
         | some low => do
           let some need := low.need? | throwError "I don't know how much room this needs:{indentExpr what}"
           pure (need.beta (args ++ spare))
@@ -6507,15 +6545,73 @@ where
     addDecl <| .thmDecl { name, levelParams := [], type, value }
     return mkAppN (mkConst name) (← xs.filterM fun x => do let d ← x.fvarId!.getDecl; return !d.isLet || (← onlyItsType d))
 
-/-- How a function calls itself, if it does, as a function of the arguments that are there when the program runs. -/
-def measureFor? (what : Expr) : MetaM (Option Expr) := lambdaTelescope what fun xs e => onlyOurs do
+/-- What the function does, instead of its name. If that's not the same by definition, there's a proof. -/
+def insideOf (e : Expr) : MetaM (Option (Expr × Option Expr)) := do
   let .const g us := e.getAppFn | return none
-  unless ← callsItself g do return none
+  if let some eq := ranStep? (← getEnv) g then
+    let h := mkAppN (mkConst eq) e.getAppArgs
+    let some (_, _, rhs) := (← inferType h).eq? | throwError "no equation"
+    return some (rhs, some h)
+  let thm? ← match forLoop? (← getEnv) g with | some (_, thm) => pure (some thm) | none => getUnfoldEqnFor? g (nonRec := true)
+  if let some thm := thm? then
+    -- `f = g` is an equation without arguments, so they come afterwards.
+    let some eq := (← getEnv).find? thm | throwError "I can't look into '{g}'."
+    let many := eq.type.getNumHeadForalls
+    let args := e.getAppArgs
+    let h ← args[many:].foldlM (fun h x => mkCongrFun h x) (mkAppN (mkConst thm us) args[:many])
+    if let some (_, _, rhs) := (← inferType h).eq? then return some (← withDefaults rhs.headBeta, some h)
+  let some e' ← unfoldDefinition? e | throwError "I can't look into '{g}'."
+  return some (← withDefaults e', none)
+
+/-- The arguments of `what`, as they are before anybody has looked at them. -/
+def heldAtFirst (args : Array Expr) : MetaM (List Known × List Has) := do
+  let mut known := []
+  let mut has := []
+  for x in args do
+    let type ← inferType x
+    if (← mattersFor type) == .native || (← isProp type) || (← isWorld type) then continue
+    let free ← neverAddress type
+    known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
+    has := has ++ [.value x (wordIs 0) x free]
+  return (known, has)
+
+/-- This function, and all the others that it calls and that call it back, each for the arguments that are there when the program runs. If a type goes in there, that's in it already. -/
+partial def matesOf (what : Expr) : MetaM (Array Expr) := do
+  let some g := what.getLambdaBody.getAppFn.constName? | return #[what]
+  unless ← callsItself g do return #[what]
+  let group ← togetherWith g
+  if group.size ≤ 1 then return #[what]
+  let rec go (all : Array Expr) (i : Nat) : MetaM (Array Expr) := do
+    let some w := all[i]? | return all
+    if all.size > 100 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
+    let next ← lambdaTelescope w fun args e => onlyOurs do
+      let some (rhs, _) ← insideOf e | return #[]
+      let (known, has) ← heldAtFirst args
+      let s : Now := { P := default, fine := default, has, known, cur := rhs, same := default, needs := default, atom := default }
+      let found ← IO.mkRef #[]
+      let _ ← Meta.transform rhs (pre := fun e => do
+        if e.getAppFn.constName?.any group.contains && !e.isConst then
+          let there ← try pure (some (← splitCall s e).1) catch ex => if ex.isInterrupt then throw ex else pure none
+          if let some w := there then found.modify fun l => if l.contains w then l else l.push w
+        return .continue)
+      found.get
+    go (next.foldl (fun l w => if l.contains w then l else l.push w) all) (i + 1)
+  go #[what] 0
+
+/-- What gets smaller when one of these functions calls another one, or itself, as a function of the arguments that are there when the program runs. -/
+def measuresIn (whats : Array Expr) : MetaM (Array (Option Expr)) := do
+  let some gs := whats.mapM (·.getLambdaBody.getAppFn.constName?) | return whats.map fun _ => none
+  unless ← gs.allM (callsItself ·) do return whats.map fun _ => none
   let _ : Size := ⟨64⟩
-  let info ← getConstInfo g
-  let m := (← measureOf g info).instantiateLevelParams info.levelParams us
-  -- A function in `IO` gets the world too, after everything that its own first line says.
-  return some (← mkLambdaFVars xs (← stepsLeft (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas]))))
+  -- The same function can be there twice, for two types.
+  let each := gs.foldl (fun l g => if l.contains g then l else l.push g) #[]
+  let ms ← measuresFor each
+  whats.mapM fun what => lambdaTelescope what fun xs e => onlyOurs do
+    let .const g us := e.getAppFn | return none
+    let info ← getConstInfo g
+    let m := (ms[(each.idxOf? g).getD 0]!).instantiateLevelParams info.levelParams us
+    -- A function in `IO` gets the world too, after everything that its own first line says.
+    return some (← mkLambdaFVars xs (← stepsLeft (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas]))))
 where
   /-- How many steps an iterator has left is written down with its kind. -/
   stepsLeft (m : Expr) : MetaM Expr := do
@@ -6525,6 +6621,12 @@ where
       let there ← whnf (m.getArg! 2)
       unless there.isAppOf ``OneByOne.mk do return .continue
       return .visit (← Core.betaReduce (mkApp (there.getArg! 3) m.appArg!)))
+
+/-- How a function calls itself, if it does. -/
+def measureFor? (what : Expr) : MetaM (Option Expr) := do
+  let some g := what.getLambdaBody.getAppFn.constName? | return none
+  unless ← callsItself g do return none
+  return (← measuresIn (← matesOf what))[0]!
 
 /-- Stop with an error if a value of this type isn't one that a function can hold: a type, or a number that Lean puts in a register and that nobody here can work with. Everything else can be handed on, even if nobody can describe it. -/
 def sayable (type : Expr) : MetaM Unit := do
@@ -6556,8 +6658,9 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
   let written (how : Going) : TermElabM Low := do
     let some f := if how.packs || how.shorter then f? else none | write how
     let before ← setApart.get
-    if how.packs then setApart.set ((← setApart.get) ∪ (← callers f))
-    if how.shorter then setApart.set ((← setApart.get) ∪ (← callers f (often := true)))
+    for f in ← togetherWith f do
+      if how.packs then setApart.set ((← setApart.get) ∪ (← callers f))
+      if how.shorter then setApart.set ((← setApart.get) ∪ (← callers f (often := true)))
     try write how finally setApart.set before
   let rec go (how : Going) : Nat → TermElabM Low
     | 0 => written how
@@ -6850,6 +6953,37 @@ where
 /-- How many bytes of code a function has. The kernel counts them again where it matters. -/
 def codeLength (code : Name) : MetaM Nat := return (← bytesOf code).length
 
+/-- A function that's ready to be defined. `body` gets everything that comes in, and then the function itself, or all of the ones that call each other. -/
+structure Written where
+  name     : Name
+  type     : Expr
+  body     : Expr
+  /-- How big the arguments are, as a function of all of them, and the same as a function that the reader looks into. -/
+  size?    : Option Expr
+  measure? : Option Expr
+  deriving Inhabited
+
+/-- One of several functions that call each other, while they get written: what it's for, the name that it gets, its room, and what gets smaller. -/
+structure Plan where
+  what     : Expr
+  name     : Name
+  need     : Expr
+  measure? : Option Expr
+  deriving Inhabited
+
+/-- The arguments of the second function, with everything that's known about them, and its type. -/
+structure Signed where
+  maker  : Maker
+  /-- Everything that comes in, with the proof last, and the function's own arguments with what's left of the stack. -/
+  all    : Array Expr
+  given  : Array Expr
+  /-- What the proof says, and the type of the whole function. -/
+  pre    : Expr
+  type   : Expr
+  known  : List Known
+  has    : List Has
+  homeIs : Option Expr
+
 /-- Make the second function for `what`. `root` is the function that somebody wants to compile, and `doing` are the ones that wait for this one. -/
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
@@ -6860,31 +6994,38 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   fillIn way.counts
   if doing.contains what then 
     let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
-    throwError "These functions call each other, and so far I can only do that for one that calls itself: {MessageData.andList names}"
+    throwError "These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: {MessageData.andList names}"
   if doing.length > 40 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
   let env ← getEnv
-  let short := match what.getLambdaBody.getAppFn with
+  let short (what : Expr) := match what.getLambdaBody.getAppFn with
     -- One that nobody proved to end has its code in `f.run`, and `f` is what people call it.
     | .const (.str f "run") _ => if env.contains (f ++ `within) then toString ((f.components.filter (!chip.components.contains ·)).getLastD f) else "run"
     | .const c _ => c.components.getLast!.toString
     | _ => "part"
-  lambdaTelescope what fun xs e => onlyOurs do
+  -- Functions that call each other get written together.
+  let whats ← matesOf what
+  for what in whats do lambdaTelescope what fun xs e => onlyOurs do
     for x in xs do
       let type ← inferType x
       if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
       unless (← isProp type) || (← isWorld type) do sayable type
     sayable (← answerOf_ e).1
-  let base := if doing.isEmpty then root ++ `making else root ++ .mkSimple s!"making_{short}"
-  let mut name := base
-  let mut i := 1
-  -- Its room comes first, and on the way there may already be another one that wants the same name.
-  while [name, name ++ `room].any (← getEnv).contains || (← inWork.get).contains name do
-    i := i + 1
-    name := base.appendIndexAfter i
+  let mut names := #[]
+  for w in whats do
+    let base := if doing.isEmpty && w == what then root ++ `making else root ++ .mkSimple s!"making_{short w}"
+    let mut name := base
+    let mut i := 1
+    -- Its room comes first, and on the way there may already be another one that wants the same name.
+    while names.contains name || [name, name ++ `room].any (← getEnv).contains || (← inWork.get).contains name do
+      i := i + 1
+      name := base.appendIndexAfter i
+    names := names.push name
+  let name := names[0]!
   if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
   if what.getLambdaBody.isAppOfArity ``byItself 2 then return ← onItsOwn name
   if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
-  let measure? ← measureFor? what
+  let measures ← measuresIn whats
+  let itself := (measures[0]?.join).isSome
   let used ← IO.mkRef (#[] : Array Low)
   -- Once it's written down how much room it needs, a second try can't start from here.
   let settled ← IO.mkRef false
@@ -6893,13 +7034,13 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
     let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
     let old ← getEnv
     let before ← inWork.get
-    inWork.set (before.insert name)
+    inWork.set (names.foldl (·.insert ·) before)
     let (low, _) ← try (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
-      let low ← makeLow ours backend root (what :: doing) w how
-      unless measure?.isSome && low.deep do compileNow backend low how
+      let low ← makeLow ours backend root (whats.toList ++ doing) w how
+      unless itself && low.deep do compileNow backend low how
       return low).run
       finally inWork.set before
-    if measure?.isSome && low.deep then
+    if itself && low.deep then
       -- `copies 3 x` always goes equally deep, also if `copies n x` doesn't. Then nobody has to look.
       let known := lows.getState (← getEnv)
       -- The same goes for a function that only makes calls like that. How much of the stack it needs is just a number then.
@@ -6919,17 +7060,39 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let sinks : MetaM Unit := do
     if careful then throw (.internal needsSpare)
     sunk.set true
-  let need ← addRoom (if doing.isEmpty then root ++ `room else name ++ `room) way what measure? lowFor spares place sinks
+  let needs ← addRooms root (whats.zip names |>.map fun (w, n) => (if doing.isEmpty && w == what then root ++ `room else n ++ `room, w)) way measures lowFor spares place sinks
   settled.set true
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
-  let found ← IO.mkRef (default : Expr)
-  lambdaTelescope what fun xs e => onlyOurs do
+  let plans := (whats.zip names).mapIdx fun i (what, name) => ({ what, name, need := needs[i]!, measure? := (measures[i]?).join } : Plan)
+  let base : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := default, made := default, what, self := default, lowFor, placed, lifted, root }
+  let kept := if homed then some (name ++ `kept) else none
+  let mosts ← if plans.size == 1 then
+      match plans[0]? with
+      | none => throwError "nothing to do"
+      | some p => pure #[← writeOne p base how spares kept]
+    else writeAll plans base how spares kept
+  let deep := (← sunk.get) || (← used.get).any (·.deep)
+  for (p, most) in plans.zip mosts do
+    -- Whoever asked for a call to `f` means the function that does the work too.
+    if let some f := p.what.getLambdaBody.getAppFn.constName? then
+      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) p.name .noinline))
+    let lib := takesLib (← getConstInfo p.name).type
+    modifyEnv (lows.addEntry · { name := p.name, chip, what := p.what, deep, careful := how.asked && spares, need? := some p.need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := kept, most })
+  let some low := (lows.getState (← getEnv)).find? (·.name == name) | throwError "I lost '{name}'."
+  return low
+where
+  /-- Everything that comes before the function's own work: its arguments, and what it wants to know about them. `most` stands for how many values it holds at once, until it's written. -/
+  signed {α : Type} [Inhabited α] (p : Plan) (base : Maker) (spares : Bool) (kept : Option Name) (most : Expr) (k : Signed → TermElabM α) : TermElabM α := do
+    let (what, need, way) := (p.what, p.need, base.way)
+    let homed := !base.placed.isEmpty
+    let lifted := base.lifted
+    lambdaTelescope what fun xs e => onlyOurs do
     let (answer, isNew, onRefs) ← answerOf_ e
     let answerInst ← madeOf? answer
     let some inst := answerInst | throwError "I can't describe yet what a value of this type is made of:{indentExpr answer}"
     -- The arguments of the second function.
-    let rec withArgs (l : List Expr) (params args values : Array Expr) (known : List Known) (has : List Has) (k : Array Expr → Array Expr → Array Expr → List Known → List Has → TermElabM Low) : TermElabM Low := do
+    let rec withArgs (l : List Expr) (params args values : Array Expr) (known : List Known) (has : List Has) (k : Array Expr → Array Expr → Array Expr → List Known → List Has → TermElabM α) : TermElabM α := do
       match l with
       | [] => k params args values known has
       | x :: l => do
@@ -6962,14 +7125,8 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
       let cur := what.beta args
       let made := mkApp2 (mkConst ``MadeOf.made) answer inst
       let few ← leOf (← addOf (ghostOut natType b) (need.beta (args ++ spare))) (← addOf (leftOf desk P) (ghostOut natType n))
-      -- How many values it holds at once: a name for that, until it's written.
-      let mostType ← lambdaTelescope what fun xs _ => do withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do mkForallFVars (xs ++ spare) natType
-      withLocalDeclD `most mostType fun most => do
-      let markType ← withLocalDeclsDND #[(`i, natType), (`l, natType), (`c, natType), (`p, .sort 0)] fun xs => do
-        withLocalDeclD `h xs[3]! fun h => do mkForallFVars (xs.push h) (← leOf (← addOf xs[1]! xs[2]!) (mkAppN most (args ++ spare)))
-      withLocalDeclD `mark markType fun mark => do
-      let sites ← IO.mkRef #[]
-      let maker : Maker := { way, desk, y, R, b, n, answer, made, isNew, onRefs, what, self := default, args, values, params := params ++ more, measure?, lowFor, need? := some need, spare? := spare[0]?, home? := home[0]?, placed, lifted, root }
+      let takes ← args.mapM fun x => do if values.contains x then return Takes_.value else if ← isWorld (← inferType x) then return .world else return .plain
+      let maker : Maker := { base with desk, y, R, b, n, answer, made, isNew, onRefs, what, args, values, params := params ++ more, measure? := p.measure?, need? := some need, spare? := spare[0]?, home? := home[0]?, most, takes }
       let same ← (sameFor cur).run maker
       -- With references, it may also stop right here.
       let same := if onRefs then mkAnd same (maker.may args[args.size - 2]!) else same
@@ -6981,89 +7138,155 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
       -- The code of a new function finds out from its cell where it is itself.
       let homeIs ← if let some x := home[0]? then pure (some x) else if !homed then pure none else do
         some <$> mkAppM ``BitVec.ofNat #[mkNatLit 64, ← mkAppM ``Prod.fst #[args[0]!]]
-      let pre ← match homeIs with
-        | none => pure pre
-        | some _ => do
+      let pre ← match homeIs, kept with
+        | some _, some kept => do
           let .app (.app (.const ``And _) f) (.app (.app (.const ``And _) s) rest) := pre | throwError "no condition"
-          pure (mkAnd f (mkAnd s (mkAnd rest (← keptAt way (name ++ `kept) home[0]? args[0]!))))
+          pure (mkAnd f (mkAnd s (mkAnd rest (← keptAt way kept home[0]? args[0]!))))
+        | _, _ => pure pre
       let pre := mkAnd pre (way.few (ghostOut holdersType R) (mkAppN most (args ++ spare)))
       withLocalDeclD `h pre fun h => do
         let all := (params ++ more).push h
-        let (given, few', h) := (h, Expr.proj ``And 1 h, Expr.proj ``And 0 h)
-        let result ← resultType.run maker
-        let type ← mkForallFVars all result
-        -- What gets smaller, with a name that both Lean and the reader see.
-        let size? ← measure?.mapM fun measure => do
-          let size := name ++ `size
-          let value ← mkLambdaFVars (params ++ more) (measure.beta args)
-          addDecl <| .defnDecl { name := size, levelParams := [], type := ← inferType value, value, hints := .abbrev, safety := .safe }
-          return mkConst size
-        -- If it calls itself, then it also says why that ends.
-        let selfType ← match size? with
-          | none => pure type
-          | some size => do
-            forallTelescope type fun ys result => onlyOurs do
-              mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys[:ys.size - 1]) (mkAppN size (params ++ more))) result)
-        withLocalDeclD name selfType fun self => do
-          let maker := { maker with self, size?, few := few', most, mark, sites? := some sites }
-          let body ← (do
-            noting (← inferType (.proj ``And 0 h)) (.proj ``And 0 h) fun fine => do
-              let h' := Expr.proj ``And 1 h
-              noting same (.proj ``And 0 h') fun same => do
-                let (same, passed) := if onRefs then (Expr.proj ``And 0 same, Expr.proj ``And 1 same) else (same, default)
-                let h' := Expr.proj ``And 1 h'
-                notingHome name fine P homeIs h' fun h' => do
-                notingSmall h' fun h' => do
-                noting few h' fun few => do
-                  -- Every argument gets a name of its own.
-                  naming_ args #[] fun names => do
-                    let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
-                    let known := known.map fun k => { k with v := sub k.v, type := sub k.type }
-                    let has := has.map fun | .value v w said f => .value (sub v) w (sub said) f | .store S => .store (sub S) | h => h
-                    let needs := need.beta (names ++ spare)
-                    unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf desk P) (ghostOut natType n)), few)) fun atom => do
-                    let s : Now := { P, fine, has, known, cur := what.beta names, same, passed, needs, atom, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
-                    let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
-                    withReader ({ · with args := names, values := values.map sub }) do
-                      let (needs', is) ← opened need (names ++ spare)
-                      s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
-          let body ← instantiateMVars body
-          let size ← body.numObjs
-          if !how.shorter && size > long then if let some f := what.getLambdaBody.getAppFn.constName? then unless (← callers f (often := true)).isEmpty do throw (.internal needsShorter)
-          let (most', body) ← counted what measure? spares (← sites.get) mark most (args ++ spare) body
-          found.set most'
-          let known := unnamed most most'
-          withLocalDeclD `h (known pre) fun h => withLocalDeclD name (known selfType) fun self' => do
-            let body := (known body).replaceFVars #[given, self] #[h, self']
-            addLow name ((params ++ more).push h) (known type) self' (← nameProofs name (size > long / 5) body) size? (measure?.map (·.beta args)) (always := lifted)
-    -- Whoever asked for a call to `f` means the function that does the work too.
-    if let some f := what.getLambdaBody.getAppFn.constName? then
-      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
-    let lib := takesLib (← getConstInfo name).type
-    let deep := (← sunk.get) || (← used.get).any (·.deep)
-    let low : Low := { name, chip, what, deep, careful := how.asked && spares, need? := some need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := if homed then some (name ++ `kept) else none, most := ← found.get }
-    modifyEnv (lows.addEntry · low)
-    return low
-where
-  /-- Now it's clear how many values the function holds at once, as a function of its arguments. And every `mark` gets its proof. -/
-  counted (what : Expr) (measure? : Option Expr) (spares : Bool) (sites : Array Site) (mark name : Expr) (args : Array Expr) (body : Expr) : MetaM (Expr × Expr) := do
-    let base := sites.foldl (fun n s => match s with | .fixed k => max n k | _ => n) 0
-    let each := sites.foldl (fun n s => match s with | .again c => max n c | _ => n) 0
-    let others := sites.filterMap fun | .other all => some all | _ => none
-    let others := others.foldl (fun l e => if l.contains e then l else l.push e) #[]
-    let itself := sites.any (· matches .again _)
-    if itself && !others.isEmpty then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
+        let type ← mkForallFVars all (← resultType.run maker)
+        k { maker, all, given := args ++ spare, pre, type, known, has, homeIs }
+
+  /-- How many values it holds at once is a function of its arguments. -/
+  mostTypeOf (what : Expr) (spares : Bool) : MetaM Expr := lambdaTelescope what fun xs _ => do
+    withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do mkForallFVars (xs ++ spare) natType
+
+  /-- What gets smaller, with a name that both Lean and the reader see. -/
+  sizeFor (p : Plan) (s : Signed) : MetaM (Option Expr) := p.measure?.mapM fun measure => do
+    let size := p.name ++ `size
+    let value ← mkLambdaFVars s.all.pop (measure.beta s.maker.args)
+    addDecl <| .defnDecl { name := size, levelParams := [], type := ← inferType value, value, hints := .abbrev, safety := .safe }
+    return mkConst size
+
+  /-- The type of a function that's called in here, if it calls this one back, or if it's this one: then it also says why that ends. -/
+  selfTypeFor (s : Signed) (own size? : Option Expr) (type : Expr) : MetaM Expr := do
+    let (some own, some size) := (own, size?) | return type
+    forallTelescope type fun ys result => onlyOurs do
+      mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys[:ys.size - 1]) (mkAppN own s.all.pop)) result)
+
+  /-- What the function does, in registers. The proofs that it doesn't hold too many values wait: `mark` stands for them. -/
+  bodyFor (p : Plan) (s : Signed) (maker : Maker) (kept : Option Name) (h : Expr) : TermElabM Expr := do
+    let (args, need, way, P) := (maker.args, p.need, maker.way, maker.params.back!)
+    let (few', h) := (Expr.proj ``And 1 h, Expr.proj ``And 0 h)
+    let maker := { maker with few := few' }
+    let spare := maker.spare?.toArray
+    let (b, n) := (maker.b, maker.n)
+    let same ← (sameFor (p.what.beta args)).run maker
+    let same := if maker.onRefs then mkAnd same (maker.may args[args.size - 2]!) else same
+    let few ← leOf (← addOf (ghostOut natType b) (need.beta (args ++ spare))) (← addOf (leftOf maker.desk P) (ghostOut natType n))
+    let body ← (do
+      noting (← inferType (.proj ``And 0 h)) (.proj ``And 0 h) fun fine => do
+        let h' := Expr.proj ``And 1 h
+        noting same (.proj ``And 0 h') fun same => do
+          let (same, passed) := if maker.onRefs then (Expr.proj ``And 0 same, Expr.proj ``And 1 same) else (same, default)
+          let h' := Expr.proj ``And 1 h'
+          notingHome kept fine P s.homeIs h' fun h' => do
+          notingSmall h' fun h' => do
+          noting few h' fun few => do
+            -- Every argument gets a name of its own.
+            naming_ args #[] fun names => do
+              let sub (e : Expr) : Expr := e.replace fun x => (args.zip names).findSome? fun (a, n) => if x == a && !a.isFVar then some n else none
+              let known := s.known.map fun k => { k with v := sub k.v, type := sub k.type }
+              let has := s.has.map fun | .value v w said f => .value (sub v) w (sub said) f | .store S => .store (sub S) | h => h
+              let needs := need.beta (names ++ spare)
+              unseen needs (fun x => return (← leOf (← addOf (ghostOut natType b) x) (← addOf (leftOf maker.desk P) (ghostOut natType n)), few)) fun atom => do
+              let s : Now := { P, fine, has, known, cur := p.what.beta names, same, passed, needs, atom, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
+              let s := { s with fine := saying (← s.fineFor has) fine, same := saying (← sameFor s.cur) same }
+              withReader ({ · with args := names, values := maker.values.map sub }) do
+                let (needs', is) ← opened need (names ++ spare)
+                s.goesOn needs' is fun s => do running (← opening s) : MakeM Expr).run maker
+    instantiateMVars body
+
+  /-- `mark i l c p h` proves `l + c ≤ most`, with `h : p`. -/
+  withMark {α : Type} (most : Expr) (given : Array Expr) (k : Expr → TermElabM α) : TermElabM α := do
+    let markType ← withLocalDeclsDND #[(`i, natType), (`l, natType), (`c, natType), (`p, .sort 0)] fun xs => do
+      withLocalDeclD `h xs[3]! fun h => do mkForallFVars (xs.push h) (← leOf (← addOf xs[1]! xs[2]!) (mkAppN most given))
+    withLocalDeclD `mark markType k
+
+  tooLong (p : Plan) (how : Going) (body : Expr) : MetaM Bool := do
+    let size ← body.numObjs
+    if !how.shorter && size > long then if let some f := p.what.getLambdaBody.getAppFn.constName? then unless (← callers f (often := true)).isEmpty do throw (.internal needsShorter)
+    return size > long / 5
+
+  /-- Write one function by itself. This gives back how many values it holds at once. -/
+  writeOne (p : Plan) (base : Maker) (how : Going) (spares : Bool) (kept : Option Name) : TermElabM Expr := do
+    let found ← IO.mkRef (default : Expr)
+    withLocalDeclD `most (← mostTypeOf p.what spares) fun most => signed p base spares kept most fun s => withMark most s.given fun mark => do
+      let sites ← IO.mkRef #[]
+      let size? ← sizeFor p s
+      let selfType ← selfTypeFor s size? size? s.type
+      withLocalDeclD p.name selfType fun self => do
+        let given := s.all.back!
+        let body ← bodyFor p s { s.maker with self, size?, mark, sites? := some sites } kept given
+        let isLong ← tooLong p how body
+        let (own, others) := Site.sums (← sites.get)
+        let (most', body) ← counted p.what p.measure? spares (← sites.get) mark most s.given body own others
+        found.set most'
+        let known := unnamed most most'
+        withLocalDeclD `h (known s.pre) fun h => withLocalDeclD p.name (known selfType) fun self' => do
+          let body := (known body).replaceFVars #[given, self] #[h, self']
+          addLow p.name (s.all.pop.push h) (known s.type) self' (← nameProofs p.name isLong body) size? (p.measure?.map (·.beta s.maker.args)) (always := base.lifted)
+    return ← found.get
+
+  /-- Write several functions that call each other. First come the types of all of them, then what each of them does, and then they all get defined at once. -/
+  writeAll (plans : Array Plan) (base : Maker) (how : Going) (spares : Bool) (kept : Option Name) : TermElabM (Array Expr) := do
+    let mostTypes ← plans.mapM fun p => return (p.name ++ `most, ← mostTypeOf p.what spares)
+    withLocalDeclsDND mostTypes fun mosts => do
+      let mates ← (plans.zip mosts).mapM fun (p, most) => signed p base spares kept most fun s => do
+        return (({ what := p.what, self := default, measure? := p.measure?, size? := ← sizeFor p s, need? := some p.need, most, takes := s.maker.takes } : Mate), s.type)
+      -- What each of them does, as a function of everything that comes in and of all of them.
+      let mut bodies := #[]
+      for i in [0:plans.size] do
+        let p := plans[i]!
+        let body ← signed p base spares kept mosts[i]! fun s => withMark mosts[i]! s.given fun mark => do
+          let sites ← IO.mkRef #[]
+          let own := (mates[i]!).1.size?
+          let types ← mates.mapM fun (t, type) => return (t.what.getLambdaBody.getAppFn.constName?.getD `f, ← selfTypeFor s own t.size? type)
+          withLocalDeclsDND types fun selves => do
+            let mates' := (mates.zip selves).map fun ((t, _), self) => { t with self }
+            let others := (mates'.zipIdx.filter (·.2 != i)).map (·.1)
+            let body ← bodyFor p s { s.maker with self := selves[i]!, size? := own, mark, sites? := some sites, mates := others } kept s.all.back!
+            return (← mkLambdaFVars (s.all ++ selves) body, ← mkLambdaFVars (s.all ++ selves) (mkAppN (mkConst ``Unit.unit) s.given), ← sites.get, mark, ← tooLong p how body)
+        bodies := bodies.push body
+      -- They have to agree on how many each step down takes.
+      let (each, least) := bodies.foldl (fun (a, b) (_, _, sites, _) => let ((x, y), _) := Site.sums sites; (max a x, max b y)) (0, 0)
+      if bodies.any fun (_, _, sites, _) => !(Site.sums sites).2.isEmpty then throwError "These functions call each other, and one of them also calls a function whose stack depends on what it gets. So far I can't put a number on that."
+      let mosts' ← plans.mapM fun p => mostOf p.what p.measure? spares (each, least) #[]
+      let known (e : Expr) : Expr := (mosts.zip mosts').foldl (fun e (m, m') => unnamed m m' e) e
+      let size? := mates.map (·.1.size?)
+      let mut lows := #[]
+      for i in [0:plans.size] do
+        let p := plans[i]!
+        let (body, given, sites, mark, isLong) := bodies[i]!
+        let body ← lambdaTelescope body fun ys body => do
+          let given := (given.beta ys).getAppArgs
+          let (_, body) ← counted p.what p.measure? spares sites mark mosts[i]! given body (each, least) #[] known
+          return known (← mkLambdaFVars ys body)
+        lows := lows.push ({ name := p.name, type := known mates[i]!.2, body := ← lambdaTelescope body fun ys body => do mkLambdaFVars ys (← nameProofs p.name isLong body), size? := size?[i]!, measure? := p.measure? } : Written)
+      addLows lows
+      return mosts'
+
+  /-- If it can use what's left of the stack, that's what counts. If it calls itself, or a function that calls it back, it holds `each` values for each step down. -/
+  lastOf (measure? : Option Expr) (spares : Bool) (sums : Nat × Nat) (args : Array Expr) : MetaM Expr := do
+    let (each, least) := sums
+    if spares then return ← addOf (← mkAppM ``BitVec.toNat #[args.back!]) (mkNatLit 1024)
+    if each == 0 then return mkNatLit least
+    addOf (← mkAppM ``HMul.hMul #[mkNatLit each, (measure?.getD default).beta args]) (mkNatLit least)
+  /-- How many values the function holds at once, as a function of its arguments: `max other₁ (max other₂ … last)`. -/
+  mostOf (what : Expr) (measure? : Option Expr) (spares : Bool) (sums : Nat × Nat) (others : Array Expr) : MetaM Expr := lambdaTelescope what fun xs _ => do
+    withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
+      let xs := xs ++ spare
+      mkLambdaFVars xs (← others.foldrM (init := ← lastOf measure? spares sums xs) fun a b => do mkAppM ``Max.max #[a.beta xs, b])
+  /-- Now that's clear, and every `mark` gets its proof. `known` puts in how many values the functions hold that call this one back. -/
+  counted (what : Expr) (measure? : Option Expr) (spares : Bool) (sites : Array Site) (mark name : Expr) (args : Array Expr) (body : Expr) (sums : Nat × Nat) (others : Array Expr) (known : Expr → Expr := id) : MetaM (Expr × Expr) := do
+    let (each, base) := sums
+    if sites.any (· matches .again _) && !others.isEmpty then throwError "It calls itself, and it also calls a function whose stack depends on what it gets. So far I can't put a number on that."
     if spares && (base > 1024 || sites.any fun | .spent c | .again c => c > 256 | _ => false) then throwError "This function holds more values at once than it can while it calls functions that somebody handed over."
-    -- `most` is `max other₁ (max other₂ … last)`.
-    let last (args : Array Expr) : MetaM Expr := do
-      if spares then return ← addOf (← mkAppM ``BitVec.toNat #[args.back!]) (mkNatLit 1024)
-      if each == 0 then return mkNatLit base
-      addOf (← mkAppM ``HMul.hMul #[mkNatLit each, (measure?.getD default).beta args]) (mkNatLit base)
+    let last := lastOf measure? spares sums
     let maxOf (a b : Expr) := mkAppM ``Max.max #[a, b]
-    let most ← lambdaTelescope what fun xs _ => do
-      withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
-        let xs := xs ++ spare
-        mkLambdaFVars xs (← others.foldrM (init := ← last xs) fun a b => do maxOf (a.beta xs) b)
+    let most ← mostOf what measure? spares sums others
     -- `l ≤ last`, and from there to `l ≤ most`.
     let lastHere ← last args
     let mut tails := #[lastHere]
@@ -7096,7 +7319,7 @@ where
     let rec go (e : Expr) : Expr := e.replace fun e =>
       if e.getAppFn == mark && e.getAppNumArgs == 5 then
         let xs := e.getAppArgs
-        some (prove (xs[0]!.nat?.getD 0) (unnamed name most (go xs[1]!)) xs[2]! (go xs[4]!))
+        some (prove (xs[0]!.nat?.getD 0) (known (unnamed name most (go xs[1]!))) xs[2]! (go xs[4]!))
       else none
     return (most, go body)
   /-- What the name `x` stands for, instead of the name. -/
@@ -7137,10 +7360,10 @@ where
     addDecl <| .defnDecl { name := name ++ `kept, levelParams := [], type := ← inferType kept, value := kept, hints := .abbrev, safety := .safe }
     return (placed, some (block, after))
   /-- Where the code of the functions that it makes ends. The code of a new function finds that in its cell. That comes last of all. -/
-  notingHome (name : Name) (fine P : Expr) (homeIs : Option Expr) (h : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
-    let some x := homeIs | k h
+  notingHome (kept? : Option Name) (fine P : Expr) (homeIs : Option Expr) (h : Expr) (k : Expr → MakeM Expr) : MakeM Expr := do
+    let (some x, some kept) := (homeIs, kept?) | k h
     let m ← read
-    let kept (x : Expr) := mkApp2 (mkConst (name ++ `kept)) libVar x
+    let kept (x : Expr) := mkApp2 (mkConst kept) libVar x
     let h' := Expr.proj ``And 0 h
     if let some _ := m.home? then return ← noting (kept x) (.proj ``And 1 h) fun kept => withReader ({ · with kept? := some kept }) (k h')
     let facts ← mkAppM ``Fine.home #[fine, .proj ``And 1 (.proj ``And 1 h)]
@@ -7240,24 +7463,8 @@ where
     return low
   /-- What the function does, instead of its name. -/
   opening (s : Now) : MakeM Now := do
-    let some (e', same?) ← inside? s.cur | return s
+    let some (e', same?) ← insideOf s.cur | return s
     return { (← s.swap (← inferType s.cur) id s.cur e' same?) with said := s.said }
-  inside? (e : Expr) : MetaM (Option (Expr × Option Expr)) := do
-    let .const g us := e.getAppFn | return none
-    if let some eq := ranStep? (← getEnv) g then
-      let h := mkAppN (mkConst eq) e.getAppArgs
-      let some (_, _, rhs) := (← inferType h).eq? | throwError "no equation"
-      return some (rhs, some h)
-    let thm? ← match forLoop? (← getEnv) g with | some (_, thm) => pure (some thm) | none => getUnfoldEqnFor? g (nonRec := true)
-    if let some thm := thm? then
-      -- `f = g` is an equation without arguments, so they come afterwards.
-      let some eq := (← getEnv).find? thm | throwError "I can't look into '{g}'."
-      let many := eq.type.getNumHeadForalls
-      let args := e.getAppArgs
-      let h ← args[many:].foldlM (fun h x => mkCongrFun h x) (mkAppN (mkConst thm us) args[:many])
-      if let some (_, _, rhs) := (← inferType h).eq? then return some (← withDefaults rhs.headBeta, some h)
-    let some e' ← unfoldDefinition? e | throwError "I can't look into '{g}'."
-    return some (← withDefaults e', none)
   /-- How much room it needs, written out, and the proof that it's the same. -/
   opened (need : Expr) (args : Array Expr) : MetaM (Expr × Expr) := do
     let .const room _ := need.getAppFn | throwError "no name"
@@ -7268,13 +7475,14 @@ where
       return (rhs, h)
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{room}'."
     return (e'.headBeta, saying (eqOf natType e e'.headBeta) (mkApp2 (mkConst ``rfl [1]) natType e))
-  /-- `f.room`: how many boxes `f` can need. -/
-  addRoom (name : Name) (way : Way) (what : Expr) (measure? : Option Expr) (lowFor : Expr → Array Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM Expr := do
-    lambdaTelescope what fun args e => onlyOurs do
-      withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => do
+  /-- `f.room`: how many boxes `f` can need. Functions that call each other get one each, all at once. -/
+  addRooms (root : Name) (rooms : Array (Name × Expr)) (way : Way) (measures : Array (Option Expr)) (lowFor : Expr → Array Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM (Array Expr) := do
+    -- Its arguments, with what's left of the stack.
+    let opening {α : Type} [Inhabited α] (what : Expr) (k : Array Expr → Array Expr → Expr → TermElabM α) : TermElabM α := lambdaTelescope what fun args e => onlyOurs do
+      withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => k args spare e
+    let mates ← (rooms.zip measures).mapM fun ((name, what), plain?) => opening what fun args spare _ => do
       let xs := args ++ spare
-      let plain? := measure?
-      let measure? ← measure?.mapM fun measure => mkLambdaFVars xs (measure.beta args)
+      let measure? ← plain?.mapM fun measure => mkLambdaFVars xs (measure.beta args)
       let size? ← measure?.mapM fun measure => do
         -- It may be there from the first try.
         let mut size := name ++ `size
@@ -7286,26 +7494,23 @@ where
           size := name ++ (`size).appendIndexAfter i
         addDecl <| .defnDecl { name := size, levelParams := [], type := ← inferType measure, value := measure, hints := .abbrev, safety := .safe }
         return mkConst size
-      let type ← mkForallFVars xs natType
-      let selfType ← match size? with
-        | none => pure type
-        | some size => forallTelescope type fun ys _ => onlyOurs do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN size xs)) natType)
-      withLocalDeclD name selfType fun self => do
-        let answer ← inferType e
-        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer, made := default, what, self, args, measure? := plain?, size?, lowFor, spare? := spare[0]?, place, sinks, root }
-        let mut known := []
-        let mut has := []
-        for x in args do
-          let type ← inferType x
-          if (← mattersFor type) == .native || (← isProp type) || (← isWorld type) then continue
-          let free ← neverAddress type
-          known := known ++ [{ v := x, word := wordIs 0, type, free : Known }]
-          has := has ++ [.value x (wordIs 0) x free]
-        let cur := (← inside? e).elim e (·.1)
+      return (({ what, self := default, measure? := plain?, size? } : Mate), ← mkForallFVars xs natType, measure?)
+    let written ← (rooms.zipIdx).mapM fun ((name, what), i) => opening what fun args spare e => do
+      let xs := args ++ spare
+      let own? := (mates[i]!).1.size?
+      let types ← (rooms.zip mates).mapM fun ((name, _), t, type, _) => do
+        let (some own, some size) := (own?, t.size?) | return (name, type)
+        return (name, ← forallTelescope type fun ys _ => onlyOurs do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN own xs)) natType))
+      withLocalDeclsDND types fun selves => do
+        let all := (mates.zip selves).map fun ((t, _), self) => { t with self }
+        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := ← inferType e, made := default, what, self := selves[i]!, args, measure? := (mates[i]!).1.measure?, size? := own?, lowFor, spare? := spare[0]?, place, sinks, root, mates := (all.zipIdx.filter (·.2 != i)).map (·.1) }
+        let (known, has) ← heldAtFirst args
+        let cur := (← insideOf e).elim e (·.1)
         let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
         let body ← (costing s).run maker
-        addLow name xs type self (plainCalls (noLets (← instantiateMVars body))) size? measure? (made := false)
-      return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
+        return { name, type := (mates[i]!).2.1, body := ← mkLambdaFVars (xs ++ selves) (plainCalls (noLets (← instantiateMVars body))), size? := own?, measure? := (mates[i]!).2.2 : Written }
+    addLows written (made := false)
+    rooms.mapM fun (name, _) => return if takesLib (← getConstInfo name).type then mkApp (mkConst name) libVar else mkConst name
   noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 (noLets v))) | _ => none
   /-- `f x` for a function that somebody handed over, the way that people write it. -/
   plainCalls (e : Expr) : Expr := e.replace fun e =>
@@ -7319,24 +7524,29 @@ where
     if ← isProp type then return ← imagining `h type x fun v => naming_ args (done.push v) k
     if x.isFVar then return ← naming_ args (done.push x) k
     imagining `x type x fun v => naming_ args (done.push v) k
-  /-- Define it. If it calls itself, it's by recursion over all its arguments together, and there's an equation for the reader that says what it does. -/
   addLow (name : Name) (all : Array Expr) (type self body : Expr) (size? measure? : Option Expr) (made : Bool := true) (always : Bool := false) : TermElabM Unit := do
-    let lib := if always || usesLib body || usesLib type then #[libVar] else #[]
-    if size?.any usesLib || measure?.any usesLib then throwError "So far a function that calls itself can't go by how big another function is."
+    -- The arguments of `measure?` are here already.
+    addLows #[{ name, type, body := ← mkLambdaFVars (all.push self) body, size?, measure? := ← measure?.mapM fun m => mkLambdaFVars all m }] made always (direct := true)
+  /-- Define them. If they call themselves or each other, it's by recursion over all their arguments together, and there's an equation for the reader that says what each of them does. `direct` says that `measure?` is already
+  about everything that comes in, and not only about the arguments of the function that it's for. -/
+  addLows (fs : Array Written) (made : Bool := true) (always : Bool := false) (direct : Bool := !made) : TermElabM Unit := do
+    let lib := if always || fs.any (fun f => usesLib f.body || usesLib f.type) then #[libVar] else #[]
+    if fs.any fun f => f.size?.any usesLib then throwError "So far a function that calls itself can't go by how big another function is."
     -- The proof that comes last doesn't count for how big the arguments are.
     let counts (l : Array Expr) : Array Expr := if made then l.pop else l
-    let define (value : Expr) : MetaM Unit := do
+    let define (name : Name) (type value : Expr) : MetaM Unit := do
       -- When Lean compares a count with what it says, it should look into the count first, and not work out the numbers in there. With a large one, that would take forever.
       let env ← getEnv
       let hints := if made then .regular 0 else .regular (getMaxHeight env value + 1)
       addDecl <| .defnDecl { name, levelParams := [], type := ← mkForallFVars lib type, value := ← mkLambdaFVars lib value, hints, safety := .safe }
-    let some size := size? | do
-      define (← mkLambdaFVars all body)
-      -- So that the reader can say `rw [f.room]`.
-      unless made do enableRealizationsForConst name
+    -- What comes in, all of the functions, and what this one does.
+    let opened {α : Type} [Inhabited α] (f : Written) (k : Array Expr → Array Expr → Expr → TermElabM α) : TermElabM α := lambdaTelescope f.body fun ys body => k ys[:ys.size - fs.size] ys[ys.size - fs.size:] body
+    let some sizes := fs.mapM (·.size?) | do
+      for f in fs do
+        define f.name f.type (← opened f fun all _ body => mkLambdaFVars all body)
+        -- So that the reader can say `rw [f.room]`.
+        unless made do enableRealizationsForConst f.name
       return
-    let some measure := measure? | return
-    let result ← inferType body
     -- All the arguments in one.
     let rec packed (l : List Expr) : MetaM (Expr × Expr) := do
       match l with
@@ -7348,35 +7558,80 @@ where
         let (u, v') := (← getLevel α, ← getLevel β)
         let β ← mkLambdaFVars #[x] β
         return (mkApp2 (mkConst ``PSigma [u, v']) α β, mkApp4 (mkConst ``PSigma.mk [u, v']) α β x v)
-    let (α, whole) ← packed all.toList
-    let unpacked (x : Expr) : MetaM (Array Expr) := do
+    let unpacked (n : Nat) (x : Expr) : MetaM (Array Expr) := do
       let mut out := #[]
       let mut x := x
-      for i in [0:all.size] do
-        if i + 1 == all.size then out := out.push x else
+      for i in [0:n] do
+        if i + 1 == n then out := out.push x else
           -- Written like this, it doesn't say the types of the parts. Those have the arguments in them, which have types in them, and so on, so with a dozen arguments that never ends.
           out := out.push (.proj ``PSigma 0 x); x := .proj ``PSigma 1 x
       return out
-    let sizeOf ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (mkAppN size (counts (← unpacked x)))
-    let motive ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (result.replaceFVars all (← unpacked x))
-    let step ← withLocalDeclD `x α fun x => do
-      let again ← withLocalDeclD `y α fun y => do mkForallFVars #[y] (← mkArrow (← ltOf (sizeOf.beta #[y]) (sizeOf.beta #[x])) (motive.beta #[y]))
-      withLocalDeclD `again again fun again => do
-        -- The function calls itself with all its arguments and a proof.
-        let f ← forallTelescope (← inferType self) fun ys _ => do mkLambdaFVars ys (mkApp2 again (whole.replaceFVars all ys.pop) ys.back!)
-        let body := (body.replaceFVar self f).replaceFVars all (← unpacked x)
+    -- For each function: the type of all its arguments together, how to put them together, how big they are, and what comes out.
+    let parts ← (fs.zip sizes).mapM fun (f, size) => opened f fun all _ body => do
+      let result ← inferType body
+      let (α, whole) ← packed all.toList
+      let sizeOf ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (mkAppN size (counts (← unpacked all.size x)))
+      let motive ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (result.replaceFVars all (← unpacked all.size x))
+      return (α, ← mkLambdaFVars all whole, sizeOf, motive, all.size, ← getLevel result, ← getLevel α)
+    let level := (parts[0]!).2.2.2.2.2.1
+    -- Several functions are one that gets the arguments of the first, or of the second, and so on.
+    let rec sum (l : List (Expr × Level)) : Expr × Level := match l with
+      | [] => (mkConst ``PUnit [1], 1)
+      | [(α, u)] => (α, u)
+      | (α, u) :: l => let (β, v) := sum l; (mkApp2 (mkConst ``PSum [u, v]) α β, mkLevelMax (mkLevelMax 1 u) v)
+    let types := (parts.map fun p => (p.1, p.2.2.2.2.2.2)).toList
+    let rec put (l : List (Expr × Level)) (i : Nat) (x : Expr) : Expr := match l, i with
+      | [], _ | [_], _ => x
+      | (α, u) :: l, 0 => let (β, v) := sum l; mkApp3 (mkConst ``PSum.inl [u, v]) α β x
+      | (α, u) :: l, i + 1 => let (β, v) := sum l; mkApp3 (mkConst ``PSum.inr [u, v]) α β (put l i x)
+    -- A function of the sum, from one for each part. `motive` gives a type for something in the sum.
+    let rec each (l : List (Expr × Level)) (us : Level) (motive : Expr → MetaM Expr) (hs : List Expr) (x : Expr) : MetaM Expr := do
+      match l, hs with
+      | [_], [h] => return h.beta #[x]
+      | (α, u) :: l, h :: hs =>
+        let (β, v) := sum l
+        let left ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (h.beta #[x])
+        let right ← withLocalDeclD `y β fun y => do mkLambdaFVars #[y] (← each l us (fun y => motive (mkApp3 (mkConst ``PSum.inr [u, v]) α β y)) hs y)
+        let m ← withLocalDeclD `x (sum ((α, u) :: l)).1 fun x => do mkLambdaFVars #[x] (← motive x)
+        return mkAppN (mkConst ``PSum.rec [us, u, v]) #[α, β, m, left, right, x]
+      | _, _ => throwError "I lost a function."
+    let (α, αLevel) := sum types
+    let sizeOf ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (← each types 1 (fun _ => return natType) (parts.toList.map (·.2.2.1)) x)
+    let motive ← withLocalDeclD `x α fun x => do mkLambdaFVars #[x] (← each types (mkLevelSucc level) (fun _ => return .sort level) (parts.toList.map (·.2.2.2.1)) x)
+    let againFor (x : Expr) : MetaM Expr := withLocalDeclD `y α fun y => do mkForallFVars #[y] (← mkArrow (← ltOf (sizeOf.beta #[y]) (sizeOf.beta #[x])) (motive.beta #[y]))
+    let steps ← (fs.zip parts).mapIdxM fun i (f, αᵢ, _, _, _, n, _) => withLocalDeclD `x αᵢ fun x => do
+      withLocalDeclD `again (← againFor (put types i x)) fun again => opened f fun all selves body => do
+        -- A function calls itself or another one with all its arguments and a proof.
+        let gs ← selves.mapIdxM fun j self => do forallTelescope (← inferType self) fun ys _ => do mkLambdaFVars ys (mkApp2 again (put types j ((parts[j]!).2.1.beta ys.pop)) ys.back!)
+        let body := (body.replaceFVars selves gs).replaceFVars all (← unpacked n x)
         mkLambdaFVars #[x, again] (← Core.betaReduce body)
+    let step ← if let #[one] := steps then pure one else withLocalDeclD `x α fun x => do
+      let typeOf (x : Expr) : MetaM Expr := do mkArrow (← againFor x) (motive.beta #[x])
+      mkLambdaFVars #[x] (← each types (mkLevelMax αLevel level).normalize typeOf steps.toList x)
     let args := #[α, motive, sizeOf, step]
-    let level := [.zero, ((← getLevel α).dec).getD .zero]
-    let whole' := mkAppN (mkConst ``bySize level) args
-    define (← mkLambdaFVars all (mkApp whole' whole))
-    let does := name ++ `does
-    let me := mkAppN (mkAppN (mkConst name) lib)
-    let f ← forallTelescope (← inferType self) fun ys _ => do mkLambdaFVars ys (me ys.pop)
-    let rhs ← Core.betaReduce (body.replaceFVar self f)
-    let u ← getLevel result
-    addDecl <| .thmDecl { name := does, levelParams := [], type := ← mkForallFVars (lib ++ all) (eqOf result (me all) rhs u), value := ← mkLambdaFVars (lib ++ all) (mkApp (mkAppN (mkConst ``bySize_eq level) args) whole) }
-    if made then modifyEnv (forLoops.addEntry · (name, ← mkLambdaFVars (lib ++ all) measure, does))
+    let levels := [(level.normalize.dec).getD .zero, (αLevel.normalize.dec).getD .zero]
+    let whole' := mkAppN (mkConst ``bySize levels) args
+    for i in [0:fs.size] do
+      let f := fs[i]!
+      define f.name f.type (← opened f fun all _ _ => mkLambdaFVars all (mkApp whole' (put types i ((parts[i]!).2.1.beta all))))
+    for i in [0:fs.size] do
+      let f := fs[i]!
+      opened f fun all selves body => do
+        let does := f.name ++ `does
+        let me (n : Name) := mkAppN (mkConst n) lib
+        let gs ← selves.mapIdxM fun j self => do forallTelescope (← inferType self) fun ys _ => do mkLambdaFVars ys (mkAppN (me (fs[j]!).name) ys.pop)
+        let result ← inferType body
+        let rhs ← Core.betaReduce (body.replaceFVars selves gs)
+        addDecl <| .thmDecl { name := does, levelParams := [], type := ← mkForallFVars (lib ++ all) (eqOf result (mkAppN (me f.name) all) rhs (← getLevel result)),
+                              value := ← mkLambdaFVars (lib ++ all) (mkApp (mkAppN (mkConst ``bySize_eq levels) args) (put types i ((parts[i]!).2.1.beta all))) }
+        let some measure := f.measure? | throwError "Nothing gets smaller."
+        if made then
+          let own ← if direct then pure (measure.beta all) else
+            -- Out of everything that comes in, these are the function's own arguments.
+            let some size := f.size? | throwError "Nothing gets smaller."
+            pure ((← unfoldDefinition? (mkAppN size all.pop)).getD (mkAppN size all.pop))
+          modifyEnv (forLoops.addEntry · (f.name, ← mkLambdaFVars (lib ++ all) own, does))
+    if fs.size > 1 then for f in fs do modifyEnv (families.addEntry · (f.name, fs.map (·.name)))
 
 /-- Is this a function that makes a value? One that answers with a number or with blocks goes another way. -/
 partial def makesValue (f : Name) : MetaM Bool := do
@@ -7474,6 +7729,9 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let code := after ++ `code
   addAndCompile <| .defnDecl { name := code, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkConst (low.name ++ backend.names ++ `code), hints := .abbrev, safety := .safe }
   claiming way backend low what code (after ++ `compiled)
+  -- When somebody compiled one that calls this one, there can be code already, with the name of a part of the other. Here it gets the name that everybody looks for.
+  let own := after ++ `making ++ backend.names
+  unless ((callees.getState (← getEnv)).find? own).isSome do modifyEnv (callees.addEntry · (own, { stack := 0, isC := false, trusts }))
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
   addDocStringCore (after ++ `compiled) s!"The {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and no cell gets lost, as `Makes` says."
@@ -7509,7 +7767,7 @@ def decidedOf (backend : Backend) (name : Name) : MetaM Name := do
       let get := mkApp (mkConst ``Decidable.decide) p
       return (← mkForallFVars xs (← mkEq (mkAppN (mkConst new) xs) (mkApp get now)), ← mkLambdaFVars xs (← mkCongrArg get same))
     addDecl <| .thmDecl { name := new ++ `turn, levelParams := [], type, value }
-    modifyEnv (forLoops.addEntry · (new, ← measureOf name info, new ++ `turn))
+    modifyEnv (forLoops.addEntry · (new, ← measureOf name, new ++ `turn))
   return new
 
 /-- **Which way?** Code that only uses registers is small and quick, so that comes first. If a number may not fit in one, there's the way through a pool, where it can be of any size. -/

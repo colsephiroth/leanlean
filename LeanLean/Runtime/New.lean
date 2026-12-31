@@ -437,8 +437,20 @@ theorem done {m : Asks bits β} {h h' : Heap bits} {a : β} (l : m.Leads all h (
 theorem fail {m : Asks bits β} {h h' : Heap bits} {e : OutOfMemory} (l : m.Leads all h (.fail e) h') : m.Goes all h (.error e) h' := l _ _ .fail
 end Leads
 
+/-- **English:** the claim about a function in `New` that starts anywhere in its code. If it starts at the first byte, that's `Runs`. -/
+structure _root_.LeanLean.RunsFrom (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : Compile.Entry) (x : α) (m : Asks bits β) (h : Heap bits)
+    (stack : Nat := 0) : Prop where
+  ends : ∃ (y : Except OutOfMemory β) (h' : Heap bits), m.Goes (Passed.memory (x, h)).Has h y h' ∧ Compile.ComesFrom T code (x, h) (WithHeap.mk y h') stack ∧ h'.head = h.head ∧
+    ∀ a : Address bits, (Passed.memory x).Has a ∨ (Passed.memory h).Has a → (Passed.memory y).Has a ∨ (Passed.memory h').Has a
+
+theorem _root_.LeanLean.RunsFrom.runs {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {code : List Byte} {x : α} {m : Asks bits β} {h : Heap bits}
+    {stack : Nat} (r : RunsFrom T code x m h stack) (alone : T.text = [])
+    (accepted : ∀ y : WithHeap (Except OutOfMemory β) bits, T.accepts code (Passed.words bits (x, h)).length (Passed.words bits y).length) : Runs T code x m h stack :=
+  let ⟨y, h', goes, comes, rest⟩ := r.ends
+  ⟨y, h', goes, comes.returns alone (accepted _), rest⟩
+
 /-- **English:** what the command proves about a function in `New`: the code works, and this is what comes of it. -/
-structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat)
+structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : Compile.Entry) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat)
     (y : WithHeap (Except OutOfMemory β) bits) : Prop where
   works : Compile.Works T bytes (x, h) y n False
   whole : Passed.whole bits y
@@ -447,27 +459,55 @@ structure Ends (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits
   head  : y.heap.head = h.head
 
 namespace Ends
-variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {bytes : List Byte} {x : α} {m : Asks bits β} {h : Heap bits} {n : Nat}
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {bytes : Compile.Entry} {x : α} {m : Asks bits β} {h : Heap bits} {n : Nat}
 
 /-- One of the ways that it can end, if there is one. -/
-noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : List Byte) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat) :
+noncomputable def pick (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (bytes : Compile.Entry) (x : α) (m : Asks bits β) (h : Heap bits) (n : Nat) :
     WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Ends T bytes x m h n)
 
 theorem picked (e : ∃ y, Ends T bytes x m h n y) : Ends T bytes x m h n (pick T bytes x m h n) := Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ e
 
-theorem runs (e : ∃ y, Ends T bytes x m h n y) (alone : T.text = []) (fits : T.Fits (Passed.words bits (x, h)).length) (small : n < 2 ^ 31)
-    (whole : Passed.whole bits (x, h)) (accepted : ∀ y : WithHeap (Except OutOfMemory β) bits, T.accepts bytes (Passed.words bits (x, h)).length (Passed.words bits y).length) :
-    Runs T bytes x m h n := by
+theorem runs (e : ∃ y, Ends T bytes x m h n y) (fits : T.Fits (Passed.words bits (x, h)).length) (small : n < 2 ^ 31)
+    (whole : Passed.whole bits (x, h)) : RunsFrom T bytes x m h n := by
   obtain ⟨y, e⟩ := e
-  exact ⟨y.answer, y.heap, e.goes, e.works.returns alone fits small ⟨whole, e.whole⟩ (accepted y), e.head, fun a ha => (Piece.has_join a).1 (e.keeps a ((Piece.has_join a).2 ha))⟩
+  exact ⟨y.answer, y.heap, e.goes, ⟨e.works, fits, small, whole, e.whole⟩, e.head, fun a ha => (Piece.has_join a).1 (e.keeps a ((Piece.has_join a).2 ha))⟩
 
 end Ends
 end Asks
+
+namespace RunsFrom
+variable {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] {code : Compile.Entry} {x : α} {m : Asks bits β} {h : Heap bits} {stack : Nat}
+
+/-- `Runs.Is`, for a function that starts anywhere in its code. -/
+structure Is (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : Compile.Entry) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat)
+    (y : WithHeap (Except OutOfMemory β) bits) : Prop where
+  goes  : m.Goes (Passed.memory (x, h)).Has h y.answer y.heap
+  comes : Compile.ComesFrom T code (x, h) y stack
+  head  : y.heap.head = h.head
+  keeps : Compile.Keeps bits (x, h) y
+
+/-- What came of it. -/
+noncomputable def result (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] [CanFail β] [CanFail.Tells β bits] (code : Compile.Entry) (x : α) (m : Asks bits β) (h : Heap bits) (stack : Nat) :
+    WithHeap (Except OutOfMemory β) bits := @Classical.epsilon _ ⟨⟨.error .outOfMemory, h⟩⟩ (Is T code x m h stack)
+
+theorem is (r : RunsFrom T code x m h stack) : Is T code x m h stack (result T code x m h stack) :=
+  let ⟨a, h', goes, comes, head, keeps⟩ := r.ends
+  Classical.epsilon_spec_aux ⟨⟨.error .outOfMemory, h⟩⟩ _ ⟨⟨a, h'⟩, goes, comes, head, fun x hx => (Piece.has_join x).2 (keeps x ((Piece.has_join x).1 hx))⟩
+
+theorem goes (r : RunsFrom T code x m h stack) : m.Goes (Passed.memory (x, h)).Has h (result T code x m h stack).answer (result T code x m h stack).heap := r.is.goes
+theorem comes (r : RunsFrom T code x m h stack) : Compile.ComesFrom T code (x, h) (result T code x m h stack) stack := r.is.comes
+theorem head (r : RunsFrom T code x m h stack) : (result T code x m h stack).heap.head = h.head := r.is.head
+theorem keeps (r : RunsFrom T code x m h stack) : Compile.Keeps bits (x, h) (result T code x m h stack) := r.is.keeps
+end RunsFrom
+
 
 theorem Heap.new_head (h : Heap bits) (n : Nat) : (h.new n).heap.head = h.head := (h.new_right n).1
 
 theorem Heap.after_returns {T : Target bits} {code : List Byte} {stack : Nat} {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b))
     (keep : Heap.Keepable b.address b.size) (r : Returns T code (h, b) (h.back b apart keep) stack) : Returns T code (h, b) (h.after b) stack := after_is apart keep ▸ r
+/-- The same for a function that starts somewhere inside of the code. -/
+theorem Heap.after_comes {T : Target bits} {code : Compile.Entry} {stack : Nat} {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b))
+    (keep : Heap.Keepable b.address b.size) (r : Compile.ComesFrom T code (h, b) (h.back b apart keep) stack) : Compile.ComesFrom T code (h, b) (h.after b) stack := after_is apart keep ▸ r
 theorem Heap.after_keeps {h : Heap bits} {b : Buf bits} (apart : (Passed.memory h : Piece bits).Apart (Passed.memory b)) (keep : Heap.Keepable b.address b.size) :
     Compile.Keeps bits (h, b) (h.after b) := after_is apart keep ▸ fun a ha => ((h.back_right b apart keep).2 a).2 ((Piece.has_join a).1 ha)
 

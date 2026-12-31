@@ -316,27 +316,27 @@ theorem and_forget {g : Nat} {keep : List Nat} {ss : List Step} {as : List (Act 
 
 theorem and_save {g k at_ : Nat} {ss : List Step} {as : List (Act bits)} (rest : acts xs gs g ss = as) : acts xs gs g (.save k at_ :: ss) = as := rest
 
-theorem Gets.save {T : Target bits} {whole : List Byte} {fns : List Fn} {g k at_ : Nat} {ss : List Step}
+theorem Gets.save {T : Target bits} {whole : Entry} {fns : List Fn} {g k at_ : Nat} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.save k at_ :: ss) := rest
-theorem Gets.forget {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {keep : List Nat} {ss : List Step}
+theorem Gets.forget {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {keep : List Nat} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.forget keep :: ss) := rest
-theorem Gets.nil {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial
-theorem Gets.load {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (v : Byte)
+theorem Gets.nil {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} : Gets T whole fns xs gs g [] := trivial
+theorem Gets.load {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (v : Byte)
     (is : (gs[g]?.getD default).value = .byte v) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.load p :: ss) := ⟨⟨v, is⟩, rest⟩
-theorem Gets.store {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
+theorem Gets.store {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.store p a :: ss) := rest
-theorem Gets.loadWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (w : Word)
+theorem Gets.loadWord {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step} (w : Word)
     (is : (gs[g]?.getD default).value = .word w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.loadWord p :: ss) := ⟨⟨w, is⟩, rest⟩
-theorem Gets.storeWord {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
+theorem Gets.storeWord {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {p : Place} {ss : List Step}
     (rest : Gets T whole fns xs gs g ss) : Gets T whole fns xs gs g (.storeWord p a :: ss) := rest
-theorem Gets.note {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {ss : List Step} (w : Word) (is : (gs[g]?.getD default).value = .word w)
+theorem Gets.note {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {ss : List Step} (w : Word) (is : (gs[g]?.getD default).value = .word w)
     (same : a.eval xs gs = w) (rest : Gets T whole fns xs gs (g + 1) ss) : Gets T whole fns xs gs g (.note a :: ss) := ⟨same ▸ is, rest⟩
-theorem Gets.call {T : Target bits} {whole : List Byte} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
-    (answers : Answers T (codeOf whole fns f) (f ≠ none) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
+theorem Gets.call {T : Target bits} {whole : Entry} {fns : List Fn} {g : Nat} {f : Option Nat} {args : List Num} {kept info : Nat} {ss : List Step}
+    (answers : Answers T (codeOf whole fns f) (isFar fns f) (args.map (·.eval xs gs)) (gs[g]?.getD default) (gs[g + 1]?.getD default) (gs[info]?.getD default) kept)
     (rest : Gets T whole fns xs gs (g + kept) ss) : Gets T whole fns xs gs g (.call f args kept info :: ss) := ⟨answers, rest⟩
 
 /-- What a function answers is what its promise says. -/
-theorem Answers.of_works {T : Target bits} {code : List Byte} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [i : Passed α bits] [j : Passed β bits]
+theorem Answers.of_works {T : Target bits} {code : Entry} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [i : Passed α bits] [j : Passed β bits]
     (x : α) (y : β) (w : Works T code x y info.stack far) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
     (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
     (back : Passed.memory y = info.back) : Answers T code far args got second info kept :=
@@ -384,7 +384,7 @@ theorem on_loan {ls : List (Piece bits)} (i : Nat) {l : Piece bits} (h : ls[i]? 
 What a Lean function does is worked out one step at a time, and most steps are true by definition. A choice isn't: it takes the answer to the question. -/
 
 /-- The code comes back with `y`, and `y` is the function's answer. -/
-theorem Works.answers {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes : List Byte} {x : α} {y y' : β} {n : Nat} {far : Prop} (h : y = y')
+theorem Works.answers {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {bytes : Entry} {x : α} {y y' : β} {n : Nat} {far : Prop} (h : y = y')
     (w : Works T bytes x y' n far) : Works T bytes x y n far := h ▸ w
 
 /-- Are these the same bytes? It goes through them one by one, so that Lean's proof checker can do it for very long code too. -/
@@ -514,19 +514,27 @@ theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got bits) : k + 1 
 theorem words_pair {α β : Type} [Passed α bits] [Passed β bits] {x : α} {y : β} {a b : List Word} (h : a = Passed.words bits x) (h' : b = Passed.words bits y) :
     a ++ b = Passed.words bits (x, y) := h ▸ h' ▸ rfl
 
-theorem Answers.of_returns {T : Target bits} {code : List Byte} {i : Nat} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+/-- A function that somebody proved by itself. All of it comes after the caller. -/
+theorem Answers.of_returns {T : Target bits} {code : List Byte} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
     (x : α) (y : β) (r : Returns T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
     (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
-    (back : Passed.memory y = info.back) : Answers T code (some i ≠ none) args got second info kept :=
-  .of_works x y (far := some i ≠ none) ⟨fun place back s e out => (Works.of_returns r).runs place back s e fun _ => out nofun, r.yours, r.over⟩
+    (back : Passed.memory y = info.back) : Answers T code (true = true) args got second info kept :=
+  .of_works x y (far := true = true) ⟨fun place back s e out => (Works.of_returns r).runs place back s e fun _ => out rfl, r.yours, r.over⟩
     words answer more gave lent back
 
-/-- For a function that calls itself, the promise is the one about something smaller. -/
-theorem Answers.of_self {T : Target bits} {code : List Byte} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+/-- A function that this compiler made. It can be anywhere in the code. -/
+theorem Answers.of_from {T : Target bits} {code : Entry} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
+    (x : α) (y : β) (r : ComesFrom T code x y info.stack) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
+    (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
+    (back : Passed.memory y = info.back) : Answers T code far args got second info kept :=
+  .of_works x y (far := far) ⟨fun place back s e _ => r.works.runs place back s e nofun, r.works.yours, r.works.over⟩ words answer more gave lent back
+
+/-- For a function that calls itself, the promise is the one about something smaller. It's the same for functions that call each other. -/
+theorem Answers.of_self {T : Target bits} {code : Entry} {far : Prop} {args : List Word} {got second info : Got bits} {kept : Nat} {α β : Type} [Passed α bits] [Passed β bits]
     (x : α) (y : β) (w : Works T code x y info.stack False) (words : args = Passed.words bits x) (answer : 1 ≤ kept → (Passed.words bits y)[0]? = some got.value.full)
     (more : 2 ≤ kept → (Passed.words bits y)[1]? = some second.value.full) (gave : Passed.memory x = info.gave) (lent : Passed.lent x = info.lent)
-    (back : Passed.memory y = info.back) : Answers T code ((none : Option Nat) ≠ none) args got second info kept :=
-  .of_works x y ⟨fun place back s e _ => w.runs place back s e nofun, w.yours, w.over⟩ words answer more gave lent back
+    (back : Passed.memory y = info.back) : Answers T code far args got second info kept :=
+  .of_works x y (far := far) ⟨fun place back s e _ => w.runs place back s e nofun, w.yours, w.over⟩ words answer more gave lent back
 
 /-- What comes back is part of what was handed over. The others in the same call had no memory to hand over. -/
 theorem yours_too {α : Type} [Passed α bits] {x : α} {gave back : Piece bits} (h : Passed.memory x = gave) (yours : ∀ a, back.Has a → (Passed.memory x).Has a) :
@@ -535,9 +543,13 @@ theorem yours_too {α : Type} [Passed α bits] {x : α} {gave back : Piece bits}
 theorem keeps_too {α : Type} [Passed α bits] {x : α} {gave back : Piece bits} (h : Passed.memory x = gave) (keeps : ∀ a, (Passed.memory x).Has a → back.Has a) :
     ∀ a, gave.Has a → back.Has a := h ▸ keeps
 
+/-- Two ways to say where a function starts. -/
+theorem Works.moved {T : Target bits} {α β : Type} [Passed α bits] [Passed β bits] {code : List Byte} {a b : Nat} {x : α} {y : β} {n : Nat} {far : Prop} (h : a = b)
+    (w : Works T ⟨code, b⟩ x y n far) : Works T ⟨code, a⟩ x y n far := h ▸ w
+
 /-- What the command proves about a function: the code works, and maybe also that nothing gets lost in registers, and that no box gets lost. -/
-structure Does (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (bytes : List Byte) (x : α) (y : β) (n : Nat) (W K : Prop) : Prop where
-  works : Works T bytes x y n False
+structure Does (T : Target bits) {α β : Type} [Passed α bits] [Passed β bits] (code : Entry) (x : α) (y : β) (n : Nat) (W K : Prop) : Prop where
+  works : Works T code x y n False
   whole : W
   keeps : K
 

@@ -55,7 +55,7 @@ def machine (bits : Nat) : Target bits where
 theorem mark_returns (b : Buf bits) (h : 0 < b.size) : Returns (machine bits) Sizes.code b (Sizes.mark b h) := by
   refine Works.returns (far := False) ⟨?_, ?_, rfl⟩ rfl (.regs (Nat.le_refl 2)) (by decide) ⟨trivial, trivial⟩ trivial
   · rintro place back ⟨c, m⟩ ⟨loaded, begins, argument, called, -, -⟩ -
-    have begins : c.pc = place := begins
+    have begins : c.pc = place := begins.trans (BitVec.add_zero _)
     have called : c.back = back := called
     have l₀ : c.code place = 1 := by
       have : c.code (place + BitVec.ofNat bits 0) = 1 := loaded 0 (by decide)

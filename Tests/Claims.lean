@@ -187,7 +187,7 @@ def Called.stacks (c : Called) : String :=
     -- For one that nobody proved to end, the second number says how many calls there may be inside of each other.
     if (`Tests.Ending).isPrefixOf c.function then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, m + n + 2]
     -- And here it's the only one that matters: 0, 8, 16 and so on.
-    else if (`Tests.Partly).isPrefixOf c.function then (List.range 24).map fun n => List.replicate 9 (8 * n)
+    else if (`Tests.Partly).isPrefixOf c.function || (`Tests.Mutual).isPrefixOf c.function then (List.range 24).map fun n => List.replicate 9 (8 * n)
     else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo, ``Many.goesDown] then (List.range 100).map fun n => [n]
     else if c.function = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if c.function ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]

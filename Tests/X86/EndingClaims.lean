@@ -96,16 +96,4 @@ error: 'Tests.Ending.aroundAndAround' calls itself on every way through, so no c
 #guard_msgs in
 compile_def aroundAndAround
 
-/-- The loop calls the function that it's in. -/
-def addUp (fuel : Nat) (xs : List Nat) : Option Nat := do
-  let mut sum := 0
-  for x in xs do sum := sum + (← if x = 0 then some fuel else addUp fuel [x / 2])
-  return sum
-partial_fixpoint
-/--
-error: 'Tests.Ending.addUp' calls itself through something else, like through a loop in it, or through another function that calls it back. So far I can't say what that comes to if nobody proved that it ends.
--/
-#guard_msgs in
-compile_def addUp
-
 end Tests.Ending

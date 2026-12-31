@@ -22,7 +22,7 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 **How far it is:** Lean has checked everything in layers 2 to 5.
 
-- **Functions:** they can choose, loop, take several arguments, call each other and small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
+- **Functions:** they can choose, loop, take several arguments, call each other back and forth, call small C functions, ask for new memory, calculate, and work with bits, lists, arrays, strings, functions and types of your own. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits. Much of ordinary Lean still gets an error.
 - **Programs that other people wrote:** [Count.md](Corpus/Count.md) says how many of 181 compile whole, and what stops the others.
 - **Lean itself:** [one whole part of it](Snippets/Compiler.md#a-whole-part-of-lean) compiles as it is, with a proof: the algebra behind `grind`, which is 36 functions.
 - **Where they run:** normal Lean programs on x86-64 Linux can call the ones that work with plain numbers, and many that only look at lists, arrays and strings. For blocks of memory they need a bit of C in between. The ones that make lists and other values run only inside our own whole programs so far. Everything compiles for 64-bit Arm too, each function with its proof. That code has run on a real Arm chip, but normal Lean programs can't call it yet.
@@ -560,6 +560,8 @@ WebAssembly has two so far, because the compiler doesn't make any yet: `LeanLean
 - `Ending.lean`, `X86/Ending.lean`, `X86/EndingMore.lean`, `Arm/Ending.lean` and `Arm/EndingMore.lean`: functions that nobody proved to end, and their machine code.
 - `Partly.lean`, `X86/Partly.lean` and `Arm/Partly.lean`: `partial` functions, and their machine code.
 - `X86/PartlyClaims.lean`: what the claims about those look like.
+- `Mutual.lean`, `X86/Mutual.lean`, `X86/MutualMore.lean`, `Arm/Mutual.lean` and `Arm/MutualMore.lean`: functions that call each other, and their machine code.
+- `X86/MutualClaims.lean`: what the claims about those look like, and what the compiler says no to.
 - `X86/EndingClaims.lean`: what the claims about those look like, what comes of one, and what the compiler says no to.
 - `X86/HowOften.lean`: what the claim about a function that gets something to do doesn't say.
 - `Ways.lean`, `X86/Ways.lean` and `Arm/Ways.lean`: functions that answer with a way to do something, like a default value or a place in a list, and their machine code.

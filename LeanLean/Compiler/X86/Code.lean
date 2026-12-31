@@ -554,6 +554,9 @@ abbrev around : Around numbers calls where
 /-- How far it is from byte `from_` of the code to byte `to`. That can be backwards. -/
 def far (to from_ : Nat) : BitVec 32 := BitVec.ofNat 32 (to + 2 ^ 32 - from_)
 
+/-- Only the way between them counts. -/
+theorem far_moved (a to from_ : Nat) : far (a + to) (a + from_ + 5) = far to (from_ + 5) := by unfold far; congr 1; omega
+
 /-- That's where the core goes on. -/
 theorem far_right (place : Word) {to from_ : Nat} (ht : to < 2 ^ 31) (hf : from_ < 2 ^ 31) :
     place + BitVec.ofNat 64 from_ + (far to from_).signExtend 64 = place + BitVec.ofNat 64 to := by
@@ -698,6 +701,8 @@ abbrev pieces : Pieces where
     have pc : c.pc = _ := pc
     show c.pc + BitVec.ofNat 64 5 + (far to (at_ + 5)).signExtend 64 = _
     rw [pc, BitVec.add_assoc place, ← BitVec.ofNat_add]; exact far_right place ht hf⟩⟩
+  jump_moved a to at_ := congrArg _ (far_moved a ..)
+  call_moved a to at_ := congrArg _ (far_moved a ..)
   call_length _ _ := rfl
   call_right {to at_ place c} ht hf _ _ pc := ⟨trivial, fun _ => id, fun _ h => h, fun m => by
     have pc : c.pc = _ := pc

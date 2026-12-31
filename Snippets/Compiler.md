@@ -276,7 +276,7 @@ This is the same on x86-64 and on Arm.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
-- **Loops:** `for`, `while`, and functions that call themselves. If nobody proved that they end, [the claim is about the calls that do](#functions-that-nobody-proved-to-end). Not a `for` loop that asks for memory, or two functions that call each other.
+- **Loops:** `for`, `while`, and functions that call themselves or [each other](#functions-that-call-each-other). If nobody proved that they end, [the claim is about the calls that do](#functions-that-nobody-proved-to-end). Not a `for` loop that asks for memory.
 - **Calls:** other compiled functions, and C.
 
 Anything it can't do gets an error. It opens up what a function uses, down to the steps with a permission, so a piece that you build yourself out of permissions works as well as `Buf`. On Arm, one function together with everything that it calls has to stay under 1 MB of code, because that's how far a jump there can go.
@@ -313,11 +313,11 @@ theorem nineTimes_compiled (x : UInt64) : Returns linux nineTimes.code x (nineTi
 
 ```lean
 theorem nineTimes_anywhere (whole : List Byte) (at_ : Nat) (there : nineTimes.linked whole at_) (x : UInt64) :
-    Returns linux (whole.drop at_) x (nineTimes x) 32
+    Compile.ComesFrom linux ⟨whole, at_⟩ x (nineTimes x) 32
 ```
 
-- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and the part of `tripled` somewhere behind it, with the distance to it in both calls. Then the bytes from at_ on always come back from x with 9x mod 2⁶⁴
-- **English:** the proof about a function is for any place that it can stand in, so it's done once. To put code together, the compiler fills in how far each call goes, and Lean checks that everybody is where the calls say. `nineTimes.linked` says that, and `nineTimes.anywhere` is this theorem.
+- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and the part of `tripled` somewhere behind it, with the distance to it in both calls. Then a call to byte at_ always comes back from x with 9x mod 2⁶⁴
+- **English:** the proof about a function is for any place that it can stand in, so it's done once. To put code together, the compiler fills in how far each call goes, and Lean checks that everybody is where the calls say. `nineTimes.linked` says that, and `nineTimes.anywhere` is this theorem. `ComesFrom` promises the same as `Returns`, for a function that starts somewhere inside of the code.
 
 Functions that a program hands around as values are the exception: the code of each of them stands by itself, with everything that it needs.
 
@@ -384,6 +384,59 @@ theorem gcd_compiled (a b : Nat) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) : R
 
 The promise says that the code always comes back, so a loop has to end. Lean already asks for that when you write the function: something gets smaller each time. The proof about the machine code uses the same thing. Without such a proof, [the promise is a smaller one](#functions-that-nobody-proved-to-end).
 
+## Functions that call each other
+
+Two or more functions can go back and forth. In Lean they stand in a `mutual` block:
+
+```lean
+mutual
+def even (n : Nat) : Bool := match n with
+  | 0 => true
+  | n + 1 => odd n
+def odd (n : Nat) : Bool := match n with
+  | 0 => false
+  | n + 1 => even n
+end
+
+compile_def even
+
+theorem even_compiled (n : Nat) (n_fits : n < 2 ^ 64) (small : 32 * n < 2 ^ 31) : Returns linux even.code n (even n) (32 * n)
+theorem odd_compiled (n : Nat) (n_fits : n < 2 ^ 64) (small : 32 * n < 2 ^ 31) : Returns linux odd.code n (odd n) (32 * n)
+```
+
+- **Math:** for every n below 2⁶⁴ with 32n < 2³¹, the first code always comes back from n with 1 if n is even, and else with 0, and the second one the other way round
+- **English:** each function has a claim of its own, and it says the same as for a function by itself. Nobody has to know that they were compiled together.
+
+`compile_def even` works out both of them and proves both at once: if every inner call does what it should, then so does each of the two, and something gets smaller with each call. For that, Lean's own reason why they end is good enough, also with `termination_by` and a pair in it. `compile_def odd` then only puts the same pieces together with `odd` in front. So everybody's code is there once, and calls go forward and back.
+
+It works for values too, and for types that have each other in them:
+
+```lean
+inductive Rose where
+  | leaf (n : Nat)
+  | node (kids : List Rose)
+  deriving Inhabited
+
+mutual
+def Rose.turned (t : Rose) : Rose := match t with
+  | .leaf n => .leaf (n + 1)
+  | .node kids => .node (allTurned kids [])
+def allTurned (ts out : List Rose) : List Rose := match ts with
+  | [] => out
+  | t :: ts => allTurned ts (t.turned :: out)
+end
+
+theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : Pool) (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made t) :: others))
+    (small : 48 * deep t + 480 < 2 ^ 31) : Makes linux Rose.turned.code leanCounts desk (desk, w, P) t.turned others P (Rose.turned.room t) (48 * deep t + 480)
+```
+
+- **Math:** turned(leaf(n)) = leaf(n + 1), and turned(node(t₁, …, tₘ)) = node(turned(tₘ), …, turned(t₁)). For every tree t, the code comes back with turned(t), or with 0 if there wasn't enough room
+- **English:** one function goes through a tree, and the other one through a list of trees. `deep t` counts one step for each branch and one for each item of a list, and that's how much of the stack it can take.
+
+**What it costs.** A call from one function to another one always takes a piece of the stack, also if it's the last thing that the function does. Only a call to itself becomes a jump there. So `even n` takes `32 * n` boxes, and one function that counts down by itself takes none.
+
+If nobody proved that they end, there's [one more thing in the claim](#when-they-call-each-other).
+
 ## Functions that nobody proved to end
 
 Lean doesn't always ask for a proof that a function ends. A `while` loop may go on forever, and so may a function with `partial_fixpoint` behind it.
@@ -443,8 +496,6 @@ theorem gcd_always (a b : UInt64) : Returns linux gcd.code (a, b) (gcd a b) 32
 
 **When the function still has something to do after the inner call,** each call inside of another one takes a piece of the stack. Nobody knows beforehand how many there will be, so the claim has a stack that grows with `k`, like `32 * k + 496`, and the condition that this is less than 2 GB. A loop needs the same for every `k`.
 
-So far a function that calls itself from inside of a loop, and two that call each other, get an error.
-
 ### Partial functions
 
 For a `while` loop, Lean has an equation that says what the loop does. For a `partial` function it has nothing. All that a proof can use about this one is that it takes a `Nat` and gives one back:
@@ -483,6 +534,37 @@ theorem steps_is (as_written : ∀ n, steps n = if n ≤ 1 then 0 else 1 + steps
 
 - **Math:** if every inner call gives g(…), then once gives what the text says, with g in it. And if steps(n) = (the text) for every n, then within(k)(n) = y ⇒ steps(n) = y
 - **English:** the first one holds without any condition. The second one has your text in it as you wrote it, and says what's left to believe: that `steps` does what's written there. For a compiled Lean program, that's so.
+
+### When they call each other
+
+Hofstadter's two sequences are defined by each other, and each inner call has another one inside of its argument:
+
+```lean
+mutual
+partial def female (n : UInt64) : UInt64 := if n == 0 then 1 else n.wrappingSub (male (female (n.wrappingSub 1)))
+partial def male (n : UInt64) : UInt64 := if n == 0 then 0 else n.wrappingSub (female (male (n.wrappingSub 1)))
+end
+```
+
+- **Math:** F(0) = 1, M(0) = 0, F(n) = n − M(F(n − 1)) and M(n) = n − F(M(n − 1))
+- **English:** to know one of them, you need the other one. That they end isn't clear right away, so they're `partial` here.
+
+What each of them does in one call, `once`, gets both functions. `together` has both of them side by side, and does that `k` times:
+
+```lean
+theorem female_once (female' male' : UInt64 → Option UInt64) (n : UInt64) :
+    female.once female' male' n = if n == 0 then some 1 else (female' (n.wrappingSub 1)).bind fun r => (male' r).bind fun r => some (n.wrappingSub r)
+theorem female_together (k : Nat) : female.together k = Nat.repeat (fun w => (female.once w.1 w.2, male.once w.1 w.2)) k (fun _ => none, fun _ => none)
+theorem female_within (k : Nat) : female.within k = (female.together k).1
+theorem male_within (k : Nat) : male.within k = (female.together k).2
+
+theorem female_compiled (n : UInt64) (k : Nat) (y : UInt64) (ends : female.within k n = some y) (small : 32 * k < 2 ^ 31) : Returns linux female.code n y (32 * k)
+```
+
+- **Math:** (F′, M′)(k) = once(once(… once(nothing, nothing) …)), k times, where once(f, m) = (F with f and m inside, M with f and m inside). If F′(k)(n) = y, the code always comes back from n with y
+- **English:** `female.within k` is the first part of that, and `male.within k` is the second one. So it still means the same: the answer, if there are never more than `k` calls inside of each other, whoever calls whom.
+
+A function that calls itself from inside of a loop works in the same way. There the function and its loop are the two that call each other, and each turn of the loop counts as a call.
 
 A function that calls a `partial` one gets a claim of the same kind. `use_compiled` always says no to those: no proof can say that our code gives the same answer as `steps`, because Lean doesn't know what that is.
 
@@ -1113,9 +1195,9 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
-- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is.
+- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. Lean's own `List.mergeSort` runs with two functions that call each other on such lists, so it doesn't work yet either.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
-- Two functions that call each other, and making a value on the way in a function that answers with a number.
+- Making a value on the way in a function that answers with a number.
 - In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
 - Values that several threads share. Lean writes a count below 0 in those. A pool belongs to one thread, and a cell with such a count isn't `Fine`, so no claim is about it.
 - Small code. A function brings along the code of everything that it needs, each part once. That's 3,489 bytes for `half`, and most of it cleans up.

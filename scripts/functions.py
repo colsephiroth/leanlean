@@ -162,6 +162,68 @@ def turned_on(a, *xs):
 ON_NUMBERS |= {
     "Partly.gcd": ([A] * 2, math.gcd), "Partly.gcds": ([A] * 2, lambda a, b: math.gcd(a, b) ^ math.gcd(a // 2, b)), "Partly.ackermann": ([lambda: random.randrange(4)] * 2, lambda m, n: ackermann(m, n)[0]),
     "Partly.nextWithout": ([A, lambda: random.randrange(1, 1000)], next_without), "Partly.turnedOn": ([A] * 7, turned_on)}
+
+
+def first(x, n):
+    return mix(x) if n == 0 else x ^ second(x, n, (x + 1) % 2**64)
+
+
+def second(x, n, y):
+    return 1 if n == 0 else [lambda: first(y, n - 1) * 5 % 2**64, lambda: second(y, n - 1, x), lambda: third(y, n - 1) ^ 1][n % 3]()
+
+
+def third(x, n):
+    return 1 if n == 0 else mix(first(x, n - 1)) % 2**16
+
+
+def mix(x):
+    return x * 5 % 2**64 ^ x >> 7
+
+
+def zigzag(x, n):
+    for _ in range(n):
+        x ^= x * 2 % 2**64
+    return x
+
+
+@functools.lru_cache(None)
+def hofstadter(female, n):
+    """What one of the two answers for `n`, and how many calls there are inside of each other at most."""
+    if n == 0:
+        return int(female), 1
+    x, first = hofstadter(female, n - 1)
+    y, then = hofstadter(not female, x)
+    return n - y, 1 + max(first, then)
+
+
+def nested(n, m):
+    """A turn of the loop counts as a call inside of the one before."""
+    out, turns, most = m, 1, 0
+    while n > m:
+        n //= 2
+        x, inner = nested(n, m + 1)
+        out, most, turns = (out + x) % 2**64, max(most, turns + inner), turns + 1
+    return out, 1 + max(most, turns)
+
+
+# Functions that call each other. For the first ones, what gets smaller is an argument.
+SMALL = lambda: random.randrange(41)
+FEW = lambda: random.randrange(25)
+
+
+def trade(there, xs, n):
+    """`Mutual.there` and `Mutual.back`: eight numbers that trade places on the way."""
+    if n == 0:
+        return (xs[0] % 1000 * 3 + xs[7] % 1000) if there else (xs[1] % 1000 * 5 + xs[6] % 1000)
+    return ((trade(False, xs[1:] + xs[:1], n - 1) + 1) if there else trade(True, xs[::-1], n - 1) * 7) % 2**64
+
+
+ON_NUMBERS |= {
+    "Mutual.there": ([A] * 8 + [FEW], lambda *xs: trade(True, xs[:8], xs[8])), "Mutual.back": ([A] * 8 + [FEW], lambda *xs: trade(False, xs[:8], xs[8])),
+    "Mutual.even": ([SMALL], lambda n: int(n % 2 == 0)), "Mutual.odd": ([SMALL], lambda n: n % 2), "Mutual.evens": ([SMALL] * 2, lambda n, m: int(n % 2 == m % 2 == 0)),
+    "Mutual.mix": ([A], mix), "Mutual.first": ([A, SMALL], first), "Mutual.second": ([A, SMALL, A], second), "Mutual.third": ([A, SMALL], third), "Mutual.left": ([A, SMALL], zigzag), "Mutual.right": ([A, SMALL], zigzag),
+    "Mutual.female": ([lambda: random.randrange(16)], lambda n: hofstadter(True, n)[0]), "Mutual.male": ([lambda: random.randrange(16)], lambda n: hofstadter(False, n)[0]),
+    "Mutual.couple": ([lambda: random.randrange(16)], lambda n: hofstadter(True, n)[0] ^ hofstadter(False, n)[0] << 32), "Mutual.nested": ([lambda: random.randrange(200), lambda: random.randrange(12)], lambda n, m: nested(n, m)[0])}
 # C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
 SIGNED = lambda x: (x % 256 ^ 128) - 128
 ON_NUMBERS |= {
@@ -298,7 +360,10 @@ ON_NUMBERS |= {"Many." + name: f for name, f in {
 # These need so much of the stack that they run on the tall one, after everything else.
 TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
-DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8), "Many.goesDown": lambda *xs: xs[-1]}
+DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Many.goesDown": lambda *xs: xs[-1], "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
+DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *xs: -(-xs[-1] // 8), "Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
+            "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(True, n)[1] // 8), "Mutual.male": lambda n: -(-hofstadter(False, n)[1] // 8),
+            "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
 
 
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
@@ -479,7 +544,7 @@ def notes(data, name, head, first, last):
 
 
 # The heap itself, and then everything that uses it. One that only needs to know how much it asks for, or one that gets a block that somebody has.
-ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "fourBlocks", "nineAndHeap", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block"]
+ASKS = ["new", "new", "new", "twoBlocks", "orSmaller", "many", "deep", "fourBlocks", "nineAndHeap", "atMost", "isThereRoom", "justSayNo", "squared", "Sizes.sevens", "Values.block", "Mutual.holdSmall", "Mutual.holdLarge"]
 HAS_ONE = ["back", "back", "copy", "twoCopies", "grow", "replace", "sizeOnly", "readThenFree", "another"]
 HEAP = {"make", *ASKS, *HAS_ONE}
 
@@ -575,6 +640,13 @@ def check_heap(heap_codes, without, call, blocks_memory, now, same_memory, on):
                 for b in held:
                     model.back(*b)
                 got(what, run(what, times, H, stack=times), (32 * times, 1) if len(held) == times else (0, 0))
+            elif what in ("Mutual.holdSmall", "Mutual.holdLarge"):
+                sizes, held = [32 if (i % 2 == 0) == (what == "Mutual.holdSmall") else 48 for i in range(random.randrange(73))], []
+                while len(held) < len(sizes) and (b := model.new(sizes[len(held)])) != (0, 0):
+                    held.append(b)
+                for b in held[::-1]:
+                    model.back(*b)
+                got(what, run(what, len(sizes), H, stack=-(-len(sizes) // 8)), (sum(sizes), 1) if len(held) == len(sizes) else (0, 0))
             elif what == "fourBlocks":
                 held = []
                 while len(held) < 4 and (b := model.new(n)) != (0, 0):
@@ -2429,6 +2501,112 @@ NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Partly.")}
 # How many calls there can be inside of each other in one of those.
 INSIDE = {"steps": lambda n: steps(n) + 1, "digits": lambda n, out: len(str(n)), "grow": lambda deep, n: deep + 1, "inOrder": lambda t, rest: deep(t) + 1, "treeOf": lambda d: d + 1, "sort": lambda xs: 2 * len(xs) + 2, "toRight": lambda t: 2 * len(in_order(t)) + 1, "halves": lambda n, x: n + 1,
           "sumBelow": lambda xs, total: len(xs) + 1, "firstAbove": lambda most, xs, i: len(xs) + 1, "isUp": lambda xs, i: len(xs) + 1, "dealt": lambda n, *hands: n + 1}
+
+
+# Trees with any number of branches, `(0, n)` or `(1, [tree, …])`, and terms with a list of terms.
+ROSE, TERM, ARGS = [("made", t) for t in ("rose", "term", "args")]
+TYPES |= {"rose": [["nat"], [("list", ROSE)]], "term": [["nat"], ["nat", ARGS]], "args": [[], [TERM, ARGS]]}
+
+
+def a_rose(deep):
+    return (0, random.choice([random.randrange(9), LIMIT - 1, 10**30])) if deep == 0 or random.random() < 0.3 else (1, [a_rose(deep - 1) for _ in range(random.randrange(4))])
+
+
+def a_term(deep):
+    return (0, random.randrange(200)) if deep == 0 or random.random() < 0.3 else (1, random.randrange(20), some_args(deep - 1))
+
+
+def some_args(deep):
+    return (0,) if random.random() < 0.3 else (1, a_term(deep), some_args(deep))
+
+
+def rose_deep(x):
+    """How deep a tree is, or a list of trees. Each item of a list counts as one step down."""
+    if isinstance(x, list):
+        return max((i + 1 + rose_deep(t) for i, t in enumerate(x)), default=0)
+    return 0 if x[0] == 0 else 1 + rose_deep(x[1])
+
+
+def term_deep(x, args=False):
+    if len(x) == 1 or (x[0] == 0 and not args):
+        return 0
+    return 1 + max(term_deep(x[1]), term_deep(x[2], True)) if args else 1 + term_deep(x[2], True)
+
+
+def rose_sum(x):
+    return sum(map(rose_sum, x)) if isinstance(x, list) else x[1] if x[0] == 0 else rose_sum(x[1])
+
+
+def rose_turned(x):
+    return [rose_turned(t) for t in x[::-1]] if isinstance(x, list) else (0, x[1] + 1) if x[0] == 0 else (1, rose_turned(x[1]))
+
+
+def rose_count(x):
+    """How many trees there are in it, with itself."""
+    return sum(map(rose_count, x)) if isinstance(x, list) else 1 if x[0] == 0 else 1 + rose_count(x[1])
+
+
+def adding(n):
+    """How many boxes each step on the way to `n` can take, if every one of them adds something."""
+    return number_room(n, words_of(n) + 1)
+
+
+def rose_written(x):
+    return [n for t in x for n in rose_written(t)] if isinstance(x, list) else [x[1]] if x[0] == 0 else [0, *rose_written(x[1]), 1]
+
+
+def term_text(x):
+    return f"x{x[1]}" if x[0] == 0 else f"f{x[1]}({args_text(x[2])})"
+
+
+def args_text(x):
+    return "" if len(x) == 1 else term_text(x[1]) + ("" if len(x[2]) == 1 else ", " + args_text(x[2]))
+
+
+def rose_read(xs):
+    if not xs:
+        return (1, []), []
+    if xs[0] == 0:
+        kids, rest = roses_read(xs[1:])
+        return (1, kids), rest
+    return (0, xs[0]), xs[1:]
+
+
+def roses_read(xs):
+    out = []
+    while xs and xs[0] != 1:
+        t, xs = rose_read(xs)
+        out.append(t)
+    return out, xs[1:]
+
+
+def tidied(xs):
+    t, rest = rose_read(xs)
+    return rose_written(t) + rest
+
+
+def sums_inside(n):
+    """The loop's turns count as calls inside of each other."""
+    return 1 + max([i + sums_inside(i) for i in range(1, n)] + [max(n, 1)])
+
+
+# Functions that call each other.
+TERM_ROOM = lambda t: 2000 + 60 * len(term_text(t)) ** 2
+MAKES |= {
+    "Mutual.everyOther": ([NATS], NATS, lambda xs: xs[::2], lambda xs: CONS * len(xs), None), "Mutual.theOthers": ([NATS], NATS, lambda xs: xs[1::2], lambda xs: CONS * len(xs), None),
+    "Mutual.Rose.total": ([ROSE, "nat"], "nat", lambda t, n: rose_sum(t) + n, lambda t, n: rose_count(t) * (80 + adding(rose_sum(t) + n)), None), "Mutual.totals": ([("list", ROSE), "nat"], "nat", lambda ts, n: rose_sum(ts) + n, lambda ts, n: rose_count(ts) * (80 + adding(rose_sum(ts) + n)), None),
+    "Mutual.Rose.turned": ([ROSE], ROSE, rose_turned, lambda t: rose_count(t) * 100, None),
+    "Mutual.allTurned": ([("list", ROSE)] * 2, ("list", ROSE), lambda ts, out: rose_turned(ts) + out, lambda ts, out: rose_count(ts) * 100, None),
+    "Mutual.Term.text": ([TERM], "text", term_text, TERM_ROOM, None), "Mutual.Args.text": ([ARGS], "text", args_text, lambda t: TERM_ROOM((1, 0, t)), None),
+    "Mutual.read": ([NATS], ("pair", ROSE, NATS), rose_read, lambda xs: 100 * (len(xs) + 1), None), "Mutual.readAll": ([NATS], ("pair", ("list", ROSE), NATS), roses_read, lambda xs: 100 * (len(xs) + 1), None),
+    "Mutual.write": ([ROSE, NATS], NATS, lambda t, rest: rose_written(t) + rest, lambda t, rest: 2 * CONS * rose_count(t), None),
+    "Mutual.writeAll": ([("list", ROSE), NATS], NATS, lambda ts, rest: rose_written(ts) + rest, lambda ts, rest: 2 * CONS * rose_count(ts), None), "Mutual.tidy": ([NATS], NATS, tidied, lambda xs: 200 * (len(xs) + 2), None),
+    "Mutual.sums": (["nat"], "nat", lambda n: 2 ** max(n - 1, 0), lambda n: 0, None),
+    "Mutual.addUp": (["nat", NATS], ("option", "nat"), lambda fuel, xs: (fuel * len(xs),), lambda fuel, xs: 20 * (len(xs) + 1) * (40 + number_room(fuel, words_of(fuel) + 1)), None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Mutual.")}
+INSIDE |= {"everyOther": len, "theOthers": len, "Rose.total": lambda t, n: rose_deep(t), "totals": lambda ts, n: rose_deep(ts), "Rose.turned": rose_deep, "allTurned": lambda ts, out: rose_deep(ts), "Term.text": term_deep, "Args.text": lambda t: term_deep(t, True),
+           "read": lambda xs: 2 * len(xs) + 2, "readAll": lambda xs: 2 * len(xs) + 2, "write": lambda t, rest: rose_deep(t) + 1, "writeAll": lambda ts, rest: rose_deep(ts) + 1, "tidy": lambda xs: 2 * len(xs) + 2, "sums": sums_inside,
+           "addUp": lambda fuel, xs: len(xs) + 2 + 2 * max((x.bit_length() + 1 for x in xs), default=0)}
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
@@ -2620,6 +2798,15 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                         xs = [sorted(xs[0]) if random.random() < 0.7 else xs[0], random.randrange(4)]
                     if name_ == "Partly.sumBelow":
                         xs[0] = [13 if random.random() < 0.1 else x for x in xs[0]]
+                if name.startswith("Mutual."):
+                    # All of it goes on the one page for the stack, and there it can only be so deep.
+                    xs = [a_rose(3) if k == ROSE else [a_rose(2) for _ in range(random.randrange(4))] if k == ("list", ROSE) else a_term(3) if k == TERM else some_args(2) if k == ARGS else x for k, x in zip(gets, xs)]
+                    if name_[7:] in ("read", "readAll", "tidy"):
+                        xs[0] = [random.choice([0, 0, 1, x]) for x in xs[0]][:16]
+                    if name_ == "Mutual.sums":
+                        xs[0] = random.randrange(8)
+                    if name_ == "Mutual.addUp":
+                        xs[1] = [x % random.choice([1, 3, 200]) for x in xs[1]][:12]
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":
@@ -2658,7 +2845,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             if name == "Making.lettersFrom":
                 sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
-            if name.startswith("Partly."):
+            if name.startswith(("Partly.", "Mutual.")):
                 m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
             # This one looks at the note, to see how much of the stack is left.
             spare = 3584 if name == "Making.build" else 0

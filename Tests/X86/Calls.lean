@@ -19,11 +19,11 @@ compile_def nineTimes
 saves, and the address to go back to. The proof takes nothing about `tripled` but its promise. -/
 theorem nineTimes_compiled (x : UInt64) : Returns linux nineTimes.code x (nineTimes x) 32 := nineTimes.compiled x
 
-/-- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and `tripled` somewhere behind it. Then the bytes from at_ on always come back from x with 9x mod 2⁶⁴
+/-- **Math:** let whole be any bytes where the part of `nineTimes` begins at byte at_, and `tripled` somewhere behind it. Then a call to byte at_ always comes back from x with 9x mod 2⁶⁴
 
 **English:** the proof is for any place that a function can stand in. So functions that call the same one can share it. -/
 theorem nineTimes_anywhere (whole : List Byte) (at_ : Nat) (there : nineTimes.linked whole at_) (x : UInt64) :
-    Returns linux (whole.drop at_) x (nineTimes x) 32 := nineTimes.anywhere whole at_ there x
+    Compile.ComesFrom linux ⟨whole, at_⟩ x (nineTimes x) 32 := nineTimes.anywhere whole at_ there x
 
 /-- The function's own code, 44 bytes, and then all of `tripled`. The first call goes 33 bytes on, and the second one 13. -/
 example : nineTimes.code = assemble [
