@@ -21,8 +21,6 @@ def between (f : Nat → BaseIO Nat) (r : IO.Ref Nat) : BaseIO Nat := do
 
 /-- **The state of Lean's own code.** There's a reference to it, and whoever does something gets that too. -/
 def again (a : StateRefT Nat BaseIO Unit) : StateRefT Nat BaseIO Unit := do a; a
-/-- Don't do it at all. -/
-def skip (_a : StateRefT Nat BaseIO Unit) : StateRefT Nat BaseIO Unit := pure ()
 
 /-- A loop with a body that does something with a state that nobody here knows. -/
 def forEach (f : Nat → BaseIO Unit) (r : IO.Ref Nat) (xs : List Nat) : BaseIO Unit := do
@@ -91,7 +89,9 @@ def keep (c : Remembers (List Nat)) (xs : List Nat) : BaseIO Unit := c.2.1.modif
 def onEach (k : Nat → CoreM Unit) (xs : List Nat) : CoreM Unit := do
   for x in xs do k x
 
-/-- Something else to do if there's an error, in `MetaM`. -/
-def orElse (a b : MetaM (List Nat)) : MetaM (List Nat) := do try a catch _ => b
+/-- `MetaM` has two states, and settings for each. All of them go along. -/
+def oneAfterTheOther (a b : Nat → MetaM (List Nat)) (x : Nat) : MetaM (List Nat) := do
+  let xs ← a x
+  return xs ++ (← b (x + 1))
 
 end Tests.Acting
