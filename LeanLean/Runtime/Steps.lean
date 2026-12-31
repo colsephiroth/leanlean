@@ -375,45 +375,19 @@ theorem Fine.bool_can {i j : Nat} {ps : List (Part Made)} {x : Bool} (h : Fine C
 theorem Fine.which_can {α : Type} [Choice α] {i j : Nat} {ps : List (Part Made)} {x : α} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 (which x))) :
     w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk (UInt8.ofNat (which x))).out.toBitVec :=
   h.byte_can (at_.trans (by rw [← Choice.in_byte]))
-/-! A number of two or four boxes in a cell gets loaded one box at a time, because a chip here only loads one or eight. `Pool.getTwo_is` and `Pool.getFour_is` put it together again. -/
+/-! A number of two or four boxes in a cell gets loaded one box at a time, because a chip here only loads one or eight. `two_bytes` and `four_bytes` say that this is all of it. -/
 
-theorem Fine.two_can {i j : Nat} {ps : List (Part Made)} {x : UInt16} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 2 x.toNat)) (k : Nat) (hk : k < 2) :
-    w.toNat + (L.partAt (ps.map Part.kind) j + k) < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
+theorem Fine.two_can {i j : Nat} {ps : List (Part Made)} {x : UInt16} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 2 x.toNat)) (k o : Nat) (hk : k < 2)
+    (ho : L.partAt (ps.map Part.kind) j + k = o) : w.toNat + o < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + o)) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
   have ⟨a, b⟩ := h.inside at_
+  subst ho
   exact ⟨by omega, by rw [b k hk, Erased.out_mk]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp))⟩
-theorem Fine.four_can {i j : Nat} {ps : List (Part Made)} {x : UInt32} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 4 x.toNat)) (k : Nat) (hk : k < 4) :
-    w.toNat + (L.partAt (ps.map Part.kind) j + k) < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + (L.partAt (ps.map Part.kind) j + k))) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
+theorem Fine.four_can {i j : Nat} {ps : List (Part Made)} {x : UInt32} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 4 x.toNat)) (k o : Nat) (hk : k < 4)
+    (ho : L.partAt (ps.map Part.kind) j + k = o) : w.toNat + o < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + o)) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
   have ⟨a, b⟩ := h.inside at_
+  subst ho
   exact ⟨by omega, by rw [b k hk, Erased.out_mk]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp))⟩
 
-/-- **Math:** a or b · 2ˢ = a + b · 2ˢ, if a < 2ˢ -/
-theorem or_up {a b s : Nat} (h : a < 2 ^ s) : a ||| b * 2 ^ s = a + b * 2 ^ s := by
-  rw [Nat.or_comm, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt h, Nat.add_comm]
-theorem Pool.getTwo_is {x : UInt16} {o p : Nat} (can₀ can₁) :
-    x = (P.getByte w o (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 0)))) can₀).toUInt16 ||| (P.getByte w p (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 1)))) can₁).toUInt16 <<< 8 := by
-  simp only [Pool.getByte_eq, Erased.out_mk]
-  apply UInt16.toNat_inj.1
-  have := x.toNat_lt
-  simp only [UInt16.toNat_or, UInt16.toNat_shiftLeft, UInt8.toNat_toUInt16, UInt8.toNat_ofNat', Nat.shiftLeft_eq]
-  simp only [UInt16.reduceToNat, Nat.reduceMod, Nat.reducePow, Nat.reduceMul, Nat.div_one]
-  rw [Nat.mod_eq_of_lt (a := _ * 256) (by omega)]
-  have h₁ := or_up (a := x.toNat % 256) (b := x.toNat / 256 % 256) (s := 8) (by omega)
-  simp only [Nat.reducePow] at h₁
-  rw [h₁]; omega
-theorem Pool.getFour_is {x : UInt32} {o p q r : Nat} (can₀ can₁ can₂ can₃) :
-    x = (P.getByte w o (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 0)))) can₀).toUInt32 ||| (P.getByte w p (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 1)))) can₁).toUInt32 <<< 8 |||
-      (P.getByte w q (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 2)))) can₂).toUInt32 <<< 16 ||| (P.getByte w r (.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * 3)))) can₃).toUInt32 <<< 24 := by
-  simp only [Pool.getByte_eq, Erased.out_mk]
-  apply UInt32.toNat_inj.1
-  have := x.toNat_lt
-  simp only [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt8.toNat_toUInt32, UInt8.toNat_ofNat', Nat.shiftLeft_eq]
-  simp only [UInt32.reduceToNat, Nat.reduceMod, Nat.reducePow, Nat.reduceMul, Nat.div_one]
-  rw [Nat.mod_eq_of_lt (a := _ * 256) (by omega), Nat.mod_eq_of_lt (a := _ * 65536) (by omega), Nat.mod_eq_of_lt (a := _ * 16777216) (by omega)]
-  have h₁ := or_up (a := x.toNat % 256) (b := x.toNat / 256 % 256) (s := 8) (by omega)
-  have h₂ := or_up (a := x.toNat % 256 + x.toNat / 256 % 256 * 256) (b := x.toNat / 65536 % 256) (s := 16) (by omega)
-  have h₃ := or_up (a := x.toNat % 256 + x.toNat / 256 % 256 * 256 + x.toNat / 65536 % 256 * 65536) (b := x.toNat / 16777216 % 256) (s := 24) (by omega)
-  simp only [Nat.reducePow] at h₁ h₂ h₃
-  rw [h₁, h₂, h₃]; omega
 theorem Pool.getWhich_is {α : Type} [Choice α] {x : α} {o : Nat} (can) : which x = (P.getByte w o (.mk (UInt8.ofNat (which x))) can).toNat := by rw [Pool.getByte_eq, Erased.out_mk, ← Choice.in_byte]
 theorem Pool.getBool_is {x : Bool} {o : Nat} (can) : x = (P.getByte w o (.mk (UInt8.ofNat x.toNat)) can != 0) := by rw [Pool.getByte_eq, Erased.out_mk]; exact bool_of_byte rfl
 theorem Pool.getByte_is {x : UInt8} {o : Nat} (can) : x = P.getByte w o (.mk x) can := by rw [Pool.getByte_eq, Erased.out_mk]

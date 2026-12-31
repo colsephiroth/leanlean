@@ -1688,7 +1688,7 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   let e := e.consumeMData
   let .const c _ := e.getAppFn | return false
   let args := e.getAppArgs
-  if c == ``noted || c == ``OfNat.ofNat then return true
+  if [``noted, ``twoBytes, ``fourBytes, ``OfNat.ofNat].contains c then return true
   if [``ite, ``dite, ``cond, ``Min.min, ``Max.max, ``min, ``max].contains c then return false
   if let (``HSub.hSub, #[_, _, _, _, a, b]) := e.getAppFnArgs then if (← whnfR type).isConstOf ``Nat then
     unless (← byNumbers? (← mkAppM ``LE.le #[b, a])).isSome do return false
@@ -4299,26 +4299,25 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
     -- Two or four boxes, one after the other. Each byte gets a name, and then they're one number again. A letter is the number that it has.
     let letter := type.isConstOf ``Char
     let x := if letter then mkApp (mkConst ``Char.val) p.v else p.v
-    let (inner, size, can, whole) := if type.isConstOf ``UInt16 then (``UInt16, 2, ``Fine.two_can, ``Pool.getTwo_is) else (``UInt32, 4, ``Fine.four_can, ``Pool.getFour_is)
+    let (inner, size, can, all, join) := if type.isConstOf ``UInt16 then (``UInt16, 2, ``Fine.two_can, ``two_bytes, ``twoBytes) else (``UInt32, 4, ``Fine.four_can, ``four_bytes, ``fourBytes)
     let n := mkApp (mkConst (inner ++ `toNat)) x
     let at_ ← if letter then pure (saying (← mkEq (← mkAppM ``GetElem?.getElem? #[ps, mkNatLit p.place]) (← mkAppM ``Option.some #[insidePart size n])) at_) else pure at_
     let can ← mkAppM can #[fine, at_]
-    let rec bytes (l : List Nat) (cans bs : Array Expr) : MakeM Expr := do
+    let rec bytes (l : List Nat) (bs are : Array Expr) : MakeM Expr := do
       match l with
       | j :: l =>
-        let can := mkApp2 can (mkNatLit j) (← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit j, mkNatLit size]))
+        let can := mkApp4 can (mkNatLit j) (mkNatLit (p.offset + j)) (← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit j, mkNatLit size])) (mkApp2 (mkConst ``rfl [1]) natType (mkNatLit (p.offset + j)))
         let byte := mkApp (mkConst ``UInt8.ofNat) (← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, ← mkAppM ``HMul.hMul #[mkNatLit 8, mkNatLit j]]])
-        naming `b (mkConst ``UInt8) (mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit (p.offset + j), ghost (mkConst ``UInt8) byte, can]) fun b => bytes l (cans.push can) (bs.push b)
+        naming `b (mkConst ``UInt8) (mkAppN (mkConst ``Pool.getByte) #[s.P, w, mkNatLit (p.offset + j), ghost (mkConst ``UInt8) byte, can]) fun b => do
+          noting (← mkEq byte b) (← mkAppM ``Pool.getByte_is #[can]) fun is => bytes l (bs.push b) (are.push is)
       | [] =>
-        let mut all := mkApp (mkConst (`UInt8 ++ (`to).appendAfter inner.getString!)) bs[0]!
-        for j in [1:size] do
-          let up ← mkAppM ``HShiftLeft.hShiftLeft #[mkApp (mkConst (`UInt8 ++ (`to).appendAfter inner.getString!)) bs[j]!, ← mkNumeral (mkConst inner) (8 * j)]
-          all ← mkAppM ``HOr.hOr #[all, up]
-        let is ← mkExpectedTypeHint (← mkAppM whole cans) (← mkEq x all)
-        if letter then
-          let is ← mkAppM ``letter_is #[is]
-          get (← mkEqRhs is) is
-        else get all is
+        let whole := mkAppN (mkConst join) bs
+        naming `n (mkConst inner) whole fun n => do
+          noting (← mkEq x n) (mkAppN (mkConst all) (#[x] ++ bs ++ are)) fun is => do
+            if letter then
+              let is ← mkAppM ``letter_is #[is]
+              put (← mkEqRhs is) is
+            else put n is
     bytes (List.range size) #[] #[]
   else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
 

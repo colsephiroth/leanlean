@@ -148,23 +148,6 @@ theorem short_not {x k size : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 x) (is :
     have : size * c = size * (c - 1) + size := by rw [← Nat.mul_succ]; congr 1; omega
     omega
   rw [this, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-/-! In a cell, such a number is two or four bytes. The code loads them one by one and puts them together, the lowest one first. -/
-
-/-- **Math:** n mod 2ˢ⁺⁸ = (n mod 2ˢ) + (⌊n / 2ˢ⌋ mod 256) · 2ˢ
-
-**English:** the lowest bytes of a number are in one register, and the next byte is in another one. Move that one up and lay it over the first, and there's one byte more of the number. -/
-theorem next_byte {n s : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 (n % 2 ^ s)) (hb : b.eval xs gs = BitVec.ofNat 64 (n / 2 ^ s % 256)) (h : s < 64) :
-    (Num.two .or a (.two .shl b (.lit s))).eval xs gs = BitVec.ofNat 64 (n % 2 ^ (s + 8)) := by
-  rw [or_nat ha (shl_nat hb (lit_is s) h)]; congr 1
-  rw [Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt (Nat.mod_lt _ (Nat.two_pow_pos s)), Nat.shiftLeft_eq, Nat.pow_add, Nat.mod_mul, Nat.mul_comm, Nat.add_comm]
-/-- What byte `j` of a number says, once it's in a register. -/
-theorem byte_of_number {k n j : Nat} (h : (gs[k]?.getD default).value = .byte (UInt8.ofNat (n / 2 ^ j)).toBitVec) : (Num.got k).eval xs gs = BitVec.ofNat 64 (n / 2 ^ j % 256) := by
-  rw [byte_is k _ h]; apply BitVec.eq_of_toNat_eq; simp
-theorem first_byte {k n : Nat} (h : (gs[k]?.getD default).value = .byte (UInt8.ofNat (n / 2 ^ 0)).toBitVec) : (Num.got k).eval xs gs = BitVec.ofNat 64 (n % 2 ^ 8) := by
-  rw [byte_of_number h, Nat.pow_zero, Nat.div_one]
-/-- Those were all of its bytes. -/
-theorem all_bytes {n s : Nat} (small : n < 2 ^ s) (h : a.eval xs gs = BitVec.ofNat 64 (n % 2 ^ s)) : a.eval xs gs = BitVec.ofNat 64 n := by rwa [Nat.mod_eq_of_lt small] at h
-
 theorem u64_of_u32 {x : UInt32} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by
   rw [h]; apply BitVec.eq_of_toNat_eq; simp
 theorem u64_of_u16 {x : UInt16} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = x.toUInt64.toBitVec := by

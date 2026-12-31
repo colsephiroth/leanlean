@@ -304,6 +304,23 @@ theorem down_is {shift : Nat} {v : Word} (ha : a.eval xs gs = w) (short : shift 
   · rw [ha, ← is, h]; simp
   · rw [shr_is ha (n := shift) rfl short, is]
 
+/-! In a cell, such a number is two or four bytes. The code loads them one by one, moves each one to its place and lays them over each other. -/
+
+/-- **Math:** m or n · 2ˢ = m + 2ˢ · n, if m < 2ˢ -/
+theorem laid_over {a b : Num} {m n s : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (hs : s < 64) (h : m < 2 ^ s) :
+    (Num.two .or a (.two .shl b (.lit s))).eval xs gs = BitVec.ofNat 64 (m + 2 ^ s * n) := by
+  rw [or_nat ha (shl_nat hb (lit_is s) hs), Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt h, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_comm]
+theorem two_there {a b : Num} {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .or a (.two .shl b (.lit 8))).eval xs gs = BitVec.ofNat 64 (twoBytes u v).toNat := by
+  have hu := u.toNat_lt; have hv := v.toNat_lt
+  rw [laid_over (nat_of_byte ha) (nat_of_byte hb) (by decide) hu, twoBytes, UInt16.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+theorem four_there {a b d₂ d₃ : Num} {u v w x : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64)
+    (hc : d₂.eval xs gs = w.toBitVec.setWidth 64) (hd : d₃.eval xs gs = x.toBitVec.setWidth 64) :
+    (Num.two .or (.two .or (.two .or a (.two .shl b (.lit 8))) (.two .shl d₂ (.lit 16))) (.two .shl d₃ (.lit 24))).eval xs gs = BitVec.ofNat 64 (fourBytes u v w x).toNat := by
+  have hu := u.toNat_lt; have hv := v.toNat_lt; have hw := w.toNat_lt; have hx := x.toNat_lt
+  rw [laid_over (laid_over (laid_over (nat_of_byte ha) (nat_of_byte hb) (by decide) hu) (nat_of_byte hc) (by decide) (by omega)) (nat_of_byte hd) (by decide) (by omega),
+    fourBytes, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+
 /-- What a byte says is a number below 256. -/
 theorem byte_number {k n : Nat} (small : n < 256) (h : (gs[k]?.getD default).value = .byte (UInt8.ofNat n).toBitVec) : (Num.got k).eval xs gs = BitVec.ofNat 64 n := by
   rw [byte_is k (.ofNat n) h]; apply BitVec.eq_of_toNat_eq; simp; omega
