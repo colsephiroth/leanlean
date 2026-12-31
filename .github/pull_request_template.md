@@ -6,9 +6,9 @@ Part of #
 
 **How:** the idea, in a few lines.
 
-**What there is to trust:** nothing new. Or: what, and where the README says it.
+**What there is to trust:** nothing new. Or: what, and where `TRUST.md` says it.
 
-**What ran:** the commands from "Before and after a merge" in the README, and what came out. And which ones didn't run, and why.
+**What ran:** the commands from "Before and after a merge" in `CONTRIBUTING.md`, and what came out. And which ones didn't run, and why.
 
 **What it doesn't do yet:**
 

@@ -1,6 +1,6 @@
 # Layer 4: Safe
 
-*A chapter of the design. [README.md](../README.md#the-layers) has the rest.*
+*A chapter of the design. [README.md](../README.md#the-layers) has the others.*
 
 ## What Safe means
 
@@ -349,3 +349,9 @@ set_option linter.panic.strict true in def plainDouble (x : UInt64) : UInt64 := 
 
 - **Math:** plainDouble(x) = 2x mod 2⁶⁴, and that's only 2x for x < 2⁶³.
 - **English:** say `x.wrappingAdd x` if it's supposed to wrap around, or say why it fits. Without `in`, that line is for the rest of the file, and in `lakefile.toml` it's for a whole project.
+
+## Still open
+
+- **Where the use-it-once check is too strict.** It refuses Lean's own `for` over a list of blocks, taking one item out of an array with `xs[i]`, and code that works for any monad. Lending doesn't settle these, because it only covers a function's arguments. It also refuses something that you must use in both halves of a `try … catch`, where only one of them gets to use it.
+- **Memory that goes back and forth.** A program that may be handed memory while it runs can claim it got some back when it didn't. `Tests/Gaps.lean` shows it. Closing that takes a rule about two programs together.
+- **Lending to another program that's running.** A function can lend a block for a call, but lending between programs that run at the same time still needs rules. [The sharing proof](#sharing-memory) is about programs that take turns one step at a time, and real cores are looser about the order in which others see their writes. That can't matter while nobody looks at what somebody else writes, but the last step of that argument isn't proved. How several threads take turns with one permission is on the board, as "Locks".

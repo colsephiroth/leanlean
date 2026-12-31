@@ -16,4 +16,4 @@ The pool shouldn't know who gives it more. It asks for so many boxes, and it get
 
 - A program that starts with little memory makes a list that doesn't fit in there, and goes on.
 - If Linux says no, the program gets the ordinary error for no room.
-- The new line about Linux is compared with a real one by `compare_linux.py`, and stands in the README's list of what you have to trust.
+- The new line about Linux is compared with a real one by `compare_linux.py`, and stands in `TRUST.md`, the list of what you have to trust.

@@ -15,7 +15,7 @@ A limit for how many instructions run isn't enough. A function can stay below it
 ## What's proved, and what's believed
 
 - **Proved:** that all of this is true in our description of the chip.
-- **New to trust:** for which instructions the time doesn't depend on the numbers in them. A claim rests on that, so it can't come from the hardware database, which no claim may rest on. It goes in the descriptions in `LeanLean/Machine`, and on the README's list "What you have to trust". Measuring can show that it's wrong, and never that it's right.
+- **New to trust:** for which instructions the time doesn't depend on the numbers in them. A claim rests on that, so it can't come from the hardware database, which no claim may rest on. It goes in the descriptions in `LeanLean/Machine`, and on the list of what you have to trust, `TRUST.md`. Measuring can show that it's wrong, and never that it's right.
 - **Not in there at all:** what a chip does early because it guesses what comes next, and how much power it takes. In Apple's M1 and M2, the part that loads things early also follows numbers that look like addresses, and [GoFetch](https://gofetch.fail/) got keys out of constant-time code that way.
 
 ## What chips promise
@@ -47,6 +47,6 @@ This is what was there on December 31, 2026:
 
 - `same` has the promise on x86-64 and on Arm, with a proof.
 - `equal` doesn't get it, and neither does a function that looks up a secret place in a table, or one that divides by a secret. The build stops and says which step it is. A theorem shows that the claim about `equal` would be false.
-- `#trusts` says what the promise rests on, and the README has what's new to trust.
+- `#trusts` says what the promise rests on, and `TRUST.md` has what's new to trust.
 - A claim without the promise says the same as before.
 - If the compiler can pick between versions by then, it never picks one that breaks a promise.

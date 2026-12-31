@@ -41,7 +41,7 @@ The finished machine code in `LeanLean/Programs`, like `Rows.lean`, `Heap/` and 
 - **The order that the build checks:** `libraries` and `fromBelow` in `Checks.lean`. The list goes by the beginning of a name, so `LeanLean.Runtime.Core` works there as it is. `LeanLean.Runtime` itself then belongs to no library on the list, and counts as further up than all of them. Today only `LeanLean.lean` imports it, and that's fine.
 - **What gets built:** `lakefile.toml`. `LeanLean.Runtime.*` takes in the folders below it too, so that line has to change.
 - **`BigMath` first.** Only its import has to change.
-- **What names these files:** the README under "Where everything is", `site/ideas.json`, the chapters in `Snippets`, the texts in `board/`, and comments in the code. `python3 -I site/make.py /tmp/site` finds the ones that the map needs.
+- **What names these files:** `site/ideas.json`, the chapters in `Snippets`, the texts in `board/`, and comments in the code. `python3 -I site/make.py /tmp/site` finds the ones that the map needs.
 
 It won't make the build any quicker. Nearly all of that time goes into the test files, whichever way the libraries are cut.
 
@@ -50,7 +50,7 @@ It won't make the build any quicker. Nearly all of that time goes into the test 
 - **Three folders in `LeanLean/Runtime`, or three next to `Machine` and `Compiler`?** We'd take the folders. Then `import LeanLean.Runtime` stays, and gives you all three.
 - **Where do the files go that are only for the compiler's proofs?** We'd put them in `LeanLean/Compiler`.
 - **May Core have a function that makes a value?** We'd say no, and then the files with some of each get cut in two.
-- **When does Std begin?** With the first thing that's in it, going by rule 8 in the README. Before that, a line in the README says what it's for.
+- **When does Std begin?** With the first thing that's in it, going by rule 8 in `CONTRIBUTING.md`. Before that, a line in the README says what it's for.
 - **Names in the code.** Don't make a `namespace LeanLean.Std`: inside of `namespace LeanLean`, `open Std` then opens that one and not Lean's own. And each chip has a `Core` already.
 
 ## Done when
@@ -59,4 +59,4 @@ It won't make the build any quicker. Nearly all of that time goes into the test 
 - An import from Core to Alloc stops the build, with the same sentence as today for the other libraries. Try it once, and say so in the pull request.
 - No claim says anything else than before, and `costs.txt` is the same.
 - `import LeanLean` and `import LeanLean.Runtime` still give you everything.
-- The README has a table for each library, and `site/make.py` says that everything fits.
+- The README has a line for each library under "Where everything is", and `site/make.py` says that everything fits.
