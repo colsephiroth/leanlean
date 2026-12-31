@@ -2059,7 +2059,7 @@ def closureOn {E : Type u} {α : Type v} (f : Nat × E → Held α → Doing σ 
 - **Math:** nested(f, r, 0) = f(S(r)), and nested(f, r, n + 1) = nested(x ↦ (f(x); r ↦ S(r) + n), r, n). closureOn(f, c) is the function x ↦ f(c, x).
 - **English:** each round makes a new function around the one before. It remembers `f`, `r` and `n`, so it's a cell with the address of its code and those three. `closureOn` is `closure` for steps, and `Lib.KeptOn` is `Lib.Kept` for them.
 
-This works in `CoreM` and `MetaM` too. There a function that gets handed over also gets the settings and the references with the state.
+Lean's own loops like `mapM`, `forM`, `filterM` and `foldlM` hand functions over like this. And it works in `CoreM` and `MetaM` too. There a function that gets handed over also gets the settings and the references with the state.
 
 **What doesn't work yet:**
 

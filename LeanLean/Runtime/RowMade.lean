@@ -35,13 +35,13 @@ In `if h : i < xs.size then … else …`, both sides want a proof of just that.
 
 open Classical in
 /-- `if h : p then a h else b h`, where the question is `q`. -/
-noncomputable def askFor {α : Type} {p : Prop} (some_ : Nonempty α) (q : Prop) (_ : Decidable q) (a : p → α) (b : ¬ p → α) : α :=
+noncomputable def askFor.{u} {α : Type u} {p : Prop} (some_ : Nonempty α) (q : Prop) (_ : Decidable q) (a : p → α) (b : ¬ p → α) : α :=
   if q then if h : p then a h else Classical.choice some_ else if h : p then Classical.choice some_ else b h
 
-theorem askFor_eq {α : Type} (p : Prop) (inst : Decidable p) (a : p → α) (b : ¬ p → α) : dite p a b = askFor (if h : p then ⟨a h⟩ else ⟨b h⟩) p inst a b := by
+theorem askFor_eq.{u} {α : Type u} (p : Prop) (inst : Decidable p) (a : p → α) (b : ¬ p → α) : dite p a b = askFor (if h : p then ⟨a h⟩ else ⟨b h⟩) p inst a b := by
   unfold askFor; split <;> rfl
-theorem askFor_yes {α : Type} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : q) (hp : p) : askFor some_ q inst a b = a hp := by simp [askFor, hq, hp]
-theorem askFor_no {α : Type} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : ¬ q) (hp : ¬ p) : askFor some_ q inst a b = b hp := by simp [askFor, hq, hp]
+theorem askFor_yes.{u} {α : Type u} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : q) (hp : p) : askFor some_ q inst a b = a hp := by simp [askFor, hq, hp]
+theorem askFor_no.{u} {α : Type u} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : ¬ q) (hp : ¬ p) : askFor some_ q inst a b = b hp := by simp [askFor, hq, hp]
 
 /-! ## What each step needs, and what it makes -/
 

@@ -273,6 +273,13 @@ def splitDoes (e : Expr) (handOver : Bool := false) : MetaM (Expr × Array Expr)
     -- A function in `IO` that somebody handed over is an argument like any other. With `handOver`, one that's written out here is one too.
     if (a.isFVar || handOver) && !(args.any fun b => b != a && a.isFVar && mentions a b) then if (← acting? type).isSome then return false
     staysOut type
+  -- A proof about something that becomes an argument has to be about that argument. So it becomes one too.
+  let out ← forallBoundedTelescope (← inferType f) args.size fun ps _ => do
+    let mut out := out
+    for p in ps, i in [0:ps.size] do
+      let t ← inferType p
+      if out[i]! && (← isProp t) && (List.range i).any fun j => !out[j]! && mentions ps[j]! t then out := out.set! i false
+    return out
   let mut used : FVarIdSet := {}
   let mut todo := []
   for (a, o) in args.zip out do if o then todo := (collectFVars {} a).fvarIds.toList ++ todo
@@ -292,13 +299,15 @@ def splitDoes (e : Expr) (handOver : Bool := false) : MetaM (Expr × Array Expr)
       withLocalDeclD (← x.fvarId!.getUserName).eraseMacroScopes type fun y => go l (ys.push y)
     | [] => do
       let args := args.map (·.replaceFVars outside ys)
-      let types ← (args.zip out).filterMapM fun (a, o) => do if o then return none else return some (← freshName, ← inferType a)
-      withLocalDeclsDND types fun xs => do
-        let mut all := #[]
-        let mut i := 0
-        for (a, o) in args.zip out do
-          if o then all := all.push a else all := all.push xs[i]!; i := i + 1
-        mkLambdaFVars (ys ++ xs) (mkAppN f all)
+      let rec put (l : List (Expr × Bool)) (all xs : Array Expr) : MetaM Expr := do
+        match l with
+        | [] => mkLambdaFVars (ys ++ xs) (mkAppN f all)
+        | (a, true) :: l => put l (all.push a) xs
+        | (a, false) :: l =>
+          let type ← inferType a
+          let type ← if ← isProp type then instantiateForall (← inferType f) all <&> (·.bindingDomain!.headBeta) else pure type
+          withLocalDeclD (← freshName) type fun x => put l (all.push x) (xs.push x)
+      put (args.zip out).toList #[] #[]
   let what ← go outside.toList #[]
   if what.hasFVar then throwError "So far I can't follow this:{indentExpr e}"
   return (plain what, outside ++ dyn)
@@ -596,6 +605,10 @@ partial def onward (e : Expr) (d : Doer) (s b : Expr) : DoesM (Expr × Expr) := 
 /-- Something that depends on which constructor it is. The proof goes the same ways. -/
 partial def matching (e : Expr) (d : Doer) (app : MatcherApp) : DoesM (Expr × Expr) := do
   let discrs := app.discrs
+  -- A function that somebody handed over can stand in a line of a `match`, as in `List.foldlM`. It has no constructors, so Lean's own version of that `match` only passes it on. Then it keeps its name.
+  if ← discrs.anyM fun x => return (← acting? (← inferType x)).isSome then if let some e' ← delta? e then
+    let (t, h) ← toDoes e'.headBeta
+    return (t, mkApp2 (mkConst ``id [0]) (d.is t e) h)
   lambdaTelescope app.motive fun xs b => do
     let some b ← instantiateForall? b app.remaining | throwError "I can't look into this yet:{indentExpr e}"
     let some k ← doer? b | throwError "I didn't expect this in `IO`:{indentExpr e}"

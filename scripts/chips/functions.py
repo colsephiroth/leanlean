@@ -3379,6 +3379,11 @@ def bump(r, x):
     return old
 
 
+def tally(r, x, y):
+    add_to(r, x)
+    return y
+
+
 def doubles(_, r):
     took(product_room(r.it, 2))
     r.it *= 2
@@ -3422,7 +3427,7 @@ def act(f, *xs):
 
 
 # Functions to hand over that change a reference: which one they remember, if any, and what they do.
-ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta)}
+ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta)}
 
 
 def between(f, r):
@@ -3440,6 +3445,10 @@ def one_then_other(f, g, r):
     act(g, r.it)
     act(f, r.it)
     return r.it
+
+
+def fold(f, r, xs):
+    return functools.reduce(lambda y, x: act(f, y, x), xs, r.it)
 
 
 def nested_acts(f, r, n):
@@ -3489,6 +3498,8 @@ ACTING = {
     "forEach": (["addTo", NUMBERED, NATS], ("plain", "nat"), lambda *xs: for_each(*xs) or 0),
     "oneThenOther": (["keep", "keep", LISTED], ("plain", NATS), one_then_other),
     "tryBoth": (["once", LISTED, "nat"], ("out", IO_ERROR, "nat"), try_both),
+    "foldList": (["tally", NUMBERED, NATS], ("plain", "nat"), fold),
+    "foldArray": (["tally", NUMBERED, ARRAY], ("plain", "nat"), fold),
     "total": ([NUMBERED, NATS], ("plain", "nat"), lambda r, xs: [(add_to(r, x), add_to(r, x)) for x in xs] and 0 or 0),
     "nested": (["addTo", NUMBERED, "few"], ("plain", "nat"), lambda f, r, n: nested_acts(lambda x: act(f, x), r, n) or 0),
     "nest": ([NUMBERED, "few"], ("plain", "nat"), lambda r, n: nested_acts(lambda x: set_to(r, x + n), r, n) or took(96) or 0),

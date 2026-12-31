@@ -41,6 +41,10 @@ def oneThenOther (f g : List Nat → BaseIO Unit) (r : IO.Ref (List Nat)) : Base
   f (← r.get)
   r.get
 
+/-- **Lean's own loops.** `foldlM` hands over what came out so far, and then the next thing. -/
+def foldList (f : Nat → Nat → BaseIO Nat) (r : IO.Ref Nat) (xs : List Nat) : BaseIO Nat := do xs.foldlM f (← r.get)
+def foldArray (f : Nat → Nat → BaseIO Nat) (r : IO.Ref Nat) (xs : Array Nat) : BaseIO Nat := do xs.foldlM f (← r.get)
+
 /-! ## Make one
 
 If it's clear from the start which function goes in, nobody has to make one: there's a version of `forEach` with that one in it. Otherwise it's a cell with the address of its code and with what it remembers. -/
@@ -70,6 +74,11 @@ def bump (c : Remembers Nat) (x : Nat) : BaseIO Nat := do
 
 /-- The same, and nobody hears what was there before. -/
 def addTo (c : Remembers Nat) (x : Nat) : BaseIO Unit := c.2.1.modify (· + x)
+
+/-- With two arguments, it gets them as a pair. This one adds the first one, and gives back the second one. -/
+def tally (c : Remembers Nat) (x : Nat × Nat) : BaseIO Nat := do
+  c.2.1.modify (· + x.1)
+  return x.2
 
 /-- Something to do that gets the reference from whoever does it. -/
 def double (_c : Nat × Option (Nat → Nat)) (r : IO.Ref Nat) : BaseIO Unit := r.modify (· * 2)

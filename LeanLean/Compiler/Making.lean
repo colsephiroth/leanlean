@@ -1975,7 +1975,7 @@ theorem same_width {w : Nat} (a b : BitVec w) : (a = b) = (a.toNat = b.toNat) :=
 theorem not_true_is (a : Bool) : ((!a) = true) = ¬ (a = true) := by cases a <;> simp
 theorem beq_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a == b) = true) = (a = b) := propext beq_iff_eq
 theorem bne_true_is {α : Type} [BEq α] [LawfulBEq α] (a b : α) : ((a != b) = true) = ¬ (a = b) := propext bne_iff_ne
-theorem dite_of_same {α : Type} {p q : Prop} (is : p = q) (i : Decidable p) (j : Decidable q) (a : p → α) (b : ¬ p → α) :
+theorem dite_of_same.{u} {α : Type u} {p q : Prop} (is : p = q) (i : Decidable p) (j : Decidable q) (a : p → α) (b : ¬ p → α) :
     dite p a b = dite q (fun h => a (is.mpr h)) (fun h => b (fun k => h (is.mp k))) := by subst is; cases Subsingleton.elim i j; rfl
 
 /-- Prove something about a `Bool` from what's been answered about it. -/
@@ -2399,12 +2399,12 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       let e' := mkApp5 (mkConst ``ite us) args[0]! p inst a' b'
       let same := mkAppN (mkConst ``dite_forgets us) #[args[0]!, p, inst, a, b, a', b', ha, hb]
       return ← ready (.again (mkAppN e' args[5:]) (some (← over args[5:] (saying (← mkEq (mkAppN f args[:5]) e') same))))
-    if !isPure s p && (← whnf (← inferType args[0]!)).isSort then if (← inferType args[0]!) == .sort 1 then
+    if !isPure s p && (← whnf (← inferType args[0]!)).isSort then if (← inferType args[0]!) matches .sort (.succ _) then
       -- The answer is a proof, so what's asked should be what the proof is about.
       -- But `decide q` by itself is how some questions get asked in the first place.
       let decides := match p.getAppFnArgs with | (``Eq, #[_, b, _]) => b.isAppOf ``Decidable.decide | _ => false
       if let some (q, is) ← if decides then pure none else askedByBool? p then if let some inst' ← synthInstance? (mkApp (mkConst ``Decidable) q) then
-        let same := mkAppN (mkConst ``dite_of_same) #[args[0]!, p, q, is, inst, inst', a, b]
+        let same := mkAppN (mkConst ``dite_of_same [(← inferType args[0]!).sortLevel!.dec.getD 0]) #[args[0]!, p, q, is, inst, inst', a, b]
         let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
         return ← ready (.again (mkAppN e' args[5:]) (some (← over args[5:] same)))
       let same ← mkAppM ``askFor_eq #[p, inst, a, b]
