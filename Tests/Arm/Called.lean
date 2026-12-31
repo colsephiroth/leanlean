@@ -40,6 +40,7 @@ import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Arm.Handed
 import Tests.Arm.Refs
+import Tests.Arm.Inside
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore
 import Tests.Arm.FreshIO

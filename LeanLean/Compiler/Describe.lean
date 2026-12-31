@@ -458,7 +458,10 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
   if [``EST.Out, ``ST.Out].contains c then
     let args := (← whnf type).getAppArgs
     for i in [0:args.size] do if i + 2 != args.size then if (← madeOf? args[i]! working).isNone then return none
-    return ← find
+    if let some i ← find then return some i
+    -- One of those can be another name for a type.
+    let plain ← withoutNames type
+    return ← if plain == type then pure none else madeOf? plain working
   if working.contains c || ownWay.contains c then return none
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none

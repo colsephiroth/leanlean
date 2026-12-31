@@ -1437,6 +1437,8 @@ def build(kind, x, known):
         if id(x) not in known:
             known[id(x)] = Ref(build(kind[1], x.it, known))
         return known[id(x)]
+    if kind == "any" and isinstance(x, int):
+        return bare(x)
     if kind == "kept":
         # One of Lean's names, levels or expressions, the way `Tests/Exprs.lean` writes it. The number that Lean worked out is what's inside first.
         if "nat" in x:
@@ -1450,6 +1452,8 @@ def build(kind, x, known):
         return known[key]
     if kind == "kept":
         out = Cell(x["tag"], [build("kept", y, known) for y in x["links"]], bytes(x["inside"]) + random.randbytes(-len(x["inside"]) % 8))
+    elif kind == "any":
+        out = Cell(x[0], [build("any", y, known) for y in x[1]], bytes(x[2]))
     elif kind in ("nat", "int"):
         out = Big(x)
     elif kind in ("word", "float"):
@@ -1487,6 +1491,11 @@ def build(kind, x, known):
 FORMULA, POWER, PRODUCT, SUM = [("made", t) for t in ("formula", "power", "product", "sum")]
 TYPES = {"formula": [["int"], ["nat"], ["int"], ["nat"], [FORMULA], [FORMULA] * 2, [FORMULA] * 2, [FORMULA] * 2, [FORMULA, "nat"]],
          "power": [["nat", "nat"]], "product": [[], [POWER, PRODUCT]], "sum": [["int"], ["int", PRODUCT, SUM]]}
+
+# Lean's own types for errors: the ones of `IO`, where only a `userError` comes up here, and the ones of `CoreM`, with the place that Lean is at and a message. Then an error of our own, and something that can be one of four things.
+IO_ERROR, EXCEPTION, MESSAGE, TEXT_AND_MORE, FORMAT, OOPS, THING = [("made", t) for t in ("io error", "exception", "message", "text and more", "format", "oops", "thing")]
+TYPES |= {"io error": [[]] * 18 + [["text"]], "exception": [["any", MESSAGE]], "message": [[TEXT_AND_MORE]], "text and more": [[FORMAT, "any"]], "format": [[]] * 3 + [["text"]],
+          "oops": [["nat"], [IO_ERROR]], "thing": [[], ["nat"], [("list", "nat")], []]}
 
 
 class Pool:
@@ -1609,6 +1618,14 @@ class Pool:
             if self.word(w + 4, 4) != 16 + (253 << 24):
                 sys.exit("A reference isn't one any more.")
             return "ref", self.read(kind[1], link(0))
+        if kind == "any":
+            # Nobody has to know what this is. It only has to be the same one.
+            links = self.word(w + 6, 1)
+            return w // 2 if w % 2 == 1 else (self.word(w + 7, 1), tuple(self.read("any", link(i)) for i in range(links)), tuple(self.word(w + 8 + 8 * links + i, 1) for i in range(self.word(w + 4, 2) - 8 - 8 * links)))
+        if kind[0] in ("out", "except"):
+            # What comes of an `EIO`, or an `Except`: an error or an answer. For the first of them, the answer is constructor 0.
+            good = (self.word(w + 7, 1) == 0) == (kind[0] == "out")
+            return self.read(kind[2], link(0)) if good else ("error", self.read(kind[1], link(0)))
         if kind[0] == "or text":
             return self.read(kind[1], link(0)) if self.word(w + 7, 1) == 1 else ("error", self.read("text", link(0)))
         if kind[0] == "or error":
@@ -2113,6 +2130,8 @@ MAKES = {
     # The letters of a string, each one as its number. Python counts letters, and Lean counts bytes.
     "lettersFrom": (["text", "nat"], LETTERS, lambda s, p: letters_from(s, p), lambda s, p: CONS * len(letters_from(s, p)), None),
     "putLetters": ([LETTERS, "text"], "text", lambda cs, s: s + written(cs), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *written(cs)), None),
+    "asText": ([LETTERS], "text", written, lambda cs: literal("") + NUMBER_TEXT * len(cs) + joins("", *written(cs)), None),
+    "widths": ([LETTERS], NATS, lambda cs: [len(chr(c).encode()) for c in cs], lambda cs: CONS * len(cs), 0),
     "louder": ([LETTERS, "text"], "text", lambda cs, s: s + loud(written(cs)), lambda cs, s: NUMBER_TEXT * len(cs) + joins(s, *loud(written(cs))), None),
     "codes": ([LETTERS], NATS, lambda cs: cs, lambda cs: CONS * len(cs), 0),
     "fromCodes": ([NATS], LETTERS, lambda ns: [n if is_letter(n) else ord("?") for n in ns], lambda ns: CONS * len(ns), 0),
@@ -2595,8 +2614,8 @@ TERM_ROOM = lambda t: 2000 + 60 * len(term_text(t)) ** 2
 MAKES |= {
     "Mutual.everyOther": ([NATS], NATS, lambda xs: xs[::2], lambda xs: CONS * len(xs), None), "Mutual.theOthers": ([NATS], NATS, lambda xs: xs[1::2], lambda xs: CONS * len(xs), None),
     "Mutual.Rose.total": ([ROSE, "nat"], "nat", lambda t, n: rose_sum(t) + n, lambda t, n: rose_count(t) * (80 + adding(rose_sum(t) + n)), None), "Mutual.totals": ([("list", ROSE), "nat"], "nat", lambda ts, n: rose_sum(ts) + n, lambda ts, n: rose_count(ts) * (80 + adding(rose_sum(ts) + n)), None),
-    "Mutual.Rose.turned": ([ROSE], ROSE, rose_turned, lambda t: rose_count(t) * 100, None),
-    "Mutual.allTurned": ([("list", ROSE)] * 2, ("list", ROSE), lambda ts, out: rose_turned(ts) + out, lambda ts, out: rose_count(ts) * 100, None),
+    "Mutual.Rose.turned": ([ROSE], ROSE, rose_turned, lambda t: rose_count(t) * (40 + adding(rose_sum(t) + 1)), None),
+    "Mutual.allTurned": ([("list", ROSE)] * 2, ("list", ROSE), lambda ts, out: rose_turned(ts) + out, lambda ts, out: rose_count(ts) * (40 + adding(rose_sum(ts) + 1)), None),
     "Mutual.Term.text": ([TERM], "text", term_text, TERM_ROOM, None), "Mutual.Args.text": ([ARGS], "text", args_text, lambda t: TERM_ROOM((1, 0, t)), None),
     "Mutual.read": ([NATS], ("pair", ROSE, NATS), rose_read, lambda xs: 100 * (len(xs) + 1), None), "Mutual.readAll": ([NATS], ("pair", ("list", ROSE), NATS), roses_read, lambda xs: 100 * (len(xs) + 1), None),
     "Mutual.write": ([ROSE, NATS], NATS, lambda t, rest: rose_written(t) + rest, lambda t, rest: 2 * CONS * rose_count(t), None),
@@ -3051,6 +3070,78 @@ def counted(xs, r):
     return [r.it] + xs
 
 
+def take_out(r):
+    if not r.it:
+        return "error", (18, "empty")
+    x, r.it = r.it[0], r.it[1:]
+    return x
+
+
+def take_two(r):
+    x = take_out(r)
+    if isinstance(x, tuple):
+        return "error", (1, x[1])
+    y = take_out(r)
+    if isinstance(y, tuple):
+        return "error", (1, y[1])
+    return ("error", (0, x)) if y == 0 else x + y
+
+
+def or_start(r):
+    x = take_out(r)
+    if isinstance(x, tuple):
+        r.it = [7]
+        return []
+    return [x, x]
+
+
+def always(r, s):
+    x = take_out(r)
+    s.it = [1] + s.it
+    return x
+
+
+def take_in_core(r, context, state):
+    x = take_out(r)
+    return ("error", (0, context[2], (0, (0, (3, "there's nothing left"), 1)))) if isinstance(x, tuple) else x
+
+
+def tick(xs, n, context, state):
+    n.it += 1
+    return [n.it] + xs
+
+
+def no_marks(xs, context, state, core, core_state):
+    s = state.it
+    state.it = s[:2] + (1,) + s[3:]
+    return [0] + xs
+
+
+def what_is_in(r, ys):
+    if r.it[0] == 2:
+        return r.it[1]
+    r.it = (3,)
+    return ys
+
+
+def five_or_less(r, ys):
+    x = r.it
+    if x == (1, 5) and not ys:
+        r.it = (0,)
+        return [5]
+    return x[1] if x[0] == 2 else ys
+
+
+def swap_marks(r, new):
+    n, old = r.it
+    r.it = n + 1, new
+    return old
+
+
+# What `CoreM` and `MetaM` get: their settings, and a reference with their state. The functions here only look at a few parts of those, so the others can be anything.
+CORE = [("cell", "any", "nat", "any", *["in answer"] * 5), ("ref", ("cell", *["any"] * 10))]
+META = [("cell", *["any"] * 7, *["in answer"] * 4), ("ref", ("cell", *["any"] * 5)), *CORE]
+
 # Functions that work with references: what they get, what the answer is, what they do, and how much room they can need. Here they really do it, one step after the other, so afterwards the same has to be in the references there.
 LISTED, NUMBERED = ("ref", NATS), ("ref", "nat")
 REFS = {
@@ -3063,19 +3154,67 @@ REFS = {
     "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing, lambda r, x: 104 if x == 0 else 40),
     "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs, lambda xs: BOX + 2 * CONS),
     "behind": ([LISTED], ("plain", ("ref", LISTED)), behind, lambda r: BOX + CONS),
-    "counted": ([NATS, NUMBERED], ("plain", NATS), counted, lambda xs, r: CONS + adds([r.it], 1))}
+    "counted": ([NATS, NUMBERED], ("plain", NATS), counted, lambda xs, r: CONS + adds([r.it], 1)),
+    "takeOut": ([LISTED], ("out", IO_ERROR, "nat"), take_out, lambda r: 72),
+    "takeTwo": ([LISTED], ("out", OOPS, "nat"), take_two, lambda r: 176 + sum_room(*(r.it + [0, 0])[:2])),
+    "asValue": ([LISTED], ("plain", ("except", IO_ERROR, "nat")), take_out, lambda r: 88),
+    "orStart": ([LISTED], ("plain", NATS), or_start, lambda r: 144 + 2 * sum_room(1, *r.it[:1])),
+    "always": ([LISTED, LISTED], ("out", IO_ERROR, "nat"), always, lambda r, s: 96),
+    "ask": ([NUMBERED, *CORE], ("out", EXCEPTION, "nat"), lambda r, *core: r.it, lambda *xs: 16),
+    "takeInCore": ([LISTED, *CORE], ("out", EXCEPTION, "nat"), take_in_core, lambda *xs: 224),
+    "tick": ([NATS, NUMBERED, *CORE], ("out", EXCEPTION, NATS), tick, lambda xs, n, *core: 40 + adds([n.it], 1)),
+    "waiting": (META, ("out", EXCEPTION, "any"), lambda context, state, *core: state.it[3], lambda *xs: 16),
+    "noMarks": ([NATS, *META], ("out", EXCEPTION, NATS), no_marks, lambda *xs: 88),
+    "whatIsIn": ([("ref", THING), NATS], ("plain", NATS), what_is_in, lambda *xs: 0),
+    "fiveOrLess": ([("ref", THING), NATS], ("plain", NATS), five_or_less, lambda *xs: 24),
+    "swapMarks": ([("ref", ("pair", "nat", NATS)), NATS], ("plain", NATS), swap_marks, lambda r, new: 24 + adds([r.it[0]], 1))}
+
+
+def some(kind, depth=0):
+    """Any value of this kind."""
+    if kind == "nat":
+        return random.choice([0, random.randrange(24), random.getrandbits(62), a_nat()])
+    if kind == "any":
+        return random.randrange(4) if depth == 3 or random.random() < 0.5 else (random.randrange(9), tuple(some("any", depth + 1) for _ in range(random.randrange(3))), tuple(random.randbytes(random.choice([8, 8, 16]))))
+    if kind == THING:
+        return random.choice([(0,), (1, 5), (1, some("nat")), (2, some(NATS)), (3,)])
+    if kind[0] in ("cell", "pair"):
+        return tuple(random.randrange(2) if k == "in answer" else some(k) for k in kind[1:])
+    return Box(some(kind[1])) if kind[0] == "ref" else [some(kind[1]) for _ in range(random.choice([0, 1, 2, random.randrange(24)]))]
+
+
+def in_lean(kind, x):
+    """A value that Lean wrote down."""
+    if kind[0] == "ref":
+        return Box(in_lean(kind[1], x))
+    return tuple(in_lean(k, y) for k, y in zip(kind[1:], x)) if kind[0] == "pair" else tuple(x) if kind == THING else x
+
+
+def check_inside(lines):
+    """`REFS` says what the functions with references do. Lean's own compiler has to say the same about the ones that do a step of one kind inside of another."""
+    done = collections.Counter()
+    # Lean writes down what's in an error, and not what's around that. For `noMarks` it leaves the state out.
+    short = {"takeOut": lambda e: e[1], "asValue": lambda e: e[1], "always": lambda e: e[1], "takeTwo": lambda e: e[1] if e[0] == 0 else e[1][1], "takeInCore": lambda e: e[2][1][1][1]}
+    same = lambda x: json.loads(json.dumps(x))
+    for name, args, right in lines:
+        gets, _, what, _ = REFS[name]
+        args = iter(json.loads(args))
+        xs = [some(k) if k in META else in_lean(k, next(args)) for k in gets]
+        got = what(*xs)
+        if isinstance(got, tuple) and got[0] == "error":
+            got = "error", short[name](got[1])
+        if same([got] + [plain(x)[1] for k, x in zip(gets, xs) if k[0] == "ref" and k not in META]) != json.loads(right):
+            sys.exit(f"{name} does something else in Lean than this script thinks.")
+        done[name] += 1
+    if len(done) != 12 or min(done.values()) < 40:
+        sys.exit("Lean didn't say what the functions with a step inside of another do.")
+    print(f"What this script thinks about {len(done)} functions that do a step of one kind inside of another is what Lean's own compiled code does, {done.total()} times.")
 
 
 def check_refs(codes, without, call, blocks_memory, now, same_memory, on):
     """The same for functions that work with references, 400 times each. Two references can be the same one, and others may have them too. Afterwards everybody has to see what was written."""
     done, ran_out, same = 0, 0, 0
     exactly(codes, {"Refs." + n for n in REFS}, without, "with references")
-    few = lambda: random.choice([0, 1, 2, random.randrange(24)])
-    nat = lambda: random.choice([0, random.randrange(24), random.getrandbits(62), a_nat()])
-
-    def some(kind):
-        return nat() if kind == "nat" else Box(some(kind[1])) if kind[0] == "ref" else [some(kind[1]) for _ in range(few())]
-
     for name, (stacks, code) in codes.items():
         gets, gives, what, room = REFS[name.removeprefix("Refs.")]
         for _ in range(400):

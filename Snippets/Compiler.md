@@ -1932,6 +1932,38 @@ compile_def counted
 - **Math:** counted(xs) turns the state n into n + 1, and its answer is (n + 1) :: xs
 - **English:** the state is in a reference, and that comes along as one more argument.
 
+**In `CoreM` and `MetaM`.** Most of Lean's own code runs in one of these two. They get their settings and a reference with their state, and their errors aren't the ones of `IO`. So whenever a step of `IO` runs in there, Lean turns its error into one of the other kind:
+
+```lean
+def ask (r : IO.Ref Nat) : CoreM Nat := r.get
+
+def takeInCore (r : IO.Ref (List Nat)) : CoreM Nat := do
+  let ref := (← read).ref
+  (takeOut r).toEIO fun _ => Exception.error ref (.ofFormatWithInfos ⟨.text "there's nothing left", {}⟩)
+
+compile_def takeInCore
+```
+
+- **Math:** ask(r) = S(r). And takeInCore(r) takes x out of S(r) = x :: xs and answers x. If S(r) = [], it stops with an error.
+- **English:** `takeOut` is in `IO`, and it stops with “empty” if there's nothing in the list. In `CoreM` that becomes a message, with the place in the file that Lean is at. Reading a reference never goes wrong, but `ask` still goes this way: Lean writes every step of `IO` like that.
+
+In the list of steps, that's `either`: one way to go on after an answer, and one after an error. What comes then can have another kind of error, or none at all. `IO.toEIO`, `EIO.toBaseIO`, `catchExceptions` and `finally` are the same thing.
+
+```lean
+def either (t : Doing σ (Except ε α)) (f : α → Doing σ β) (h : ε → Doing σ β) : Doing σ β := t.bind fun
+  | .ok a => f a
+  | .error e => h e
+
+theorem takeInCore_empty (is : S.get? r = some []) : (takeInCore.does r context state).on S = some (.error (nothingLeft context), S)
+
+theorem ask_compiled (lib : Lib linux leanCounts) (r : IO.Ref Nat) (n : Nat) (is : S.get? r = some n) (world : Void IO.RealWorld) (desk u v w : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value u (MadeOf.made r) :: .value v (MadeOf.made context) :: .value w (MadeOf.made state) :: .store S.made :: others)) :
+    MakesOnAnywhere lib.on ask.code leanCounts desk (desk, u, v, w, P) (EST.Out.ok n world : EST.Out Lean.Exception IO.RealWorld Nat) S (ask.does r context state) S others P 16 208
+```
+
+- **Math:** either(t, f, h) goes on with f(a) if t answers a, and with h(e) if t stops with the error e. If S(r) = [], then takeInCore(r) stops with the error nothingLeft, and S stays as it is. And if S(r) = n, then the code always comes back with n, or with 0 if there were fewer than 16 boxes that nobody had ever used.
+- **English:** `either` is made of the steps that were there already, so there's no fifth rule. The settings of `CoreM` have things in them that [nobody here can describe](#making-values-and-cleaning-up), so the claim is for any `lib`. `MakesOnAnywhere` is to `MakesOn` what `MakesAnywhere` is to `Makes`.
+
 No memory gets lost here either, but for one case that's the same in Lean's own runtime: a reference that leads to itself, through something that's in it. Its count never gets to 0, so nobody cleans it up. It still has a holder, so the claim doesn't rule that out. In a function whose claim has no store, there can't be a reference that nobody knows of.
 
 So far such a function can't make a function on the way, or get one.

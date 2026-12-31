@@ -334,6 +334,16 @@ The proof is about calls where this holds:
 #guard_msgs in
 #trusts Tests.Refs.push
 
+/-! And one in `CoreM`. -/
+/--
+info: 'Tests.Refs.ask' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `r_word` stands for `r`, `x_2_word` stands for `x_2`, `x_3_word` stands for `x_3`, `S` is what's in all the references that this pool has, which no other thread can get to, and everybody else in `others` has what they should
+- with `S` in the references, it answers `answer` and leaves `S'` there, by the rules in `Doing.on`
+-/
+#guard_msgs in
+#trusts Tests.Refs.ask
+
 /-! One that nobody proved to end. For Arm, `within` has the name of the chip in it. -/
 /--
 info: 'Tests.Ending.gcd' trusts no other code.

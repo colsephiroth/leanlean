@@ -94,6 +94,19 @@ theorem push_letters_way {s : String.Slice} (it : IterM (α := Letters s) Id Cha
   refine (@pushWalk_is _ _ Walks.steps _ _).trans ?_
   exact (iter_way (n := Id) (fun c cs => pure (.yield (cs.push c))) it cs).symm.trans (letters_way ..)
 
+/-- **Math:** add(s, []) = s, and add(s, c :: cs) = add(s ++ c, cs) -/
+def addLetters (s : String) (cs : List Char) : String := match cs with
+  | [] => s
+  | c :: cs => addLetters (s.push c) cs
+
+theorem addLetters_is (s : String) (cs : List Char) : addLetters s cs = s ++ String.ofList cs := by
+  induction cs generalizing s with
+  | nil => simp [addLetters]
+  | cons c cs ih => rw [addLetters, ih, ← String.append_singleton, String.append_assoc, ← List.singleton_append, String.ofList_append, String.singleton_eq_ofList]
+
+/-- `String.ofList cs`: one letter after the other, behind an empty string. -/
+theorem ofList_way (cs : List Char) : String.ofList cs = addLetters "" cs := by rw [addLetters_is, String.empty_append]
+
 /-! ## Numbers -/
 
 theorem upTo_way (f : Nat → γ → n (ForInStep γ)) (i stop : Nat) (a : γ) : @overWalk _ _ _ upTo n _ f (i, stop) a = eachNumber f stop i a := by

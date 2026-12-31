@@ -20,6 +20,12 @@ decreasing_by exact less_left s p h
 def putLetters (cs : List Char) (s : String) : String := match cs with
   | [] => s
   | c :: cs => putLetters cs (s.push c)
+/-- All of them as a string. -/
+def asText (cs : List Char) : String := String.ofList cs
+/-- How many bytes each letter takes in a string: one to four. -/
+def widths (cs : List Char) : List Nat := match cs with
+  | [] => []
+  | c :: cs => c.utf8Size :: widths cs
 /-- **Math:** out · upper(c₁) … upper(cₙ) -/
 def louder (cs : List Char) (out : String) : String := match cs with
   | [] => out

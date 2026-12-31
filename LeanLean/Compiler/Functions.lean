@@ -1,6 +1,6 @@
 import LeanLean.Compiler.Chip
 import LeanLean.Compiler.Glue
-import LeanLean.Runtime.Steps
+import LeanLean.Runtime.Doings
 
 /-! # Layer 5: functions as values
 
@@ -147,6 +147,20 @@ def MakesAnywhere (T : Target 64) (code : List Byte) (C : Counts L) {α β : Typ
 theorem MakesAnywhere.makes {T : Target 64} {code : List Byte} {C : Counts L} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {v : β} {others : List Holder} {P : Pool 64} {room stack : Nat}
     (h : MakesAnywhere T code C desk x v others P room stack) (none_ : T.text = []) (accepts : ∀ gets gives, T.accepts code gets gives := by exact fun _ _ => trivial) :
     Makes T code C desk x v others P room stack :=
+  let ⟨r, a, b⟩ := h; ⟨r, a.returns none_ (accepts ..), b⟩
+
+/-- What `f.compiled` says about a function that works with references and also has to do with something that `Lib` knows more about, like a value that nobody here can describe. Every function in `CoreM` is one of those, because of its settings.
+It's `MakesOn`, for code that can also be called from inside the text.
+
+**Math:** ∃ r. Comes(code, x, r) ∧ GivesOn(desk, y, S', {T | T is what's in the references after some of the steps of t, from S}, still(others, stack), left(P), room, r) ∧ dom(P) ⊆ dom(r₂) -/
+def MakesOnAnywhere (T : Target 64) (code : List Byte) (C : Counts L) {α β : Type} [Passed α 64] [MadeOf β] (desk : Word) (x : α) (y : β) (S' : Store) {σ γ : Type} (t : Doing σ γ) (S : Store) (others : List Holder) (P : Pool)
+    (room : Nat) (stack : Nat := 0) : Prop :=
+  ∃ r : Word × Pool, Comes T code x r stack ∧ GivesOn C desk (made y) S'.made (t.Stops S) (still C others stack) (P.bytes.out.left desk) room r ∧ ∀ a, P.bytes.out.Has a → r.2.bytes.out.Has a
+
+/-- That's more than `MakesOn`, if there's no text. -/
+theorem MakesOnAnywhere.makes {T : Target 64} {code : List Byte} {C : Counts L} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {σ γ : Type} {t : Doing σ γ} {S : Store} {others : List Holder} {P : Pool}
+    {room stack : Nat} (h : MakesOnAnywhere T code C desk x y S' t S others P room stack) (none_ : T.text = []) (accepts : ∀ gets gives, T.accepts code gets gives := by exact fun _ _ => trivial) :
+    MakesOn T code C desk x y S' t S others P room stack :=
   let ⟨r, a, b⟩ := h; ⟨r, a.returns none_ (accepts ..), b⟩
 
 /-! That's all that a claim says. From here on it's proofs, and nobody has to read them. -/
@@ -589,6 +603,14 @@ theorem MakesAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Pass
   refine ⟨y.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
   · have := y.2; simp only [Erased.out_mk] at this; exact is ▸ this
   · have k : (Piece.empty.join y.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
+
+theorem MakesOnAnywhere.of {T : Target 64} {code : List Byte} {α β : Type} [Passed α 64] [MadeOf β] {desk : Word} {x : α} {y : β} {S' : Store} {σ γ : Type} {t : Doing σ γ} {S : Store} {others : List Holder} {P : Pool} {room stack : Nat}
+    (r : {r : Word × Pool // GivesOn C desk (made (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.answer) (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.store.made (Erased.mk (⟨y, S', t.Stops S⟩ : Doing.Aim β)).out.may
+      (Erased.mk (still C others stack)).out (Erased.mk (P.bytes.out.left desk)).out (Erased.mk room).out r})
+    (h : Comes T code x r stack) (keeps : Compile.Keeps 64 x r) (all : ∀ a, P.bytes.out.Has a → (Passed.memory x : Piece 64).Has a) : MakesOnAnywhere T code C desk x y S' t S others P room stack := by
+  refine ⟨r.1, ⟨⟨fun p b s e o => let ⟨t, q, y, z, u⟩ := h.works.runs p b s e o; ⟨t, q, y, ⟨z.1, z.2, z.3⟩, u⟩, h.works.yours, h.works.over⟩, h.fits, h.small, h.whole⟩, ?_, fun a ha => ?_⟩
+  · have := r.2; simp only [Erased.out_mk] at this; exact this
+  · have k : (Piece.empty.join r.1.2.bytes.out).Has a := keeps a (all a ha); exact none_first.1 k
 
 /-- With more room than there is, any answer will do that's right. -/
 theorem Gives.anyway {y : Made} {R : List Holder} {m n : Nat} {P : Pool 64} {r : Word × Pool 64} (h : Gives C desk y R (P.bytes.out.left desk) m r) (le : min m (2 ^ 64) ≤ n) :

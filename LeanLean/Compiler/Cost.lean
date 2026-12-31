@@ -92,7 +92,7 @@ def costFrom (c : Computer) (f : Name) (version : Name := .anonymous) : MetaM (D
     let args := said.getAppArgs
     let last := args.size - 1
     let stack := args[last]!
-    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere || said.isAppOf `LeanLean.MakesOn
+    let isMaking := said.isAppOf ``Makes || said.isAppOf ``MakesNew || said.isAppOf ``MakesAnywhere || said.isAppOf `LeanLean.MakesOn || said.isAppOf ``MakesOnAnywhere
     unless args.contains code && (isMaking || said.isAppOf ``Returns || said.isAppOf ``Comes || said.isAppOf ``Runs) do throwError "I didn't expect this claim:{indentExpr said}"
     let nat := mkConst ``Nat
     let some_ (n : Expr) := mkApp2 (mkConst ``Option.some [0]) nat n
