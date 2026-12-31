@@ -12,6 +12,8 @@ Today a claim about `IO` says what a function answers and not what it did. Code 
 
 How the claim says it. That's a decision about the design and not only about the code: what a step is, what an error leaves done, and how this fits with the four rules for references. Write it down in Lean and in math, and show it in a draft pull request before you build on it.
 
+Leave Linux out of these steps. "Print this text" is a step, and "`rax` is 1 and `rsi` is the address" is how Linux gets asked for it. `Act` says it the first way already, and `Wish` and `Event` the second. "Any main: read, print, and say what went wrong" has the reason: Linux should be only one of the systems that can do the steps.
+
 ## Done when
 
 - A function that prints two lines has a claim that says both, in this order.
