@@ -1073,6 +1073,8 @@ Tests.Mutual.addUp | 10060 | 80 * k + 656 | Tests.Mutual.addUp.room fuel xs k en
 Tests.Mutual.addUp.arm | 15172 | 80 * k + 1040 | Tests.Mutual.addUp.arm.room fuel xs k ends: 0 for each turn of `addUp`, 24 and 2 blocks for numbers that are too big for a word for each turn of `loop` and 16 at its end
 Tests.Mutual.allTurned | 5703 | 48 * LeanLean.deep ts + 480 | Tests.Mutual.Rose.turned.making_allTurned.room ts out: 24 for each turn of `allTurned`, 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end
 Tests.Mutual.allTurned.arm | 7616 | 64 * LeanLean.deep ts + 752 | Tests.Mutual.Rose.turned.arm.making_allTurned.room ts out: 24 for each turn of `allTurned`, 16 for each turn of `turned` and 16 and a block for a number, if it's too big for a word at its end
+Tests.Mutual.back | 569 | 136 * n + 32 | 0
+Tests.Mutual.back.arm | 452 | 144 * n | 0
 Tests.Mutual.couple | 220 | 32 + 32 * k | 0
 Tests.Mutual.couple.arm | 292 | max (16 + 32 * k) (32 + 32 * k) | 0
 Tests.Mutual.even | 102 | 32 * n | 0
@@ -1111,6 +1113,8 @@ Tests.Mutual.sums | 4941 | 56 * k + 512 | Tests.Mutual.sums.room n k ⋯: 0 for 
 Tests.Mutual.sums.arm | 6796 | 64 * k + 768 | Tests.Mutual.sums.arm.room n k ⋯: 0 for each turn of `sums`, 2 blocks for numbers that are too big for a word for each turn of `loop`
 Tests.Mutual.theOthers | 2639 | 48 * xs.length + 272 | Tests.Mutual.everyOther.making_theOthers.room xs: 0 for each turn of `theOthers`, 24 for each turn of `everyOther`
 Tests.Mutual.theOthers.arm | 2968 | 48 * xs.length + 304 | Tests.Mutual.everyOther.arm.making_theOthers.room xs: 0 for each turn of `theOthers`, 24 for each turn of `everyOther`
+Tests.Mutual.there | 569 | 136 * n + 32 | 0
+Tests.Mutual.there.arm | 452 | 144 * n | 0
 Tests.Mutual.third | 432 | 48 * (2 * n) + 32 | 0
 Tests.Mutual.third.arm | 512 | 48 * (2 * n) + 32 | 0
 Tests.Mutual.tidy | 9021 | max (32 + (48 * k + 288)) (max (64 + (64 * k + 272)) 272) | Tests.Mutual.tidy.room xs k ⋯: 40 for each turn of `read` and 40 at its end, 72 for each turn of `readAll` and 24 at its end, 48 for each turn of `write` and 24 at its end, 0 for each turn of `writeAll`
