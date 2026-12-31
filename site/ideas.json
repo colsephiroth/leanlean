@@ -1025,6 +1025,7 @@
     "Tests/SmallWords.lean",
     "Tests/X86/SmallWords.lean",
     "Tests/Arm/SmallWords.lean",
+    "Tests/X86/SmallCheats.lean",
     "Tests/RefusedValues.lean",
     "Tests/X86/Exprs.lean",
     "Tests/Arm/Exprs.lean"

@@ -2,14 +2,14 @@
 
 `python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**34 of 181 programs compile whole, and 215 of their 527 functions. 1219 of 1219 calls give the same answer as Lean's own code.**
+**34 of 181 programs compile whole, and 217 of their 527 functions. 1225 of 1225 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
 | 59 | 42 | 125 | Compiling takes too long, or too much memory |
-| 32 | 13 | 64 | Something else |
+| 31 | 13 | 61 | Something else |
 | 23 | 9 | 38 | The compiler's own proof doesn't check |
 | 16 | 9 | 24 | Pieces of strings, and their bytes |
 | 14 | 3 | 20 | Types that it can't describe yet |
@@ -25,6 +25,7 @@
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
 | 2 | 2 | 4 | Hash maps and hash sets, which need `USize` and a hash |
+| 1 | 0 | 1 | `USize` |
 | 1 | 0 | 5 | Numbers with a decimal point, `Float` |
 | 1 | 0 | 2 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
 
@@ -33,7 +34,7 @@
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
 | `HumanEval` | 26 of 93 | 81 of 186 |
-| `compile` | 8 of 75 | 84 of 222 |
+| `compile` | 8 of 75 | 86 of 222 |
 | `compile_bench` | 0 of 13 | 50 of 119 |
 
 ## What compiles whole
@@ -267,8 +268,7 @@
 - compile/slice_order, `describe`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `check`: So far I can't take this apart, only go through it by number: x✝²
-- compile/static_scalar_fields, `instBEqWithUSize.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
-- compile/static_scalar_fields, `instBEqScalars.beq`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
+- compile/static_scalar_fields, `instBEqWithUSize.beq`: I can't turn this into x86-64 code yet: LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 x_word✝ + 16#64 }.readIn (Erased.mk { toBitVec := ({ bytes := (LeanLean.leanCounts.letGo desk ({ addr := BitVec.setWidth 64 x
 - compile/string_fromUTF8Lossy, `findMismatch`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_fromUTF8Lossy, `report`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_mark_linear, `setUnicode`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
@@ -276,8 +276,6 @@
 - compile/string_mark_linear, `main`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
 - compile/thunk, `test`: So far I can't take this apart, only go through it by number: x✝²
-- compile/uset, `Point.y`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
-- compile/uset, `Point.right`: So far I can only load numbers of one or eight bytes from a value, and this one has type UInt32
 - compile_bench/binarytrees.st, `sumT`: 'sumT.make'.run' gives back a value in memory, of type Tree So far I can only make values in an ordinary function, and not in one that asks for memory with New.
 - compile_bench/iterators, `primes`: [function] I can't look into 'PSigma.mk'.
 - compile_bench/iterators, `main`: [function] I can't look into 'PSigma.mk'.
@@ -528,6 +526,10 @@
 - compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
 - compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
 - compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
+
+## `USize`
+
+- compile/uset, `Point.right`: I can't turn this into x86-64 code yet: { toBitVec := (LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 p_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat p_word + 8) }) { } ⋯).toBit
 
 ## Numbers with a decimal point, `Float`
 
