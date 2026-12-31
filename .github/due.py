@@ -11,7 +11,7 @@ env = os.environ
 LEAN = ["*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json"]
 CHECKS = {"demo.yml": LEAN + ["site/film.txt.gz", "site/life.json"],   # what each one looks at
           "snippets.yml": LEAN + ["README.md", "Snippets"],
-          "corpus.yml": LEAN + ["Corpus", "scripts/corpus.py", "scripts/corpus.c"]}
+          "corpus.yml": LEAN + ["Corpus", "scripts/corpus/corpus.py", "scripts/corpus/corpus.c"]}
 
 def api(path, send=None):
     ask = urllib.request.Request(f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/actions/workflows/{path}", data=send and json.dumps(send).encode(),

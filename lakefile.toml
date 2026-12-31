@@ -40,7 +40,7 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["CasesX86", "CasesArm", "CasesLinux", "CasesWasm", "WrongX86", "Points", "WrongArm", "WrongLinux", "Links", "Snippets", "Corpus", "Said"]
+roots = ["chips.CasesX86", "chips.CasesArm", "chips.CasesLinux", "chips.CasesWasm", "chips.WrongX86", "chips.Points", "chips.WrongArm", "chips.WrongLinux", "site.Links", "Snippets", "corpus.Corpus", "corpus.Said"]
 
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
@@ -68,11 +68,11 @@ text = true
 name = "native"
 root = "Tests.X86.Native"
 
-# Tries ordinary Lean programs with `compile_def`. Corpus/README.md says more. scripts/corpus.py makes corpus.o first.
+# Tries ordinary Lean programs with `compile_def`. Corpus/README.md says more. scripts/corpus/corpus.py makes corpus.o first.
 [[lean_exe]]
 name = "corpus"
 srcDir = "scripts"
-root = "Corpus"
+root = "corpus.Corpus"
 supportInterpreter = true
 moreLinkArgs = [".lake/build/corpus.o"]
 
@@ -100,8 +100,3 @@ name = "demo"
 path = "Demo"
 filter = {extension = ["lean"]}
 text = true
-
-# Writes the demo to the disk: `lake exe program`. It runs on Linux on an Intel or AMD chip.
-[[lean_exe]]
-name = "program"
-root = "Demo.Write"

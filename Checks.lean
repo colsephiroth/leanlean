@@ -29,7 +29,7 @@ partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
       found := found.push file.path
   return found
 
-/-- The name that Lean knows a file by: `./LeanLean/Machine/Buf.lean` is `LeanLean.Machine.Buf`, and `./scripts/CasesArm.lean` is `CasesArm`. -/
+/-- The name that Lean knows a file by: `./LeanLean/Machine/Buf.lean` is `LeanLean.Machine.Buf`, and `./scripts/chips/CasesArm.lean` is `chips.CasesArm`. -/
 def nameOf (file : FilePath) : Name :=
   let parts := (file.withExtension "").components.filter (· != ".")
   (if parts.head? == some "scripts" then parts.tail else parts).foldl .str .anonymous

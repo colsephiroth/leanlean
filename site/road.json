@@ -421,5 +421,61 @@
    "size": "large",
    "what": "When you write a tactic, Lean runs it right away. A part in C++ goes through its code step by step. To compile Lean this can be rewritten in Lean. Later our own compiler could make machine code on the spot."
   }
- ]
+ ],
+ "later": {
+  "name": "For later: fast code",
+  "says": "Lean itself compiles without these. They're for when it's time to make the code faster.",
+  "pieces": [
+   {
+    "id": "counts",
+    "name": "How many instructions run",
+    "full": "A proved limit for how many instructions run",
+    "size": "large",
+    "what": "Every compiled function says how much stack and new memory it needs at most, with a proof. It could also say how many instructions run at most, and how often they read and write memory, each as a formula of the input.",
+    "found": "How the time grows with the input follows from that formula. It holds on every chip of a kind, because it's about our description of the chip. It says nothing about seconds.",
+    "code": "structure Cost where\n  bytes  : Nat\n  stack  : Nat\n  room   : Option Nat\n  -- new:\n  steps  : Option Nat\n  reads  : Option Nat\n  writes : Option Nat",
+    "math": "cost(f, x) = (bytes, stack, room, steps, reads, writes)"
+   },
+   {
+    "id": "hardware",
+    "name": "Hardware database",
+    "full": "A hardware database, with the cycles and caches of each chip",
+    "size": "medium",
+    "what": "How many cycles an instruction takes, how large the caches are, and how many instructions start at once: that's different on every chip. A database says it for each one, with as much detail as we can get, and where each number is from. LLVM and GCC know a lot about this already, so we learn from them, without the limits of their formats.",
+    "found": "It's kept apart from our descriptions of what each instruction does. Every proof rests on those, and none on the database. So a wrong number in it can make code slower, and never wrong."
+   },
+   {
+    "id": "cycles",
+    "name": "Cycles in a model",
+    "full": "An estimate of the cycles, in a model of a chip",
+    "needs": [
+     "counts",
+     "hardware"
+    ],
+    "size": "medium",
+    "what": "The same load takes a few cycles from the nearest cache and hundreds from memory, and a chip runs several instructions at once. A simple chip that's written down for everyone to see, with its caches, gives an estimate that can tell two versions of a function apart.",
+    "found": "It's an estimate, and it has a name of its own that says so. No proof of being right depends on it. So a bad model could lead to slower code, and never to wrong code."
+   },
+   {
+    "id": "measured",
+    "name": "Cycles on real chips",
+    "full": "Cycles measured on real chips",
+    "needs": [
+     "cycles"
+    ],
+    "size": "medium",
+    "what": "Nobody can prove how long a real chip takes, because the companies that make them don't publish enough about that. It can be measured. Then we see if the model is any good."
+   },
+   {
+    "id": "facts",
+    "name": "Use what somebody proved",
+    "full": "Faster code from what somebody proved",
+    "size": "large",
+    "what": "Most compilers have to guess what's always true in a program. In Lean, somebody can prove it: that a number is never 0, that nobody else has a value, or that the order of a sum doesn't matter. The compiler should be able to use any such fact to leave out work.",
+    "found": "It uses a few already. A `Nat` that's small for sure stays in a register, and `xs[i]` with a proof isn't checked again. But on x86-64, this function still asks if `y` is 0, and nobody can hand the compiler a fact of their own yet.",
+    "code": "def part (x y : UInt64)\n    (_ : y ≠ 0) : UInt64 :=\n  x / y",
+    "math": "part(x, y) = ⌊x / y⌋, for y ≠ 0"
+   }
+  ]
+ }
 }

@@ -20,14 +20,14 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 
 ## How it's tried
 
-`scripts/corpus.py` goes through the programs, and `scripts/Corpus.lean` tries one of them:
+`scripts/corpus/corpus.py` goes through the programs, and `scripts/corpus/Corpus.lean` tries one of them:
 
 1. **It reads the program**, one command after the other, like Lean does.
 2. **It finds its functions**: all that `main` uses, or all that the program's own examples call. Only functions that the program wrote itself count, also the `private` ones. When one of them calls something in Lean's library that has no code yet, that gets compiled first.
 3. **It gives each one to `compile_def`**, for x86-64 Linux, and each one gets 30 seconds. A function that works for any type is tried at one: `UInt64` for a type, and `Id` for a monad.
 4. **It runs what comes out**, on this computer's own chip. Lean's own compiler works out the same call. Here that's its code from the step before C, which Lean itself runs. Both get the same values in memory, and every part of the two answers has to be the same. The calls are the ones in the program's own examples, and up to eight more for each function, with small values that fit its types. If the claim about a function asks for something first, like that a number fits in 64 bits, only calls where that's so count. For a few functions there's no call that this can try, and Count.md names them.
 
-**`main` prints, and that isn't pure.** So `IO` gets another meaning: `Said` in `scripts/Said.lean`, where a program only collects its text. `main` is then a normal function whose answer is all of the text, and it's compiled and compared like the others. Lean itself says where this doesn't work. If a program reads a file or asks for the time, its types don't fit any more, and it's left out. To see that this changes nothing else, `corpus.py said` compares the text with what Lean's tests expect.
+**`main` prints, and that isn't pure.** So `IO` gets another meaning: `Said` in `scripts/corpus/Said.lean`, where a program only collects its text. `main` is then a normal function whose answer is all of the text, and it's compiled and compared like the others. Lean itself says where this doesn't work. If a program reads a file or asks for the time, its types don't fit any more, and it's left out. To see that this changes nothing else, `corpus.py said` compares the text with what Lean's tests expect.
 
 ## What the numbers don't say
 
@@ -42,17 +42,17 @@ These two were chosen because Lean's tests use a lot of what Lean can do, and be
 It needs Linux on an Intel or AMD chip.
 
 ```sh
-python3 -I scripts/corpus.py build
-python3 -I scripts/corpus.py check                                                      # what compiled before
-python3 -I scripts/corpus.py count new.jsonl                                            # everything, about half an hour
-python3 -I scripts/corpus.py count new.jsonl --only HumanEval/HumanEval51 compile/t2    # just these two
+python3 -I scripts/corpus/corpus.py build
+python3 -I scripts/corpus/corpus.py check                                                      # what compiled before
+python3 -I scripts/corpus/corpus.py count new.jsonl                                            # everything, about half an hour
+python3 -I scripts/corpus/corpus.py count new.jsonl --only HumanEval/HumanEval51 compile/t2    # just these two
 ```
 
 When a change to the compiler makes more of them compile, put that in with the change. From then on, nobody can lose it unnoticed:
 
 ```sh
-python3 -I scripts/corpus.py count Corpus/count.jsonl --only HumanEval/HumanEval51      # or without --only
-python3 -I scripts/corpus.py page Corpus/count.jsonl
+python3 -I scripts/corpus/corpus.py count Corpus/count.jsonl --only HumanEval/HumanEval51      # or without --only
+python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl
 ```
 
 If another pull request changed the count in the meantime, take the lines of both in `count.jsonl`. When both changed the same line, count that program again. Then make the page again.

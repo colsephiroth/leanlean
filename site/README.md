@@ -16,7 +16,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`road-count.json`:** the numbers on that board. They come from a count, and nobody writes them by hand.
 - **`since.json`:** the page since the first day: each piece that got built, and how much of Lean compiled at a few moments. **`since.js`** draws it.
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
-- **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/Links.lean`.
+- **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/site/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
 - **`put.py`:** checks main on your own computer, and puts the site online from there. That's how new proofs get on the map.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
@@ -63,10 +63,11 @@ Each note is also an issue on GitHub that people can claim, with a longer text f
 
 - **Started:** claim it on GitHub, with `/claim` and the name of your branch. We do that too. The page shows it as started the next time that the site gets made. If we've started one and stopped, it gets `"state": "held"`, and `"doing"` is for what nobody can claim: work that was going on before the issues were there, or that never ends, like the daily reviews. That kind has no issue and no file.
 - **New:** give it a file in `board/` with its `id` as the name. If several people can work on it side by side, give it `parts`. Then each part is an issue with a file of its own, and the page still shows one note. `"first": true` marks one that's good to start with.
+- **For later:** what no flag needs goes under `later`, at the end of `road.json`. It has a file in `board/` and an issue like the others, but no `stop` and no `step`. The page shows it under the way to Lean, and it doesn't count as something that's left before Lean compiles. Its issue has the label `later`, and only the owner can claim it. When it's needed on the way after all, move it to `pieces`. When it's built, it goes off the board like the others, and not into `since.json`.
 - **Built:** in the same pull request, take the note out, with its file in `board/`, and its name out of the `needs` of the others. If a visitor should know about it, add it to `today`, with the part of the map that it's about. And put it at the end of `pieces` in `since.json`, as [the next section](#the-page-since-the-first-day) says.
 - **Which notes can start:** nobody writes that down. A note without anything in `needs` can, and `make.py` works it out.
 
-`make.py` stops if a note has no file in `board/`, if it needs something that isn't there, or that only comes after a later flag, or if two notes wait for each other.
+`make.py` stops if a note has no file in `board/`, if it needs something that isn't there, or that only comes after a later flag, if something on the way needs a note that's only for later, or if two notes wait for each other.
 
 **The numbers** in `road-count.json` are from a count over all of Lean, and the page says from which day and which version. So they can be a little behind the notes. Three things go into it:
 
@@ -134,11 +135,11 @@ The steps and the words come from the [proof explorer](../explorer/README.md). `
 
 **Notes without a box.** Thousands of definitions and claims have no box, because the map would be full of them. They still have a note. The search finds them, and so do links from other notes. The map then goes to the nearest box: the part that a compiled function belongs to, or else the first thing with a box that needs this one. `things.json` is the list of them all.
 
-**The machine code.** `scripts/Links.lean` reads three things out of Lean for it:
+**The machine code.** `scripts/site/Links.lean` reads three things out of Lean for it:
 
 - **Which step made which instruction:** it goes through the compiler's own steps for a function and puts their instructions together again. If that isn't the proved code, byte by byte, it stops with an error.
 - **Which part of the function a step stands for:** the proof of each compiled function has the Lean term in it that a step stands for. If exactly one place in the function says that, the two get the same color. If no place does, or more than one, the step gets no color. It never guesses.
-- **The words for each instruction:** these are the ones that `scripts/compare_x86.py` and `scripts/compare_arm.py` check against LLVM.
+- **The words for each instruction:** these are the ones that `scripts/chips/compare_x86.py` and `scripts/chips/compare_arm.py` check against LLVM.
 
 A function that makes new values gets a second version first, which also takes care of the memory. The steps come from that one, so there the colors stop at the steps.
 

@@ -9,7 +9,7 @@ When the demo changes, its pieces have to be read out of Lean again, and written
 
 What goes in: the page (index.html, map.js, colors.js, drawing.js, card.png, film.txt.gz and the fonts), road.json for the board on the first page, since.js and since.json for the page since the first day, the map's program (map.wasm, built from map/), and graph.json, the data behind the map. `code/` has a file for each compiled function, and `pages/` one for each Lean file: that's what a note shows when it's wide. notes.py makes the second kind with the proof explorer. life.json has the pieces of Game of Life in it, for a page of their own. They come from
 - ideas.json, next to this file: what's built, what's trusted without a proof, their words, and which pieces of Game of Life to show, written by hand,
-- the compiled library, with scripts/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
+- the compiled library, with scripts/site/Links.lean: what uses what, down to the axioms, and the machine code of every compiled function with where each instruction comes from,
 - the Lean files: every definition as it stands, with the math and the plain English from the comment above it, from the README or from a chapter in Snippets.
 Only what's in LeanLean/ goes on the map. Tests, examples and programs don't.
 If something in ideas.json doesn't fit the code any more, this says what, and ends with an error.
@@ -50,8 +50,8 @@ kept = checked and os.path.join(checked, "proofs.json.xz")      # the list from 
 if raw: links = json.load(open(raw))
 elif kept and os.path.exists(kept): links = json.loads(lzma.open(kept).read())["links"]
 else:
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n") if f != "Demo/Write.lean"]
-    r = run("lake", "env", "lean", "--run", "scripts/Links.lean", *mods, cwd=os.path.dirname(here), SOURCES=clone)
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", *["Demo/*.lean"] * demo).split("\n")]
+    r = run("lake", "env", "lean", "--run", "scripts/site/Links.lean", *mods, cwd=os.path.dirname(here), SOURCES=clone)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     links = json.loads(r.stdout)
 ours = {x["id"]: x for x in links["ours"]}
@@ -675,7 +675,7 @@ for x in life:
 # Its proofs were checked in the version that changed it last, so the links go there.
 drawn = dict(commit=git("log", "-1", "--format=%H", "--", "Demo"), date=git("log", "-1", "--format=%cI", "--", "Demo"))
 
-proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "Links.lean"), "rb").read()).hexdigest())
+proofs = json.load(open(os.path.join(checked, "checked.json"))) if checked else dict(commit=git("rev-parse", "HEAD"), reader=hashlib.sha256(open(os.path.join(clone, "scripts", "site", "Links.lean"), "rb").read()).hexdigest())
 at = lambda form: git("log", "-1", "--format=" + form, proofs["commit"])
 all_ = [i for i in says if ours[i]["module"].startswith("LeanLean")]
 data = dict(
@@ -705,20 +705,25 @@ else: print("No notes from the proof explorer yet, so a wide note only has the m
 # ---- the board on the first page: what has to be built before Lean itself compiles. road.json is written by hand, and road-count.json comes from the count. This puts the numbers into the words, and says which notes can start.
 def road():
     r, c = (json.load(open(os.path.join(here, f), encoding="utf-8")) for f in ("road.json", "road-count.json"))
-    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"]}
+    later = {p["id"] for p in r["later"]["pieces"]}      # nothing on the way needs these, so they belong to no flag
+    stops, notes_ = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"] + r["later"]["pieces"]}
     wrong = lambda what: bad.append("On the first page's board (site/road.json), " + what)
     newest = {x["id"] for x in json.load(open(os.path.join(here, "ideas.json"), encoding="utf-8"))["ideas"]}
     for i, name in r["today"]:
         if i not in newest: wrong(f"'{name}' goes to {i}, and that's not in ideas.json")
     r["today"] = [[i if i in ideas else None, name] for i, name in r["today"]]
-    if len(notes_) < len(r["pieces"]): wrong("two notes have the same id")
+    if len(notes_) < len(r["pieces"]) + len(r["later"]["pieces"]): wrong("two notes have the same id")
     for i, p in notes_.items():
         if p.get("state") not in (None, "doing", "held"): wrong(f"{i} says '{p['state']}'. It's 'doing' or 'held', or nothing. When it's built, take the note out, and its name out of the other notes' 'needs'")
-        if p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
+        if i in later:
+            if "stop" in p or "step" in p: wrong(f"{i} is for later, so it can't have a stop or a step")
+        elif p["stop"] not in stops or not 0 <= p["step"] < len(r["steps"]): wrong(f"{i} has no such stop or step"); continue
         for n in p.get("needs", []):
             if not (n[5:] in stops if n.startswith("STOP:") else n in notes_): wrong(f"{i} needs {n}, and there's no such note. If that's built, take it out")
+            elif i in later: pass
+            elif n in later: wrong(f"{i} needs {n}, and that's only for later. If it's needed on the way, give it a stop and a step")
             elif stops.index(n[5:] if n.startswith("STOP:") else notes_[n]["stop"]) > stops.index(p["stop"]): wrong(f"{i} needs {n}, which only comes after a later flag")
-        p.setdefault("state", "waits" if p.get("needs") else "ready")
+        p.setdefault("state", "later" if i in later else "waits" if p.get("needs") else "ready")
         counted = p.pop("counted", i)
         p.update(c["notes"].get(counted, {}))
         for k in ("what", "found"):

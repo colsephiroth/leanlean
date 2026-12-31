@@ -52,7 +52,7 @@ jobs:
         run: lake build DemoChecks
       - name: Run it, and compare it with the recording on the site
         run: |
-          lake exe program
+          lake exe leanlean Demo/Program.lean --out life
           ./life > film.txt
           gunzip -c site/film.txt.gz | cmp - film.txt
 

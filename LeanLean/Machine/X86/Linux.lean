@@ -7,7 +7,7 @@ then goes on in Linux, and comes back when Linux is done. So for the program tha
 
 Only three things that a program can ask for are here: write some bytes to its standard output, wait for a while, and quit. Anything else has no meaning yet.
 
-This description is trusted. It's written after Linux's own pages `syscall(2)`, `write(2)`, `nanosleep(2)`, `exit_group(2)` and the part of the System V ABI about Linux. `scripts/compare_linux.py`
+This description is trusted. It's written after Linux's own pages `syscall(2)`, `write(2)`, `nanosleep(2)`, `exit_group(2)` and the part of the System V ABI about Linux. `scripts/chips/compare_linux.py`
 compares it with the Linux of the computer it runs on.
 
 ## Linux decides, and the program finds out
