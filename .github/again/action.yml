@@ -1,7 +1,7 @@
 # The last step of a check of main, in a job of its own: goes over every proof once more on a computer where none of our code has run, and only then keeps what was built.
 #
-# While Lean builds a file, that file can do anything on the computer: write to the list of accepted proofs, swap what was built from another file, or put another program in the place of Lean's
-# separate checker. So whatever a build says about its own proofs can be made up. Here, everything that decides is new: the computer, our files, and Lean. From the build comes only what gets checked.
+# While Lean builds a file, that file can do anything on the computer: write to the list of accepted proofs, swap what was built from another file, or put another program in the place of con-leche,
+# the second checker. So whatever a build says about its own proofs can be made up. Here, everything that decides is new: the computer, our files, and Lean. From the build comes only what gets checked.
 # None of our own files gets built here, and nothing from the build gets started. check.sh does the work, and fooled.py tries to get past it.
 #
 # check.yml uses this for x86-64 and arm.yml for Arm. The job before it has to hand over the folder .lake as `built`.

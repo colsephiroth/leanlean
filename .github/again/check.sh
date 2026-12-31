@@ -8,12 +8,12 @@
 set -euo pipefail
 strange=$(find .lake ! -type f ! -type d -print -quit)
 if [ -n "$strange" ]; then echo "$strange is neither a file nor a folder, so it could lead out of here."; exit 1; fi
-# What the build says about its own proofs doesn't count: the list of the ones that were accepted, and anything it made of the two files that do the checking.
-rm -rf .lake/build/accepted.txt .lake/build/lib/lean/{Checks,DemoChecks}{,.*}
+# What the build says about its own proofs doesn't count: the list of the ones that were accepted, the second checker that it used, and anything it made of the two files that do the checking. Checks.lean gets con-leche anew.
+rm -rf .lake/con-leche .lake/build/accepted.txt .lake/build/lib/lean/{Checks,DemoChecks}{,.*}
 # Without these, Lean finds only its own files. Checks.lean says itself where ours are.
 unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT
 own=$(mktemp -d)
 lean -o "$own/Checks.olean" Checks.lean | tee "$own/said"
-if ! grep -q "separate checker went through all of them" "$own/said"; then echo "That wasn't every file."; exit 1; fi
+if ! grep -q "con-leche went through all of them" "$own/said"; then echo "That wasn't every file."; exit 1; fi
 # The demo's check uses the one above. Lean's own files come before ours here too.
 if [ "${1:-}" = demo ]; then LEAN_PATH=$own:$(lean --print-prefix)/lib/lean:.lake/build/lib/lean lean DemoChecks.lean; fi

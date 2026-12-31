@@ -1,7 +1,7 @@
 # Once a day: does the demo, Game of Life, still work with what's on main?
 #
-# check.yml only looks at the demo when the demo itself changes. A change to the compiler can break it too, and this finds out within a day. It builds the demo, gives all its proofs to Lean's
-# separate checker, runs the program, and compares what it writes with the recording that the site plays.
+# check.yml only looks at the demo when the demo itself changes. A change to the compiler can break it too, and this finds out within a day. It builds the demo, gives all its proofs to con-leche,
+# the second checker, runs the program, and compares what it writes with the recording that the site plays.
 #
 # When something is wrong, the run fails, the badge in README.md turns red, and an issue says so. It fails again each day until the demo works again, and then the issue closes.
 # daily.yml starts it, on a day when any Lean has changed since it passed last.
