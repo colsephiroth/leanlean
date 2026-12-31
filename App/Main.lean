@@ -65,5 +65,5 @@ def main (args : List String) : IO UInt32 := do
       IO.println s!"{out}: {proved.bytes.length} bytes, from '{proved.program}', for Linux on an Intel or AMD chip (x86-64).\n{proved.says}"
       return 0
     catch e =>
-      IO.eprintln s!"{e}\nNothing was written."
+      IO.eprintln s!"{LeanLean.ReadBack.visible (toString e)}\nNothing was written."
       return 1

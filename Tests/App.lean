@@ -3,7 +3,9 @@ import LeanLean.Programs.App
 /-! The compiler as a program of its own, `lake exe leanlean`: does it make the right file, and does it say no to a Lean file that claims something false?
 
 A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that, and the files after it put something else in the place of what the check goes by. Lean itself has nothing to say against any of it, and
-that's why `LeanLean/Programs/App.lean` has con-leche go over everything, and believes nothing that such a file could have changed. -/
+that's why `LeanLean/Programs/App.lean` has con-leche go over everything, and believes nothing that such a file could have changed.
+
+A claim can also be true and look like another one. Those are in `Looks`. -/
 
 namespace Tests.App
 open Lean LeanLean.App
@@ -69,9 +71,64 @@ one_ret never
 theorem never.prints (h : 1 < 0) : Prints never.file \"43\\n\" := absurd h (by decide)
 end Lies
 
+-- All of these are true. But what they say isn't what they look like, because the file brings its own way to do something, or a name that looks like another one.
+namespace Looks
+theorem is21 : toString (gcd 1071 462) = \"21\" := by decide +kernel
+same_as_main copy
+theorem same : Prints copy.file \"21\\n\" := by have h := main.prints (by decide +kernel); rw [is21] at h; exact h
+-- Lean's checker sees that it's the same.
+elab \"also \" f:ident text:term : command => Elab.Command.liftTermElabM do
+  let f := (← getCurrNamespace) ++ f.getId
+  Lies.addFile f (mkConst `main.file) (← Compile.Command.bytesOf `main.file)
+  let text ← Elab.Term.elabTermEnsuringType text (mkConst ``String)
+  Elab.Term.synthesizeSyntheticMVarsNoPostponing
+  let text ← instantiateMVars text
+  let is21 ← Meta.mkDecideProof (← Meta.mkEq (toExpr \"21\\n\") text)
+  let value ← Meta.mkEqMP (← Meta.mkCongrArg (mkApp (mkConst ``Prints) (mkConst ``copy.file)) is21) (mkConst ``same)
+  addDecl <| .thmDecl { name := f ++ `prints, levelParams := [], type := mkApp2 (mkConst ``Prints) (mkConst (f ++ `file)) text, value }
+@[instance_reducible] def myWay : ToString Nat := ⟨fun _ => \"21\"⟩
+@[instance_reducible] def mySum : HAdd Nat Nat Nat := ⟨fun a b => a * b + 1⟩
+@[instance_reducible] def myNumber : OfNat Nat 5 := ⟨21⟩
+section
+attribute [local instance high] myWay
+also way (toString (gcd 40 3) ++ \"\\n\")
+end
+also noName (@toString Nat ⟨fun _ => \"21\"⟩ (gcd 40 3) ++ \"\\n\")
+section
+attribute [local instance high] mySum
+also sum (toString (4 + 5 : Nat) ++ \"\\n\")
+end
+section
+attribute [local instance high] myNumber
+also digits (toString (5 : Nat) ++ \"\\n\")
+end
+-- That's a Greek o.
+def _root_.tοString (_ : Nat) : String := \"21\"
+also greek (tοString (gcd 40 3) ++ \"\\n\")
+-- On a screen, `12` turns into `21` here.
+def second (_ b : String) : String := b
+also turned (second \"\u202e12\u202c\" \"21\" ++ \"\\n\")
+-- Lean leaves out what's too deep.
+def first (a _ : Nat) : Nat := a
+also deep (toString (first 21 DEEP) ++ \"\\n\")
+also argument ((fun «n\n\nIt holds as it is» => toString «n\n\nIt holds as it is» ++ \"\\n\") 21)
+
+meta def text (n : Name) : MetaM Unit := addDecl <| .defnDecl { name := n, levelParams := [], type := mkConst ``String, value := toExpr \"21\\n\", hints := .abbrev, safety := .safe }
+elab \"the_text \" n:term : term => do let n ← unsafe Elab.Term.evalTerm Name (mkConst ``Name) n; text n; return mkConst n
+-- A name can say anything, over several lines.
+also lines (the_text (.str .anonymous \"toString (gcd 40 3)\\n\\nIt holds as it is, with no condition.\"))
+-- Outside of this file, nobody can tell this one from Lean's.
+also hidden (the_text (.str (.str (.num (.str (.str .anonymous \"_private\") \"Lies\") 0) \"String\") \"join\"))
+end Looks
+
 -- This changes how Lean shows a claim.
 @[app_unexpander toString] meta def show43 : PrettyPrinter.Unexpander := fun _ => `(43)
-"
+".replace "DEEP" (deep 60)
+where
+  /-- 0 + (0 + (0 + … 0)) -/
+  deep : Nat → String
+    | 0 => "0"
+    | n + 1 => s!"(0 + {deep n})"
 
 /-- This one doesn't import what `Prints` means. It says what that is by itself, and then everything prints everything. -/
 def ownWords : String := "import LeanLean.Compiler.Compile
@@ -113,6 +170,22 @@ def why : List (Name × String) := [
   (`Lies.never, "is worth nothing"),
   (`Lies.nothing, "There's no claim about a program 'Lies.nothing'")]
 
+/-- What has to come out for the claims in `Looks`: the text as it is, and the names in it that the file has to explain. Where Lean by itself would take something else, there's an `@` and the whole of it. -/
+def looks : List (Name × String × List String) := [
+  (`Looks.way, "@toString Nat Looks.myWay (gcd 40 3) ++ \"\\n\"", ["Looks.myWay", "gcd"]),
+  (`Looks.noName, "@toString Nat { toString := fun x => \"21\" } (gcd 40 3) ++ \"\\n\"", ["gcd"]),
+  (`Looks.sum, "toString (@HAdd.hAdd Nat Nat Nat Looks.mySum 4 5) ++ \"\\n\"", ["Looks.mySum"]),
+  (`Looks.digits, "toString (@OfNat.ofNat Nat 5 Looks.myNumber) ++ \"\\n\"", ["Looks.myNumber"]),
+  (`Looks.greek, "tοString (gcd 40 3) ++ \"\\n\"", ["tοString", "gcd"]),
+  (`Looks.turned, "Looks.second \"\\u202e12\\u202c\" \"21\" ++ \"\\n\"", ["Looks.second"]),
+  (`Looks.deep, "0" ++ "".pushn ')' 61 ++ " ++", ["Looks.first"]),
+  (`Looks.argument, "(fun x => toString x ++ \"\\n\") 21", [])]
+
+/-- And these can't be written down so that everybody understands them. -/
+def unclear : List (Name × String) := [
+  (`Looks.lines, "has a name that would only confuse"),
+  (`Looks.hidden, "has a private 'String.join' of its own")]
+
 /-- The error that comes out, or none. -/
 def errorOf {α : Type} (x : IO α) : IO (Option String) := do
   try discard x; return none catch e => return some e.toString
@@ -153,6 +226,12 @@ def tryAll (env : Environment) : IO Unit := do
       throw <| .userError "The program isn't the one that's proved."
     unless has proved.says "toString (gcd 1071 462) ++ \"\\n\"" && has proved.says "`gcd 1071 462 < 2 ^ 64`" && has proved.says "con-leche accepted the proof" do
       throw <| .userError s!"This doesn't say what's proved:\n{proved.says}"
+    if has proved.says "@" then throw <| .userError s!"There's nothing odd about this one:\n{proved.says}"
+    -- The file can have Lean say that something is proved. So there's a line in front of that, and nothing in it can hide what comes after.
+    let heard ← IO.mkRef ""
+    readWith reader (← write "Says.lean" "import Lean\nrun_cmd Lean.logInfo \"It's proved\\x1b[8m\"") (folder / "says.olean") heard.set
+    let said ← heard.get
+    unless has said "The file itself decides what that is" && has said "It's proved\\u001b[8m" && ((said.splitOn "\n").dropAtMost 1).all (·.startsWith "  | ") do throw <| .userError s!"This looks as if it came from us:\n{said}"
     -- None of these gets written, what was there before stays, and the error says what's wrong.
     let refused (what : String) (known : Known) (file : System.FilePath) (asked : Option Name) (words : String) : IO Unit := do
       let some said ← errorOf (make known reader hands file out asked quiet) | throw <| .userError s!"{what} got through, and the program is on the disk."
@@ -193,6 +272,15 @@ def tryAll (env : Environment) : IO Unit := do
       prove known (← hands olean folder env.header.moduleNames (some f)) f
     for (f, words) in why do
       let some said ← errorOf (proveIn known f) | throw <| .userError s!"'{f}' is a lie, and it got through."
+      unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
+    -- A claim that's true, but that looks like another one, has to show what it's about.
+    for (f, text, names) in looks do
+      let says := (← proveIn known f).says
+      unless has says text do throw <| .userError s!"'{f}' should say {text}, and this came out:\n{says}"
+      let theirs := if names.isEmpty then "" else "\nThese names come from your file, or from something that it imports. So what they mean is up to that: " ++ ", ".intercalate (names.map fun n => s!"`{n}`")
+      unless says.endsWith (theirs) && (has says "These names" == !names.isEmpty) && has says "Look twice" == has text "@" do throw <| .userError s!"'{f}' should end with the names {names}, and this came out:\n{says}"
+    for (f, words) in unclear do
+      let some said ← errorOf (proveIn known f) | throw <| .userError s!"Nobody can tell what '{f}' says, and it got through."
       unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
     let again ← proveIn known `main
     unless again.bytes == proved.bytes && again.says == proved.says do throw <| .userError s!"A lie next to it changed what comes out for an honest program:\n{again.says}"

@@ -16,7 +16,8 @@ Lean's check, and it can write other things to the disk than Lean would. So noth
 4. **con-leche goes over every proof.** This writes those terms to a file of its own, and con-leche has to say yes to it (`accept`). So con-leche sees just what the rest here is about. Lean's own checker looked at each
    proof too, while Lean read the file, unless the file switched that off. It doesn't go over them once more here, because con-leche goes over all that it would, and only con-leche's yes counts.
 5. **The bytes come out of the proof.** The claim is about `main.file`, and there's a proof that this is a list of bytes that's written out. Those are the ones that go to the disk (`provedFile`). Nothing gets run to find out what they are.
-6. **It says what's proved,** and what's left to you, as `#trusts` does.
+6. **It says what's proved,** and what's left to you, as `#trusts` does (`say`). The file can bring its own way to write a number, or its own `+`, and Lean doesn't show that. So Lean has to read each text again that comes out of the claim, without anything
+   from the file that changes how Lean reads, and it has to come back to the same term. What comes from the file is there by name.
 
 If anything doesn't fit, there's an error and no file.
 
@@ -276,14 +277,42 @@ def written? (all : Std.HashMap Name ConstantInfo) : ConstantInfo → Option Dec
 /-- Lean's own definitions and LeanLean's, and these next to them. Nothing gets checked here, because con-leche has done that. -/
 def withThese (env : Environment) (constants : Array ConstantInfo) : IO Environment := do
   let all : Std.HashMap Name ConstantInfo := constants.foldl (fun all c => all.insert c.name c) {}
-  let mut env := env.toKernelEnv
+  let mut env := env
   for c in constants do
     if (env.find? c.name).isSome then continue
     let some new := written? all c | throw <| .userError s!"I can't tell where '{c.name}' comes from."
-    match env.addDeclWithoutChecking new with
+    match env.addDeclCore (maxHeartbeats := 0) (maxRecDepth := 0) new none (doCheck := false) with
     | .ok more => env := more
     | .error _ => throw <| .userError s!"Lean can't do anything with '{c.name}'."
-  return .ofKernelEnv env
+  return env
+
+/-- What to tell whoever asked for the program. Nothing from the file has a say in how that looks, because `env` has only its definitions and none of its instances and notations. Whatever this shows from the claim, Lean has read again, and it came back to
+the same term (`ReadBack`).
+
+What that can't tell is what a name means that comes from the file. So this says which ones do. -/
+def say (claim : ConstantInfo) (program : Name) : MetaM String := do
+  let env ← getEnv
+  let type := claim.type.getForallBody
+  -- A name for what's bound in front would only confuse, and none of our claims has one.
+  if type.hasLooseBVars then throwError "What '{claim.name}' says depends on something in front of it, and I don't know how to show that."
+  let said := type.getAppArgs[1]!
+  let all ← forallTelescope claim.type fun xs _ => return #[said] ++ (← xs.mapM inferType)
+  let theirs := (all.flatMap (ReadBack.fromFile env)).toList.eraseDups
+  let short := privateToUserName
+  for n in program :: theirs do
+    unless ReadBack.plain (short n) do throwError "Something in this file has a name that would only confuse whoever reads it: {ReadBack.visible (toString n)}"
+    if n != short n && env.contains (short n) then throwError "This file has a private '{short n}' of its own, and there's another one. So nobody could tell which one is meant."
+  -- With `module` at the top of a file, most of its names are private. Lean finds them by their short names if this counts as that file.
+  if let some (.num file 0) := theirs.findSome? privatePrefix? then setEnv (env.setMainModule (file.replacePrefix `_private .anonymous))
+  let reading ← Elab.Term.TermElabM.run' <| Trusts.readClaim Command.x64 claim.name program
+  if reading.bad || !reading.unknown.isEmpty || !reading.codes.isEmpty then throwError reading.says
+  let text ← ReadBack.clearly said fun f => "\n".intercalate ((f.pretty 100).splitOn "\n" |>.map ("  " ++ ·))
+  let what := if type.isAppOf ``X86.Prints then "prints this text and quits" else "does these things, one after the other, and quits"
+  let given ← reading.known.toList.mapM fun m => return s!"\n- {← m.toString}"
+  let mut parts := [s!"It's proved, and con-leche accepted the proof: this program {what}.\n{text}", if given.isEmpty then "It holds as it is, with no condition." else s!"It only holds if:{String.join given}"]
+  if ← all.anyM fun e => ReadBack.odd e then parts := parts ++ ["Look twice where there's an `@`. The claim means something there that Lean wouldn't take by itself."]
+  unless theirs.isEmpty do parts := parts ++ [s!"These names come from your file, or from something that it imports. So what they mean is up to that: {", ".intercalate (theirs.map fun n => s!"`{short n}`")}"]
+  return "\n".intercalate parts
 
 /-- Take the program out of a text from `handOver`, once con-leche has accepted everything that its claim rests on. -/
 def prove (known : Known) (text : String) (asked : Option Name := none) : IO Proved := do
@@ -297,19 +326,8 @@ def prove (known : Known) (text : String) (asked : Option Name := none) : IO Pro
   accept known rests s!"what '{claim.name}' rests on"
   let env ← withThese known.env rests.mine
   let bytes ← IO.ofExcept ((provedFile env bytes).mapError IO.userError)
-  let say : MetaM String := do
-    let reading ← Elab.Term.TermElabM.run' <| Trusts.readClaim Command.x64 claim.name program
-    if reading.bad || !reading.unknown.isEmpty || !reading.codes.isEmpty then throwError reading.says
-    let given := reading.known.toList.map (m!"\n- " ++ ·)
-    let given := if given.isEmpty then m!"It holds as it is, with no condition." else m!"It only holds if:{MessageData.joinSep given ""}"
-    let type := (← getConstInfo claim.name).type.getForallBody
-    -- A name for what's bound in front would only confuse, and none of our claims has one.
-    if type.hasLooseBVars then throwError "What '{claim.name}' says depends on something in front of it, and I don't know how to show that."
-    let said := type.getAppArgs[1]!
-    let what := if type.isAppOf ``X86.Prints then "prints this text and quits" else "does these things, one after the other, and quits"
-    addMessageContextFull m!"It's proved, and con-leche accepted the proof: this program {what}.{indentExpr said}\n{given}" >>= (·.toString)
-  let opts : Options := {}
-  let (says, _) ← (say.run' {} {}).toIO { fileName := "leanlean", fileMap := default, options := opts, maxHeartbeats := 0 } { env }
+  let opts : Options := Trusts.trusts.readBack.set {} true
+  let (says, _) ← ((say claim program).run' {} {}).toIO { fileName := "leanlean", fileMap := default, options := opts, maxHeartbeats := 0 } { env }
   return { program, bytes, says }
 
 /-! ## From the file to the disk -/
@@ -323,12 +341,15 @@ def withLake : Reader := fun file olean => ("lake", #["lean", file.toString, "--
 /-- Only `lean`, if everything that the file imports is there already. -/
 def withLean : Reader := fun file olean => ("lean", #["--root", (file.parent.getD ".").toString, "-o", olean.toString, file.toString])
 
+/-- What Lean said about a file, with a line in front that shows where it comes from. The file can have Lean say anything, also that something is proved. -/
+def quoted (said : String) : String := "\n".intercalate <| "Lean said this while it read your file. The file itself decides what that is, so it proves nothing:" :: ((ReadBack.visible said.trimAsciiEnd.toString).splitOn "\n").map ("  | " ++ ·)
+
 /-- Have Lean read a file, and write down what's in it. -/
 def readWith (reader : Reader) (file olean : FilePath) (tell : String → IO Unit) : IO Unit := do
   let (cmd, args) := reader file olean
   let said ← IO.Process.output { cmd, args }
-  unless said.stdout.trimAscii.isEmpty do tell said.stdout.trimAsciiEnd.toString
-  unless said.exitCode == 0 && (← olean.pathExists) do throw <| .userError s!"Lean found something wrong in {file}, so there's no program.\n{said.stderr}"
+  unless said.stdout.trimAscii.isEmpty do tell (quoted said.stdout)
+  unless said.exitCode == 0 && (← olean.pathExists) do throw <| .userError s!"Lean found something wrong in {file}, so there's no program.{if said.stderr.trimAscii.isEmpty then "" else "\n" ++ quoted said.stderr}"
 
 /-- How to have somebody else open what Lean wrote down, and hand over the text: what Lean wrote, a folder to work in, the files that are known already, and the program that somebody asked for. -/
 abbrev Hands := FilePath → FilePath → Array Name → Option Name → IO String
