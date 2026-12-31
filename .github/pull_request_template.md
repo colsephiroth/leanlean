@@ -11,3 +11,5 @@ Part of #
 **What ran:** the commands from "Before and after a merge" in the README, and what came out. And which ones didn't run, and why.
 
 **What it doesn't do yet:**
+
+**Worth remembering:** what you learned that would have saved you an hour, and where in the code it can be checked. Or: nothing.

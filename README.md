@@ -637,7 +637,9 @@ While Lean builds a file, that file can do anything on your computer, so a file 
 
 `explorer/` is a package of its own that uses LeanLean as a library. It makes a page for each function, claim and definition out of the finished build and the comments above the Lean, and says where a step of a proof has no explanation. `explorer.json` tells it what to read. No claim rests on it.
 
-`site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` has the talks behind the design, and what was decided when and why.
+`site/` makes [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz), the page with a map of all this, again after every merge. `log/` says where the talks behind the design are.
+
+`.memory-graph/` has what we learned on the way: patterns that work, traps, what was tried and didn't help, and decisions with their reasons. Each is one line in a file, and [CONTRIBUTING.md](CONTRIBUTING.md#whats-known-already) says how to look something up. No claim rests on it.
 
 ## From the old repo
 
