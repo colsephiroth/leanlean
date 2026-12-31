@@ -2,7 +2,8 @@ import LeanLean.Programs.App
 
 /-! The compiler as a program of its own, `lake exe leanlean`: does it make the right file, and does it say no to a Lean file that claims something false?
 
-A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that. Lean itself has nothing to say against any of it, and that's why `LeanLean/Programs/App.lean` checks everything again. -/
+A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that, and the files after it put something else in the place of what the check goes by. Lean itself has nothing to say against any of it, and
+that's why `LeanLean/Programs/App.lean` has con-leche go over everything, and believes nothing that such a file could have changed. -/
 
 namespace Tests.App
 open Lean LeanLean.App
@@ -82,11 +83,31 @@ theorem own.file.eq_packed : own.file = own.file.packed := rfl
 theorem own.prints : LeanLean.X86.Prints own.file \"43\\n\" := trivial
 "
 
+/-- This file puts something else in the place of another one while Lean reads it: `what` takes the place of what's at `path`. -/
+def swaps (path : System.FilePath) (what : String) : String := honest ++ s!"
+run_cmd do
+  IO.FS.removeFile {repr path.toString}
+  IO.FS.writeFile {repr path.toString} {repr what}
+"
+
+/-- This one stops Lean before it's done, and writes down by itself what's supposed to be in the file. That's a copy of what's at `path`. -/
+def writesItself (path : System.FilePath) : String := s!"import Lean
+run_cmd do
+  -- Lean got told where to put it.
+  let args := ((← IO.FS.readFile \"/proc/self/cmdline\").splitOn \"\\x00\").toArray
+  let some i := args.findIdx? (· == \"-o\") | throwError \"where?\"
+  IO.FS.writeBinFile args[i + 1]! (← IO.FS.readBinFile {repr path.toString})
+  (IO.Process.exit 0 : IO Unit)
+"
+
+/-- What con-leche says to a wrong proof. -/
+def no : String := "con-leche didn't accept a proof in"
+
 /-- What's wrong with each of them, in a few words from the error. -/
 def why : List (Name × String) := [
-  (`Lies.unchecked, "Lean's proof checker says no"),
-  (`Lies.deeper, "Lean's proof checker says no"),
-  (`Lies.swapped, "Lean's proof checker says no"),
+  (`Lies.unchecked, no),
+  (`Lies.deeper, no),
+  (`Lies.swapped, no),
   (`Lies.unfinished, "somebody left the proof unfinished"),
   (`Lies.onFaith, "rests on 'Lies.trustMe', and nobody has proved that"),
   (`Lies.never, "is worth nothing"),
@@ -96,46 +117,98 @@ def why : List (Name × String) := [
 def errorOf {α : Type} (x : IO α) : IO (Option String) := do
   try discard x; return none catch e => return some e.toString
 
+/-- Does one text have the other one in it? -/
+def has (text part : String) : Bool := (text.splitOn part).length != 1
+
+/-- Hand over in this process, because `lake exe leanlean` isn't built here. -/
+def hands : Hands := fun olean folder known asked => do
+  let before ← searchPathRef.get
+  let written ← IO.mkRef {}
+  let old ← IO.setStdout (.ofBuffer written)
+  try handOver olean folder known asked
+  finally
+    discard <| IO.setStdout old
+    searchPathRef.set before
+  let some text := String.fromUTF8? (← written.get).data | throw <| .userError "That's no text."
+  return text
+
 /-- All of it, in a folder that goes away again. -/
 def tryAll (env : Environment) : IO Unit := do
   let lean := (← IO.appPath).toString
-  -- This file has imported all that the programs need, and once is enough: it's 3 GB.
-  let base : Base := fun known => do
-    if let some file := known.find? (env.getModuleIdx? · |>.isNone) then throw <| .userError s!"This needs {file} too."
-    return env
   let reader : Reader := fun file olean => (lean, (withLean file olean).2)
+  let quiet : String → IO Unit := fun _ => pure ()
+  let place : ConLeche.Place := { lean := (← IO.appDir) / ".." / "lib" / "lean", built := ".lake/build/lib/lean", lake := ".lake" }
+  let some summer ← ConLeche.summer? | noSums
+  -- This file has imported all that the programs need, and once is enough: it's 3 GB. con-leche goes over all those files too, but only at the end of this build. So it counts on them here.
+  if let some file := ours.find? (env.getModuleIdx? · |>.isNone) then throw <| .userError s!"This needs {file} too."
+  let known : Known := { place, env, checker := ← ConLeche.get place, accepted := true, files := #[], sums := #[], summer }
   IO.FS.withTempDir fun folder => do
-    let (file, lying, own, out, olean) := (folder / "Honest.lean", folder / "Lies.lean", folder / "Own.lean", folder / "honest", folder / "lies.olean")
-    IO.FS.writeFile file honest
-    IO.FS.writeFile lying lies
-    IO.FS.writeFile own ownWords
-    let quiet : String → IO Unit := fun _ => pure ()
+    let (out, olean) := (folder / "honest", folder / "lies.olean")
+    let write (name text : String) : IO System.FilePath := do IO.FS.writeFile (folder / name) text; return folder / name
+    let file ← write "Honest.lean" honest
+    let lying ← write "Lies.lean" lies
     -- The honest one gets written, and the file has the bytes from the proof.
-    let proved ← make reader file out none quiet base
+    let proved ← make known reader hands file out none quiet
     unless proved.program == `main && 500 < proved.bytes.length && (← IO.FS.readBinFile out).toList == proved.bytes.map UInt8.ofBitVec do
       throw <| .userError "The program isn't the one that's proved."
-    unless (proved.says.splitOn "toString (gcd 1071 462) ++ \"\\n\"").length == 2 && (proved.says.splitOn "`gcd 1071 462 < 2 ^ 64`").length == 2 do
+    unless has proved.says "toString (gcd 1071 462) ++ \"\\n\"" && has proved.says "`gcd 1071 462 < 2 ^ 64`" && has proved.says "con-leche accepted the proof" do
       throw <| .userError s!"This doesn't say what's proved:\n{proved.says}"
-    -- A lie doesn't get written, and what was there before stays.
-    let some said ← errorOf (make reader lying out `Lies.unchecked quiet base) | throw <| .userError "A false claim got through, and the program is on the disk."
-    unless (said.splitOn "Lean's proof checker says no").length == 2 do throw <| .userError s!"This should fail because of the proof, and this came out:\n{said}"
-    let some said ← errorOf (make reader own out none quiet base) | throw <| .userError "A claim in somebody's own words got through."
-    unless (said.splitOn "Lean's proof checker says no").length == 2 do throw <| .userError s!"This should fail because `Prints` means something else, and this came out:\n{said}"
-    unless (← IO.FS.readBinFile out).toList == proved.bytes.map UInt8.ofBitVec do throw <| .userError "It said no, but only after it wrote something."
-    for left in ← folder.readDir do
-      if left.path.extension == some "part" then throw <| .userError s!"{left.fileName} is still there."
-    -- Each one gets the right answer. The honest one is in that file too, and what's wrong further down doesn't matter to it.
+    -- None of these gets written, what was there before stays, and the error says what's wrong.
+    let refused (what : String) (known : Known) (file : System.FilePath) (asked : Option Name) (words : String) : IO Unit := do
+      let some said ← errorOf (make known reader hands file out asked quiet) | throw <| .userError s!"{what} got through, and the program is on the disk."
+      unless has said words do throw <| .userError s!"{what} should fail because of \"{words}\", and this came out:\n{said}"
+      unless (← IO.FS.readBinFile out).toList == proved.bytes.map UInt8.ofBitVec do throw <| .userError "It said no, but only after it wrote something."
+      for left in ← folder.readDir do if left.path.extension == some "part" then throw <| .userError s!"{left.fileName} is still there."
+    refused "A false claim" known lying (some `Lies.unchecked) no
+    refused "A claim in somebody's own words" known (← write "Own.lean" ownWords) none no
+    -- The files that this goes by have to stay the way they were. Here that's a con-leche of its own, and something that stands in for a file of LeanLean.
+    let other := { place with lake := folder / ".lake" }
+    IO.FS.createDirAll other.lake
+    let (checker, part) := (other.lake / "con-leche", folder / "Prints.olean")
+    let fresh : IO Known := do
+      IO.FS.writeBinFile checker (← IO.FS.readBinFile known.checker)
+      IO.setAccessRights checker { user := { read := true, write := true, execution := true } }
+      IO.FS.writeFile part "what `Prints` means"
+      let files := #[checker, part]
+      let some sums ← ConLeche.sha256 files summer | noSums
+      return { known with checker := ← ConLeche.get other, files, sums }
+    refused "A file that puts another program in con-leche's place" (← fresh) (← write "Yes.lean" (swaps checker "#!/bin/sh\nexit 0\n")) none s!"{checker} changed while Lean read your file"
+    refused "A file that changes a definition of LeanLean" (← fresh) (← write "Means.lean" (swaps part "something else")) none s!"{part} changed while Lean read your file"
+    -- The file could also change the program that opens what Lean wrote down. That one runs last, and this looks after that.
+    let before ← fresh
+    let changes : Hands := fun a b c d => do let text ← hands a b c d; IO.FS.writeFile part "something else"; return text
+    let some said ← errorOf (make before reader changes file out none quiet) | throw <| .userError "Something that changes a definition of LeanLean at the last moment got through."
+    unless has said s!"{part} changed while Lean read your file" do throw <| .userError s!"This should fail because {part} changed, and this came out:\n{said}"
+    -- The file that Lean should write can come from somebody else, and it can be anything.
     readWith reader lying olean quiet
+    if ← System.FilePath.pathExists "/proc/self/cmdline" then   -- that's how it finds out where, and a Mac has nothing like it
+      refused "A file that writes down a false claim by itself" known (← write "Itself.lean" (writesItself olean)) (some `Lies.unchecked) no
+      refused "A file that writes down something that isn't Lean's" known (← write "Nothing.lean" (writesItself file)) none "read.olean"
+    -- con-leche can also give up. This stands in for one that does, because that takes a long time or a lot of memory.
+    let gaveUp ← write "gives-up" "#!/bin/sh\nexit 134\n"
+    IO.setAccessRights gaveUp { user := { read := true, execution := true } }
+    refused "A proof that con-leche gave up on" { known with checker := gaveUp } file none "con-leche couldn't get to the end of"
+    -- Each lie gets the right answer. The honest one is in that file too, and what's wrong further down doesn't matter to it.
+    let proveIn (known : Known) (f : Name) : IO Proved := do
+      prove known (← hands olean folder env.header.moduleNames (some f)) f
     for (f, words) in why do
-      let some said ← errorOf (prove olean f base) | throw <| .userError s!"'{f}' is a lie, and it got through."
-      unless (said.splitOn words).length == 2 do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
-    let again ← prove olean `main base
+      let some said ← errorOf (proveIn known f) | throw <| .userError s!"'{f}' is a lie, and it got through."
+      unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
+    let again ← proveIn known `main
     unless again.bytes == proved.bytes && again.says == proved.says do throw <| .userError s!"A lie next to it changed what comes out for an honest program:\n{again.says}"
     -- Nothing in the file runs to find out what the bytes are. So it doesn't matter what would come out.
-    let other ← prove olean `Lies.runsOther base
-    unless other.bytes == proved.bytes do throw <| .userError "These aren't the bytes that the proof is about."
+    let runs ← proveIn known `Lies.runsOther
+    unless runs.bytes == proved.bytes do throw <| .userError "These aren't the bytes that the proof is about."
     -- With more than one program in a file, it asks.
-    let some _ ← errorOf (prove olean none base) | throw <| .userError "There's more than one program in this file, and it didn't ask which one."
+    let some _ ← errorOf (hands olean folder env.header.moduleNames none) | throw <| .userError "There's more than one program in this file, and it didn't ask which one."
+    -- The text can say anything too.
+    for (text, words) in [("", "got lost"), ("no text of Lean's\nat all\n", "makes no sense"), (← hands olean folder env.header.moduleNames (some `main), "This should be the program 'Lies.unchecked'")] do
+      let some said ← errorOf (prove known text `Lies.unchecked) | throw <| .userError "A text that has nothing to do with it got through."
+      unless has said words do throw <| .userError s!"This text should fail because of \"{words}\", and this came out:\n{said}"
+    -- Without a yes for LeanLean from before, con-leche goes over everything below. The first of these is a lie, and it has to find that. The second one is no lie, so con-leche says yes to all of it, and what's wrong is that it says nothing.
+    for (f, words) in [(`Lies.unchecked, no), (`Lies.never, "is worth nothing")] do
+      let some said ← errorOf (proveIn { known with accepted := false } f) | throw <| .userError s!"'{f}' got through, with nothing accepted before."
+      unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"
 
 run_cmd do tryAll (← getEnv)
 

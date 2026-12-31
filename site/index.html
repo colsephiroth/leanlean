@@ -808,7 +808,7 @@ async function lifeOpen(k){if(!L4){try{const r=await fetch('life.json',{cache:'n
   showPiece(L4.some(x=>'life-'+x.id==k)?k.slice(5):'main-plays')}
  if(k!='life'&&L4.some(x=>'life-'+x.id==k)){if(held!=k.slice(5))showPiece(k.slice(5));$('web').scrollIntoView()}}
 
-const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 7 minutes and 3 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe leanlean Demo/Program.lean --out life\n./life'],['Build everything, and check every proof. That takes 30 to 40 minutes and up to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
+const CMDS=[['Get it, make the Game of Life program, and play it in your terminal, on Linux with an Intel or AMD chip. That takes about 7 minutes and 7 GB of memory','git clone https://github.com/colsephiroth/leanlean\ncd leanlean && lake exe leanlean Demo/Program.lean --out life\n./life'],['Build everything, and check every proof. That takes 30 to 40 minutes and up to 9 GB of memory','lake build'],['Run the compiled code from a normal Lean program, on Linux with an Intel or AMD chip','lake exe native']]
 ,cmds=l=>l.map(([a,b])=>`<div class="cmd"><p>${a}</p><pre>${esc(b)}</pre><button type="button">Copy</button></div>`).join('');
 $('cmds').innerHTML=cmds(CMDS);$('cmds2').innerHTML=cmds(CMDS.slice(0,2));
 $('cmds').onclick=$('cmds2').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.previousElementSibling;

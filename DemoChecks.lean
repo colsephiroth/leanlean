@@ -17,6 +17,6 @@ run_cmd do
   for file in files do discard <| onlyLeansAxioms #[file]
   -- What the demo is made with is on the list by now, so that's only its own files, and what else of Lean's library they use.
   let (below, imports) ← everythingBelow (← getEnv) files
-  let changed ← toCheck below imports (← lines below)
+  let changed ← toCheck below imports ((← ConLeche.now (← here) below).map (·.lines))
   checkedAgain files below (below.filter fun file => files.contains file || changed.contains file) imports
   logInfo m!"Every proof of the demo holds. con-leche went through all of its {files.size} files."

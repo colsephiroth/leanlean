@@ -89,7 +89,7 @@ theorem Plays.so_far {file : List Byte} {acts : List Act} (p : Plays file acts) 
 
 **How it works:** some bytes come first, 126 for a number and 293 for pictures. They set up the stack and the memory for values, call the compiled functions, ask Linux to write until it's all gone, and to wait. These bytes are written by hand, and proved once for all functions. So `compile_program` only has to put the pieces together. The two functions that make text out of a number are in `Decimal.lean`, with a proof that they do what Lean's own `toString` does.
 
-**From a Lean file to the program:** `lake exe leanlean FILE.lean` does all of this from outside of Lean, and writes the file to the disk. It checks every proof again before that. [Further down](#make-a-program-of-your-own) is how.
+**From a Lean file to the program:** `lake exe leanlean FILE.lean` does all of this from outside of Lean, and writes the file to the disk. Before that, con-leche has to accept everything that the claim rests on. [Further down](#make-a-program-of-your-own) is how.
 
 **How it grows into any `main : IO Unit`:** Lean itself doesn't say what `IO.print` and `IO.sleep` do. Those are pieces of C with no meaning in Lean. So the claim is about what comes out, and says nothing about `main`. The command puts in what everybody knows about them. A bigger program does more such things, with something to work out in between, and what it does next can depend on what Linux said. That's a list of wishes, just like `Asks` for memory. `process`, `loads` and the loop that writes stay as they are, and each new wish needs a line about what Linux does. The words of the command come from the stack that Linux makes, and `Starts` doesn't say so yet.
 
@@ -119,11 +119,12 @@ lake exe leanlean Gcd.lean
 
 It says that this program prints `toString (gcd 1071 462) ++ "\n"` and quits, if that number fits in a register. If the file has a theorem that says the same without the "if", it goes by that one. The program has 759 bytes. So far it can make [two kinds of programs](#a-whole-program), for x86-64 Linux.
 
-- **Nobody has to trust the Lean file.** It can switch Lean's check off, and it can change how Lean shows things. So everything that the claim rests on goes through Lean's proof checker once more, with nothing from the file running, and the bytes come out of the proof. If anything doesn't fit, no program gets written. Lean's own library and LeanLean don't get checked again there, because `lake build` does that.
+- **Nobody has to trust the Lean file.** It can switch Lean's check off, and it can change how Lean shows things. So con-leche has to accept everything that the claim rests on, with nothing from the file running, and the bytes come out of the proof. The file can also change things on the disk. So the command looks again if con-leche, LeanLean and Lean's library are still the same afterwards. If anything doesn't fit, no program gets written.
 - **But the file runs code.** Lean reads it first, and a Lean file can do anything on your computer while that happens. So only use files that you would run.
+- **It's quicker after `lake build`.** That has con-leche go over LeanLean and Lean's library. As long as those stay the same, only your own proofs are left to check, and the program above takes about 5 seconds. Without it, con-leche goes over everything that the claim rests on, each time, down to Lean's first definitions. That takes half a minute, and 5 to 7 GB of memory. To have it do that anyway, delete `.lake/build/accepted.txt`.
 - **The first time takes a few minutes more,** because the compiler has to become a program first, like for Game of Life. That one has about 300 MB.
 
-Game of Life goes the same way: `lake exe leanlean Demo/Program.lean --out life`. The normal build leaves the demo out. `lake build DemoChecks` checks all of its proofs, and everything else with them.
+Game of Life goes the same way: `lake exe leanlean Demo/Program.lean --out life`. The normal build leaves the demo out. The command writes it only once con-leche has accepted everything that its claim rests on. `lake build DemoChecks` has con-leche go over all of its proofs, and everything else with them.
 
 ## What a program may reach
 
