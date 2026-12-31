@@ -10,7 +10,7 @@ A model is only worth something if real chips agree with it about which version 
 
 - **What counts as good.** Decide that before you measure anything: for how many pairs of versions the model has to pick the faster one. It doesn't have to get the cycles themselves right.
 - **How to measure:** the same input many times on one core, once with everything in the cache and once with nothing there. The answer is the one in the middle, together with how far the others are from it.
-- **Which chips:** at least one from Intel or AMD, and an Arm chip. An emulator says nothing about this.
+- **Which chips:** at least one from Intel or AMD, and an Arm chip, both from the hardware database. An emulator says nothing about this.
 
 ## Done when
 
