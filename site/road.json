@@ -438,8 +438,8 @@
   }
  ],
  "later": {
-  "name": "For later: fast code",
-  "says": "Lean itself compiles without these. They're for when it's time to make the code faster.",
+  "name": "For later",
+  "says": "Lean itself compiles without these. Most of them are about making the code faster, and one is for building things like a web server or a browser.",
   "pieces": [
    {
     "id": "counts",
@@ -527,6 +527,19 @@
     "found": "In Rust, whoever writes a library picks the level for all of it. Here people write ordinary Lean, and it's the claim about the machine code that shows if a function needs memory. So two of the three levels only have to be read off there. It's in this row because Lean itself compiles without it.",
     "code": "-- a sketch, it isn't there yet\n@[promise core]\ndef sum (xs : @& Array UInt64) :\n    UInt64 := Id.run do\n  let mut sum := 0\n  for x in xs do\n    sum := sum.wrappingAdd x\n  return sum",
     "math": "core < alloc < std\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
+   },
+   {
+    "id": "extras",
+    "name": "A fourth library",
+    "full": "A fourth library, for useful things that Lean doesn't have",
+    "needs": [
+     "print"
+    ],
+    "size": "medium",
+    "what": "Core, alloc and std are what compiled code needs while it runs. A fourth library, on top of them, has what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import, and nothing in LeanLean depends on it. It still needs a name.",
+    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in this library when one of our own programs uses it.",
+    "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
+    "math": "read(write(p)) = p, for every page p that can be written as HTML"
    }
   ]
  }
