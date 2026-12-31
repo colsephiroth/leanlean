@@ -10,5 +10,7 @@ compile_def onEach
 compile_def oneAfterTheOther
 compile_def inCore
 compile_def inMeta
+compile_def ifInClasses
+compile_def inClasses
 
 end Tests.Acting

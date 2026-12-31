@@ -300,6 +300,7 @@ theorem u8_from {x : UInt8} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eva
 theorem bool_from {x : Bool} (h : a.eval xs gs = BitVec.ofNat 64 x.toNat) : a.eval xs gs = if x then 1 else 0 := by rw [h]; cases x <;> rfl
 
 /-- As a number, `true` is 1. -/
+theorem bool_nat {x : Bool} (h : a.eval xs gs = if x then 1 else 0) : a.eval xs gs = BitVec.ofNat 64 x.toNat := by rw [h]; cases x <;> rfl
 theorem bool_u64 {x : Bool} (h : a.eval xs gs = if x then 1 else 0) : a.eval xs gs = x.toUInt64.toBitVec := by rw [h]; cases x <;> rfl
 
 /-- What a string says there counts what's at its end too, so that goes off. -/
@@ -408,6 +409,9 @@ theorem Ledger.seeByte {start : Piece bits} {lent : List (Piece bits)} {ws : Lis
 /-- A name that's known by its number has that number. -/
 theorem which_named {α : Type} [Choice α] {b : UInt8} {x : Erased α} (h : which x.out = b.toNat) (ha : a.eval xs gs = BitVec.ofNat 64 b.toNat) :
     a.eval xs gs = BitVec.ofNat 64 (which (Choice.named b x h)) := ha.trans (congrArg (BitVec.ofNat 64) (Choice.which_named h).symm)
+/-- And a `Bool` that's known by its number is that number in a register too. -/
+theorem bool_by {n : UInt64} {x : Erased Bool} (h : x.out.toNat = n.toNat) (ha : a.eval xs gs = n.toBitVec) : a.eval xs gs = if boolBy n x h then 1 else 0 :=
+  bool_from (ha.trans (by rw [boolBy_toNat]; simp))
 /-- **Math:** if a and b hold the numbers of x and y, then a = b ⇔ x = y
 
 **English:** to see if two names are the same, like two days of a week, the code only compares their numbers.
