@@ -4319,7 +4319,7 @@ def loading (s : Now) (v : Expr) (p : Piece') (k : Now → MakeM Expr) (just? : 
               put (← mkEqRhs is) is
             else put n is
     bytes (List.range size) #[] #[]
-  else throwError "So far I can only load numbers of one or eight bytes from a value, and this one has type{indentExpr type}"
+  else throwError "So far I can only load numbers of one, two, four or eight bytes from a value, and this one has type{indentExpr type}"
 
 where
   /-- The value is made of the number `x` by now, so its computed fields are about that one too. -/
