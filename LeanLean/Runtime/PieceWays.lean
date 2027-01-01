@@ -228,6 +228,85 @@ theorem copy_way (s : String.Slice) : s.copy = eachLetter (n := Id) (fun c t => 
       apply String.ext; simp
   rw [all]; simp
 
+/-! ## What comes out of a piece, as a list
+
+The proofs about the two loops below go over this list. No program makes it. -/
+
+/-- **Math:** letters(t, e, i) = t[i] :: letters(t, e, after(i)) if i < e, and otherwise []
+
+**English:** the letters of `t` from byte `i` up to byte `stop`. -/
+def lettersOf (t : String) (stop i : Nat) : List Char := if i < stop then letterAt t i :: lettersOf t stop (afterAt t i) else []
+termination_by stop - i
+decreasing_by have := after_near t i; omega
+
+theorem pushed_letters (t : String) (stop i : Nat) (a : String) : (eachLetter (n := Id) (fun c t => pure (.yield (t.push c))) t stop i a : String).toList = a.toList ++ lettersOf t stop i := by
+  fun_induction lettersOf t stop i generalizing a with
+  | case1 i h ih => rw [eachLetter, ite_eq_left h]; exact (ih _).trans (by simp)
+  | case2 i h => rw [eachLetter, ite_eq_right h]; exact (List.append_nil _).symm
+
+/-- A piece has just these letters. -/
+theorem letters_are (s : String.Slice) : s.copy.toList = lettersOf s.str s.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx := by
+  rw [copy_way, pushed_letters]; rfl
+
+/-- `s.map f`: each letter goes through `f` and then behind what's there already. Lean puts the new letters in the place of the old ones, and when one has a different length, everything behind it moves. -/
+theorem map_letters_way (f : Char → Char) (s : String) : s.map f = eachLetter (n := Id) (fun c t => pure (.yield (t.push (f c)))) s s.utf8ByteSize 0 "" := by
+  have all (t : String) (stop i : Nat) (a : String) : (eachLetter (n := Id) (fun c t => pure (.yield (t.push (f c)))) t stop i a : String).toList = a.toList ++ (lettersOf t stop i).map f := by
+    fun_induction lettersOf t stop i generalizing a with
+    | case1 i h ih => rw [eachLetter, ite_eq_left h]; exact (ih _).trans (by simp)
+    | case2 i h => rw [eachLetter, ite_eq_right h]; exact (List.append_nil _).symm
+  apply String.toList_injective
+  have h := letters_are s.toSlice
+  rw [String.copy_toSlice] at h
+  rw [all, String.toList_map, h]; simp
+
+/-- **Math:** begins(t, p, e, e', i, j) ⟺ p[j, e') is at the front of t[i, e)
+
+**English:** do the letters of `p` from byte `j` on stand at the front of the ones of `t` from byte `i` on? -/
+def beginsWith (t p : String) (stop stop' i j : Nat) : Bool :=
+  if j < stop' then if i < stop then if letterAt t i = letterAt p j then beginsWith t p stop stop' (afterAt t i) (afterAt p j) else false else false else true
+termination_by stop' - j
+decreasing_by have := after_near p j; omega
+
+theorem beginsWith_is (t p : String) (stop stop' i j : Nat) : beginsWith t p stop stop' i j = true ↔ lettersOf p stop' j <+: lettersOf t stop i := by
+  fun_induction beginsWith t p stop stop' i j with
+  | case1 i j h h' e ih => rw [ih, lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_left h', List.cons_prefix_cons, and_iff_right e.symm]
+  | case2 i j h h' e => rw [lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_left h', List.cons_prefix_cons]; exact ⟨nofun, fun k => absurd k.1.symm e⟩
+  | case3 i j h h' => rw [lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_right h', List.prefix_nil]; exact ⟨nofun, nofun⟩
+  | case4 i j h => rw [lettersOf, ite_eq_right h]; exact ⟨fun _ => List.nil_prefix, fun _ => rfl⟩
+
+/-- `s.startsWith p`, where `p` is a string or a piece of one. Lean compares the bytes, and letters that are the same have the same bytes. -/
+theorem startsWith_way (p s : String.Slice) :
+    Pattern.ForwardSliceSearcher.startsWith p s = beginsWith s.str p.str s.endExclusive.offset.byteIdx p.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx p.startInclusive.offset.byteIdx := by
+  show s.startsWith p = _
+  rw [Bool.eq_iff_iff, String.Slice.startsWith_slice_iff, beginsWith_is, letters_are, letters_are]
+
+/-! ## From the last letter to the first -/
+
+/-- Lean's loop over an iterator is the loop over the list of everything that it gives. -/
+theorem list_way {α β : Type} [Iterator α Id β] [Finite α Id] [LawfulMonad n] [i : IteratorLoop α Id n] [LawfulIteratorLoop α Id n] (it : Iter (α := α) β) (f : β → γ → n (ForInStep γ)) (a : γ) :
+    i.forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) it.toIterM a (fun b _ c => do return ⟨← f b c, trivial⟩) = eachIn f it.toList a := by
+  haveI : Internal.LawfulMonadLiftBindFunction (m := Id) (n := n) (fun _ _ g x => g x.run) := ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+  refine (LawfulIteratorLoop.lawful (m := Id) (n := n) (fun _ _ g (x : Id _) => g x.run) γ it.toIterM a _ IteratorLoop.wellFounded_of_finite _).trans ?_
+  refine (Iter.forIn_eq (it := it) (init := a) (f := f)).symm.trans ?_
+  rw [← Iter.forIn_toList]
+  exact each_way f _ a
+
+theorem pushLetters_list (t : String) (stop i : Nat) (cs : Array Char) : (pushLetters t stop i cs).toList = cs.toList ++ lettersOf t stop i := by
+  fun_induction pushLetters t stop i cs with
+  | case1 i cs h ih => rw [ih, lettersOf.eq_def t _ i, ite_eq_left h]; simp
+  | case2 i cs h => rw [lettersOf, ite_eq_right h, List.append_nil]
+
+/-- What Lean goes through for the letters of `s` from the last one on. -/
+abbrev Backwards (s : String.Slice) : Type :=
+  Map (String.Slice.RevPosIterator s) Id Id (fun ⦃_⦄ => monadLift) fun b => (pure ((fun ⟨pos, h⟩ => pos.get h : { p : s.Pos // p ≠ s.endPos } → Char) b) : PostconditionT Id Char)
+
+/-- `for c in s.revChars do …`: all the letters go in an array first, and then it's a loop over that, the other way around. Lean finds the letter before by looking at single bytes. -/
+theorem backwards_way {s : String.Slice} [LawfulMonad n] (f : Char → γ → n (ForInStep γ)) (a : γ) :
+    (IteratorLoop.defaultImplementation : IteratorLoop (Backwards s) Id n).forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) (⟨⟨⟨⟨s.endPos⟩⟩⟩⟩ : IterM (α := Backwards s) Id Char) a (fun b _ c => do return ⟨← f b c, trivial⟩) =
+      eachItem f (pushLetters s.str s.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx #[]).reverse 0 a := by
+  refine (list_way (i := IteratorLoop.defaultImplementation) s.revChars f a).trans ?_
+  rw [String.Slice.toList_revChars, eachItem_is, List.drop_zero, Array.toList_reverse, pushLetters_list, letters_are]; rfl
+
 /-! ## One loop in place of two
 
 `for y in it.map g do …` is `for x in it do …` with `g x` in place of `y`. So what turns one iterator into another doesn't have to be there when the program runs. -/

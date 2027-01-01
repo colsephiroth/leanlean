@@ -129,6 +129,8 @@ initialize reached : IO.Ref (NameMap Bool) ← IO.mkRef {}
 partial def leads (c : Name) : MetaM Bool := do
   let env ← getEnv
   if let some yes := (← reached.get).find? c then if yes || env.contains c then return yes
+  -- Lean's loop over an iterator ends if somebody can show it, and the rules for those loops do. So that's an ordinary function.
+  if [``WellFounded.extrinsicFix, ``WellFounded.extrinsicFix₂, ``WellFounded.extrinsicFix₃].contains c then return false
   if endless env c then reached.modify (·.insert c true); return true
   let some (.defnInfo d) := env.find? c | return false
   -- While it's being looked at, the answer is no. What it calls can lead back here.
