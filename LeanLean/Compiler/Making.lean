@@ -1828,6 +1828,22 @@ def natAsk? (p : Expr) : Option ((Name × Bool) × Expr × Expr) := match p.getA
   | (``Eq, #[.const ``Nat _, a, b]) | (``Ne, #[.const ``Nat _, a, b]) => some ((``natSame_eq, false), a, b)
   | _ => none
 
+/-- **Math:** f(compare(a, b)) = f(lt) if a < b, f(eq) if a = b, and f(gt) if none of these
+
+**English:** `compare` says which of two numbers is smaller. That's the same as asking one question after the other. -/
+theorem compare_asks.{u} {α : Sort u} (f : Ordering → α) (a b : Nat) : f (Ord.compare a b) = if a < b then f .lt else if a = b then f .eq else f .gt := by
+  by_cases h : a < b
+  · rw [ite_eq_left h, Nat.compare_eq_lt.2 h]
+  · rw [ite_eq_right h]; by_cases h' : a = b
+    · rw [ite_eq_left h', Nat.compare_eq_eq.2 h']
+    · rw [ite_eq_right h', Nat.compare_eq_gt.2 (by omega)]
+
+/-- The two numbers in `compare a b`. -/
+def comparing? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``Ord.compare, #[t, _, a, b]) := e.getAppFnArgs | return none
+  unless (← whnfR t).isConstOf ``Nat do return none
+  return if ← isDefEq e (mkApp4 (mkConst ``Ord.compare [0]) (mkConst ``Nat) (mkConst ``instOrdNat) a b) then some (a, b) else none
+
 /-- A question that compares two `Int`s, and the proof that it's the same to ask a function. -/
 def intAsk? (p : Expr) : Option Expr := match p.getAppFnArgs with
   | (``LT.lt, #[.const ``Int _, _, a, b]) => some (mkApp2 (mkConst ``intLess_lt) a b)
@@ -3330,6 +3346,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
     -- A structure with only one thing in it is that thing.
     let (a, whole) ← onlyIn args[i]!
     let put (i : Nat) (z : Expr) := mkAppN f (args.set! i (whole z))
+    -- That becomes two questions, and the numbers in them can stay what they are.
+    if (← comparing? a).isSome then continue
     -- The question speaks of it too, so it changes everywhere.
     let there (i : Nat) (z : Expr) := if q?.isSome then e.replace fun x => if x == a then some z else none else put i z
     match ← mattersFor (← inferType a) with
@@ -3449,6 +3467,12 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       if (← whnfR (← inferType name)).isForall then throwError "So far I can't look at a constructor with a proof in it, like '{n}'."
       return name
     let u ← getLevel (← inferType e)
+    -- What `compare` says of two numbers is two questions about them, and those can be too big for a word.
+    if let some (a, b) ← comparing? major then
+      let f ← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (swap major x)
+      let h := mkAppN (mkConst ``compare_asks [u]) #[← inferType e, f, a, b]
+      let some (_, _, out) := (← inferType h).headBeta.eq? | throwError "no equation"
+      return { e, todo := .again out.headBeta (some h) }
     let asked (x : Expr) : MetaM Expr := do
       let mut out := swap major names.back!
       for (n, i) in names.zipIdx.pop.reverse do

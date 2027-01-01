@@ -6,7 +6,7 @@ Lean's `TreeMap` is a tree where each cell says how many things are in it. After
 `insert`, `balanceLErase` and `balanceRErase` for after an `erase`. Each one only asks what can be wrong at that point, and has every case written out. That's quick, and it's a lot of code: ten ways or more to go on, four times.
 
 Here's one short function for all four of them. It asks which side is too large, turns the tree there, and counts again what's in the new cells. Those are three at most, so counting costs little. Lean's own proofs about tree maps go by way
-of a function like that too, `balanceₘ`, and it says there that the four are the same as that one. So that's most of the proof. Each of these is marked `@[noinline]`, so a program has its code only once for each type of tree. -/
+of a function like that too, `balanceₘ`, and it says there that the four are the same as that one. So that's most of the proof. Most of these are marked `@[noinline]`, so a program has their code only once for each type of tree. -/
 
 open Std.DTreeMap.Internal Std.DTreeMap.Internal.Impl
 
