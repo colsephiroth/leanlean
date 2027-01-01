@@ -1,6 +1,6 @@
 import LeanLean.Machine.Layout
 import LeanLean.Machine.Wide
-import LeanLean.Runtime.Heap
+import LeanLean.Runtime.Alloc.Heap
 import LeanLean.Compiler.Glue
 
 /-! # Layer 5: small steps for looking at a value

@@ -107,13 +107,14 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 
 ## Where everything is
 
-LeanLean is five libraries. Each one only uses the ones above it here, and the build stops if a file does it the other way around. `import LeanLean` gets all five.
+LeanLean is six libraries. Each one only uses the ones above it here, and the build stops if a file does it the other way around. `import LeanLean` gets all six.
 
 | Folder | What's in it |
 | --- | --- |
 | `LeanLean/Lint` | checks on Lean code, for anybody's Lean: something used twice, or an answer that's quietly made up |
 | `LeanLean/Machine` | what a chip and its memory do, and what a claim about machine code means. To know what a claim says, read this one |
-| `LeanLean/Runtime` | what a program needs while it runs: memory, counts, arrays, strings, large numbers and references |
+| `LeanLean/Runtime/Core` | what a program needs while it runs, and what works anywhere: loops, looking at arrays and letters, and arithmetic in registers. No function in here makes a new array, list or string |
+| `LeanLean/Runtime/Alloc` | the rest of that, which needs memory handed to it: the heap, the pool, and making arrays, strings, large numbers and references |
 | `LeanLean/Compiler` | from a Lean function to its machine code, with the proof |
 | `LeanLean/Programs` | whole programs, and the parts of the runtime as finished machine code |
 | `Tests` | the functions that get compiled, their machine code, and wrong code that mustn't get through |
@@ -125,6 +126,12 @@ LeanLean is five libraries. Each one only uses the ones above it here, and the b
 | [`explorer`](explorer/README.md) | makes a page for each function and claim, with its proof step by step |
 | [`site`](site/README.md) | the website and its [map](https://leanlean.fillinger.xyz/#map) |
 | `.memory-graph` | [what we learned](CONTRIBUTING.md#whats-known-already) on the way |
+
+`import LeanLean.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:
+
+- **System:** what needs a system underneath, like Linux. It starts with printing and files, and goes on top of Alloc.
+- **Basics:** what most programs want and Lean doesn't have, so that nobody has to care about the details.
+- **Extras:** bigger jobs, like reading a web page. Extras may use Basics, and never the other way around.
 
 In the libraries and in `Tests`, folders called `X86`, `Arm` and `Wasm` are about one kind of computer. Each Lean file says at its top what it's for, and this lists the first line of each:
 

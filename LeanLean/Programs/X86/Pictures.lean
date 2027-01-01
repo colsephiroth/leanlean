@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Steps
+import LeanLean.Runtime.Alloc.Steps
 import LeanLean.Programs.Pool.Code
 import LeanLean.Programs.X86.Start
 

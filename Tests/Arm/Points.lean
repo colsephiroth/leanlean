@@ -1,5 +1,5 @@
 import Tests.Points
-import LeanLean.Compiler.PointCode
+import LeanLean.Programs.Points
 import LeanLean.Compiler.Making
 import LeanLean.Programs.Pool.Arm
 

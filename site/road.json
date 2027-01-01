@@ -150,19 +150,6 @@
    ]
   },
   {
-   "id": "libraries",
-   "name": "Core, alloc and std",
-   "full": "Three libraries for what runs: core, alloc and std",
-   "stop": "check",
-   "step": 6,
-   "needs": [],
-   "size": "medium",
-   "what": "What a program needs while it runs is one library today, `Runtime`. Rust cuts the same thing in three. Core works anywhere, alloc needs memory handed to it, and std needs a system underneath, like Linux. With a library for each, the build stops if a file in core uses one of the others.",
-   "found": "Printing and files bring most of what goes in std, so the best time is right before them. Files move, so it should also be a day without a large open pull request.",
-   "code": "-- a sketch, it isn't there yet\ndef libraries : List Name :=\n  [`LeanLean.Lint,\n   `LeanLean.Machine,\n   `LeanLean.Runtime.Core,\n   `LeanLean.Runtime.Alloc,\n   `LeanLean.Runtime.Std,\n   `LeanLean.Compiler,\n   `LeanLean.Programs]",
-   "math": "Lint < Machine < Core < Alloc < Std < Compiler < Programs\n\nIf a file in A imports one in B, then B ≤ A."
-  },
-  {
    "id": "acts",
    "name": "What got done, in which order",
    "full": "Which things got done, and in which order",
@@ -387,7 +374,7 @@
  ],
  "later": {
   "name": "For later",
-  "says": "Lean itself compiles without these. Most of them are about making the code faster, and one is for building things like a web server or a browser.",
+  "says": "Lean itself compiles without these. Most of them are about making the code faster, and two are for building things like a web server or a browser.",
   "pieces": [
    {
     "id": "counts",
@@ -465,8 +452,8 @@
    },
    {
     "id": "levels",
-    "name": "Core, alloc or std?",
-    "full": "Core, alloc or std: the level of each function, with a proof",
+    "name": "Core, alloc or system?",
+    "full": "Core, alloc or system: the level of each function, with a proof",
     "needs": [
      "acts"
     ],
@@ -474,18 +461,29 @@
     "what": "Some functions need only registers and the stack. Others need new memory, or a system underneath that prints and opens files. The compiler can work out which it is, for each function. Somebody could also ask for a level, and then the build stops if the function needs more.",
     "found": "In Rust, whoever writes a library picks the level for all of it. Here people write ordinary Lean, and it's the claim about the machine code that shows if a function needs memory. So two of the three levels only have to be read off there. It's in this row because Lean itself compiles without it.",
     "code": "-- a sketch, it isn't there yet\n@[promise core]\ndef sum (xs : @& Array UInt64) :\n    UInt64 := Id.run do\n  let mut sum := 0\n  for x in xs do\n    sum := sum.wrappingAdd x\n  return sum",
-    "math": "core < alloc < std\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
+    "math": "core < alloc < system\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
    },
    {
-    "id": "kit",
-    "name": "Kit, a fourth library",
-    "full": "Kit: a fourth library, for useful things that Lean doesn't have",
+    "id": "basics",
+    "name": "Basics, for most programs",
+    "full": "Basics: a small library that most programs can use",
     "needs": [
      "print"
     ],
     "size": "medium",
-    "what": "Core, alloc and std are what compiled code needs while it runs. Kit is a fourth library on top of them. It has what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import, and nothing in LeanLean depends on it.",
-    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Kit when one of our own programs uses it.",
+    "what": "Some programs don't want to care about the details, like how a file gets read line by line. Basics is a small library for what most of them need and Lean doesn't have, each thing with its proofs. It's ordinary Lean that anybody can import.",
+    "found": "Go has one standard library for nearly everything. Ours is in two parts: Basics is small, and Extras has the bigger jobs. Extras may use Basics, and never the other way around."
+   },
+   {
+    "id": "extras",
+    "name": "Extras, for bigger jobs",
+    "full": "Extras: a library for bigger jobs that Lean doesn't have",
+    "needs": [
+     "print"
+    ],
+    "size": "medium",
+    "what": "Core, Alloc and System are what compiled code needs while it runs. Extras is for what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import. It may use Basics, and nothing in LeanLean depends on it.",
+    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Extras when one of our own programs uses it.",
     "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
     "math": "read(write(p)) = p, for every page p that can be written as HTML"
    }

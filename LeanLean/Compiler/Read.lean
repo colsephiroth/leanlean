@@ -3,17 +3,17 @@ import LeanLean.Compiler.Code
 import LeanLean.Compiler.C
 import LeanLean.Compiler.Real
 import LeanLean.Compiler.Glue
-import LeanLean.Runtime.Loop
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Core.Loop
+import LeanLean.Runtime.Alloc.New
 import LeanLean.Compiler.Look
-import LeanLean.Runtime.Same
-import LeanLean.Runtime.Letters
+import LeanLean.Runtime.Core.Same
+import LeanLean.Runtime.Core.Letters
 import LeanLean.Compiler.Describe
 import LeanLean.Lint.Rules
 import LeanLean.Compiler.Functions
 import LeanLean.Compiler.Speaks
 import LeanLean.Compiler.Defaults
-import LeanLean.Compiler.PointMath
+import LeanLean.Runtime.Core.PointMath
 import LeanLean.Machine.X86.Target
 import Lean
 
@@ -256,7 +256,7 @@ def isSetting (c : Name) : Bool := c == sizeOfUSize || c == usualPoints
 
 /-! ## Numbers with a decimal point -/
 
-/-- Lean's own functions that calculate with them. Each one is a little function in machine code, and `PointCode.lean` proves that those are right. -/
+/-- Lean's own functions that calculate with them. Each one is a little function in machine code, and `Programs/Points.lean` proves that those are right. -/
 def pointSteps : List Name := [``Float.add, ``Float.sub, ``Float.mul, ``Float.div, ``Float.sqrt, ``Float.lt, ``Float.le, ``Float.beq, ``Point.fromSigned,
   ``UInt64.toFloat, ``UInt32.toFloat, ``UInt16.toFloat, ``UInt8.toFloat, ``Float.ofNat, ``Float.minimum, ``Float.minimumNumber, ``Float.maximum, ``Float.maximumNumber]
 /-- These are little functions too, but they only look at the bits. So they're the same on every chip. -/
@@ -2965,7 +2965,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
   let r ← read
   let some callee := r.backend.callee? (← getEnv) f |
     if pointSteps.contains f && !r.backend.names.isAnonymous then throwError "So far I can't calculate with numbers with a decimal point on {r.backend.name}."
-    if pointSteps.contains f || pointLooks.contains f then throwError "The code for '{f}' comes with LeanLean.Compiler.PointCode, so import that, or all of LeanLean."
+    if pointSteps.contains f || pointLooks.contains f then throwError "The code for '{f}' comes with LeanLean.Programs.Points, so import that, or all of LeanLean."
     if ← callsItself f then throwError "'{f}' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
     throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do

@@ -584,8 +584,8 @@
     }
    ],
    "on": [
-    "LeanLean/Compiler/PointCode.lean",
-    "LeanLean/Compiler/PointMath.lean"
+    "LeanLean/Programs/Points.lean",
+    "LeanLean/Runtime/Core/PointMath.lean"
    ],
    "tried": [
     "Tests/Points.lean | def largerRoot",
@@ -714,7 +714,7 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/Loop.lean"
+    "LeanLean/Runtime/Core/Loop.lean"
    ],
    "tried": [
     "Tests/Functions.lean | def gcd",
@@ -774,7 +774,7 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/Ends.lean",
+    "LeanLean/Compiler/Ends.lean",
     "LeanLean/Compiler/Within.lean"
    ],
    "tried": [
@@ -995,7 +995,7 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/New.lean | LeanLean.Runs",
+    "LeanLean/Runtime/Alloc/New.lean | LeanLean.Runs",
     "LeanLean/Compiler/ReadNew.lean"
    ],
    "tried": [
@@ -1059,7 +1059,7 @@
     "LeanLean.Heap.new.arm.compiled"
    ],
    "on": [
-    "LeanLean/Runtime/Heap.lean | theorem new_works",
+    "LeanLean/Runtime/Alloc/Heap.lean | theorem new_works",
     "LeanLean/Programs/Heap/Code.lean",
     "LeanLean/Programs/Heap/Arm.lean"
    ],
@@ -1215,11 +1215,11 @@
    ],
    "on": [
     "LeanLean/Machine/Counts.lean",
-    "LeanLean/Runtime/Books.lean",
-    "LeanLean/Runtime/Pool.lean",
-    "LeanLean/Runtime/LetGo.lean",
-    "LeanLean/Runtime/Cells.lean",
-    "LeanLean/Runtime/Steps.lean | def Makes",
+    "LeanLean/Runtime/Alloc/Books.lean",
+    "LeanLean/Runtime/Alloc/Pool.lean",
+    "LeanLean/Runtime/Alloc/LetGo.lean",
+    "LeanLean/Runtime/Alloc/Cells.lean",
+    "LeanLean/Runtime/Alloc/Steps.lean | def Makes",
     "LeanLean/Compiler/PoolCode.lean",
     "LeanLean/Compiler/Making.lean",
     "LeanLean/Compiler/LeansData.lean",
@@ -1435,7 +1435,7 @@
    "goal": "Lean finds nearly everything about a program in hash maps: names, definitions, and what it has worked out before.",
    "gap": "So far the keys can be numbers. For a `String` or a `Name`, Lean works out the hash in C. The claim for a loop over a map counts far too much memory, because it can't know who else has the map.",
    "on": [
-    "LeanLean/Runtime/Maps.lean"
+    "LeanLean/Runtime/Alloc/Maps.lean"
    ],
    "tried": [
     "Tests/Maps.lean",
@@ -1495,8 +1495,8 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/New.lean | def make",
-    "LeanLean/Runtime/Steps.lean | def MakesNew"
+    "LeanLean/Runtime/Alloc/New.lean | def make",
+    "LeanLean/Runtime/Alloc/Steps.lean | def MakesNew"
    ],
    "tried": [
     "Tests/X86/Catching.lean",
@@ -1561,7 +1561,7 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/Same.lean",
+    "LeanLean/Runtime/Core/Same.lean",
     "LeanLean/Programs/Rows.lean"
    ],
    "tried": [
@@ -1623,12 +1623,13 @@
     "LeanLean.leanCounts.newRow.compiled"
    ],
    "on": [
-    "LeanLean/Runtime/RowRoom.lean",
-    "LeanLean/Runtime/RowCopy.lean",
-    "LeanLean/Runtime/RowOwn.lean",
-    "LeanLean/Runtime/RowOps.lean",
-    "LeanLean/Runtime/RowMade.lean",
-    "LeanLean/Runtime/RowWays.lean"
+    "LeanLean/Runtime/Core/RowRoom.lean",
+    "LeanLean/Runtime/Alloc/RowCopy.lean",
+    "LeanLean/Runtime/Alloc/RowOwn.lean",
+    "LeanLean/Runtime/Alloc/RowOps.lean",
+    "LeanLean/Compiler/RowMade.lean",
+    "LeanLean/Runtime/Core/RowWays.lean",
+    "LeanLean/Runtime/Alloc/RowFill.lean"
    ],
    "tried": [
     "Tests/Arrays.lean",
@@ -1686,10 +1687,11 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/IterWays.lean",
-    "LeanLean/Runtime/MoreIters.lean",
-    "LeanLean/Runtime/TextWays.lean",
-    "LeanLean/Runtime/PieceWays.lean"
+    "LeanLean/Runtime/Core/IterWays.lean",
+    "LeanLean/Runtime/Core/MoreIters.lean",
+    "LeanLean/Runtime/Core/TextWays.lean",
+    "LeanLean/Runtime/Core/PieceWays.lean",
+    "LeanLean/Runtime/Alloc/IterFill.lean"
    ],
    "tried": [
     "Tests/Iters.lean",
@@ -1753,12 +1755,13 @@
     "LeanLean.leanCounts.appendText.compiled"
    ],
    "on": [
-    "LeanLean/Runtime/Text.lean",
-    "LeanLean/Runtime/TextMore.lean",
-    "LeanLean/Runtime/TextMade.lean",
-    "LeanLean/Runtime/Letters.lean",
-    "LeanLean/Runtime/LetterMade.lean",
-    "LeanLean/Runtime/LetterText.lean"
+    "LeanLean/Runtime/Alloc/Text.lean",
+    "LeanLean/Runtime/Alloc/TextMore.lean",
+    "LeanLean/Runtime/Alloc/TextMade.lean",
+    "LeanLean/Runtime/Core/Letters.lean",
+    "LeanLean/Runtime/Alloc/LetterMade.lean",
+    "LeanLean/Runtime/Alloc/LetterText.lean",
+    "LeanLean/Runtime/Alloc/TextFill.lean"
    ],
    "tried": [
     "Tests/Texts.lean",
@@ -1832,15 +1835,15 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/BigMath.lean",
-    "LeanLean/Runtime/Big.lean",
-    "LeanLean/Runtime/BigSum.lean",
-    "LeanLean/Runtime/BigTimes.lean",
-    "LeanLean/Runtime/BigDivide.lean",
-    "LeanLean/Runtime/BigBits.lean",
-    "LeanLean/Runtime/BigText.lean",
-    "LeanLean/Runtime/BigMade.lean",
-    "LeanLean/Runtime/BigSteps.lean",
+    "LeanLean/Runtime/Core/BigMath.lean",
+    "LeanLean/Runtime/Alloc/Big.lean",
+    "LeanLean/Runtime/Alloc/BigSum.lean",
+    "LeanLean/Runtime/Alloc/BigTimes.lean",
+    "LeanLean/Runtime/Alloc/BigDivide.lean",
+    "LeanLean/Runtime/Alloc/BigBits.lean",
+    "LeanLean/Runtime/Alloc/BigText.lean",
+    "LeanLean/Runtime/Alloc/BigMade.lean",
+    "LeanLean/Runtime/Alloc/BigSteps.lean",
     "LeanLean/Programs/Pool/Digits.lean",
     "LeanLean/Programs/Pool/DigitsArm.lean"
    ],
@@ -1933,8 +1936,9 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/Whole.lean",
-    "LeanLean/Runtime/BigInt.lean",
+    "LeanLean/Runtime/Alloc/Whole.lean",
+    "LeanLean/Runtime/Core/Signed.lean",
+    "LeanLean/Runtime/Alloc/BigInt.lean",
     "LeanLean/Programs/Pool/Ints.lean",
     "LeanLean/Programs/Pool/IntsArm.lean",
     "LeanLean/Programs/Pool/Whole.lean",
@@ -2119,7 +2123,7 @@
    ],
    "on": [
     "LeanLean/Machine/Layout.lean | instance {ε σ α : Type} [MadeOf ε] [MadeOf α] : MadeOf (EST.Out ε σ α)",
-    "LeanLean/Runtime/RowWays.lean | theorem each_way"
+    "LeanLean/Runtime/Core/RowWays.lean | theorem each_way"
    ],
    "tried": [
     "Tests/WithIO.lean",
@@ -2164,9 +2168,9 @@
     }
    ],
    "on": [
-    "LeanLean/Runtime/Refs.lean",
+    "LeanLean/Runtime/Alloc/Refs.lean",
     "LeanLean/Machine/Doing.lean",
-    "LeanLean/Runtime/Doings.lean",
+    "LeanLean/Compiler/Doings.lean",
     "LeanLean/Compiler/Does.lean",
     "LeanLean/Compiler/FunctionsOn.lean"
    ],
@@ -2694,7 +2698,7 @@
    "gap": "Functions that answer with lists or text need a look of their own.",
    "on": [
     "LeanLean/Machine/Permission.lean | one : ∀ {x y : α}",
-    "LeanLean/Runtime/Heap.lean | class CanFail.Tells",
+    "LeanLean/Runtime/Alloc/Heap.lean | class CanFail.Tells",
     "LeanLean/Machine/X86/Program.lean | structure Prints"
    ],
    "kids": [

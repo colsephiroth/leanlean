@@ -10,6 +10,9 @@ import LeanLean.Compiler.X86.Code
 import LeanLean.Compiler.Arm.Straight
 import LeanLean.Compiler.Arm.Code
 import LeanLean.Compiler.Glue
+import LeanLean.Compiler.RowMade
+import LeanLean.Compiler.Doings
+import LeanLean.Compiler.Ends
 import LeanLean.Compiler.Quick
 import LeanLean.Compiler.Real
 import LeanLean.Compiler.X86.Real
@@ -25,11 +28,9 @@ import LeanLean.Compiler.Describe
 import LeanLean.Compiler.C
 import LeanLean.Compiler.Cost
 import LeanLean.Compiler.LeansData
-import LeanLean.Compiler.PointMath
 import LeanLean.Compiler.Read
 import LeanLean.Compiler.ReadNew
 import LeanLean.Compiler.Compile
-import LeanLean.Compiler.PointCode
 import LeanLean.Compiler.ReadBack
 import LeanLean.Compiler.Trusts
 import LeanLean.Compiler.Does

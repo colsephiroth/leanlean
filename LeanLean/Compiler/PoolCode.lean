@@ -1,11 +1,11 @@
-import LeanLean.Runtime.RowOps
-import LeanLean.Runtime.Refs
-import LeanLean.Runtime.TextMade
-import LeanLean.Runtime.LetterMade
-import LeanLean.Runtime.LetterText
-import LeanLean.Runtime.BigMade
-import LeanLean.Runtime.BigBits
-import LeanLean.Runtime.BigInt
+import LeanLean.Runtime.Alloc.RowOps
+import LeanLean.Runtime.Alloc.Refs
+import LeanLean.Runtime.Alloc.TextMade
+import LeanLean.Runtime.Alloc.LetterMade
+import LeanLean.Runtime.Alloc.LetterText
+import LeanLean.Runtime.Alloc.BigMade
+import LeanLean.Runtime.Alloc.BigBits
+import LeanLean.Runtime.Alloc.BigInt
 import LeanLean.Compiler.Compile
 
 /-! # Layer 5: the pool's functions, for one way to put cells in memory
