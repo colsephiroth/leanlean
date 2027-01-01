@@ -1099,9 +1099,9 @@ def partsInside (s : Now) (v : Expr) : Array Piece' := Id.run do
   return out
 def inside (s : Now) (v : Expr) : Array Expr := (s.partsInside v).map (·.v)
 
-/-- Is `v` still in a cell, and is there a word for it in there? Where registers ran out, that cell can be in another one. -/
+/-- Is `v` still in a cell, and is there a word for it in there? Where registers ran out, that cell can be in another one. Once it's out of there, it isn't, also if the cell in between is still in the first one. -/
 def isIn (s : Now) (v : Expr) : Bool :=
-  s.closed.any fun (_, p) => p.role == .linked && (p.v == v || s.packs && (s.partsInside p.v).any fun p => p.role == .linked && p.v == v)
+  !s.has.any (fun | .value u .. => u == v | _ => false) && s.closed.any fun (_, p) => p.role == .linked && (p.v == v || s.packs && (s.partsInside p.v).any fun p => p.role == .linked && p.v == v)
 
 /-- Is `v` in `e`, or something that's in a cell in the cell of `v`, and nowhere else? This is only for when registers ran out. With `values`, the small numbers in there don't count. -/
 def leadsTo (s : Now) (v e : Expr) (values : Bool := false) : Bool :=
@@ -6468,8 +6468,9 @@ where
     let n ← m.way.room kinds
     if s.has.any fun h => match h with | .room _ k _ => k == n | _ => false then return none
     for k in s.known do
-      let some (_, _, parts) := k.now? | continue
-      if k.free || k.real?.isNone || mentions k.v s.cur then continue
+      let some (now, _, parts) := k.now? | continue
+      -- If it gets put together again later, as in `| r@(node ..) => … r …`, that's still the same one, so its cell stays as it is.
+      if k.free || k.real?.isNone || mentions k.v s.cur || (s.cur.find? (· == now)).isSome then continue
       unless s.has.any (fun | .value v .. => v == k.v | _ => false) && parts.any (fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v))) do continue
       if (← m.way.room (parts.toList.filterMap (·.role.kind?))) == n then return some k.v
     return none
