@@ -1033,6 +1033,7 @@ compile_def Task.turn
 
 - **Math:** freeDays(ds) = [d : d ∈ ds, d ∈ {sat, sun}], and turn(day, done, what) = (day, ¬done, what)
 - **English:** a program only has the number of a day, from 0 to 6. In a list, that number sits in the word. In a `Task`, the day and the `Bool` take one box each, behind the link to the text. A structure with only one number in it, like `structure Meters where value : Nat`, is just that number. And a type with a second name, like `def Mark := Day × Bool`, works like the first one.
+- **Many answers:** a copy like `{ s with depth := 5 }` takes each `Bool` from one cell to the next as the number that it is, and asks nothing. So the settings of a program can have as many of them as they like. In `Meta.withReducible k`, there are 17.
 
 **A `match` that looks at more than a constructor.** A pattern can also have a letter or a number written in it, and it can keep a proof of what it found:
 
@@ -1257,7 +1258,7 @@ This is what works so far:
 
 - **One step:** `#[]`, `#[x, y]`, `push`, `popIfAny`, `set`, `swap`, `setIfInBounds`, `xs[i]`, `xs[i]?`, `getD`, `size` and `back?`.
 - **Loops:** `for x in xs`, `for i in [a:b]` and `for i in [a:b:s]`, which goes up by `s`, also with `break`, `continue` and `return`.
-- **All at once:** `map`, `filter`, `filterMap`, `foldl`, `foldr`, `any`, `all`, `++`, `reverse`, `extract`, `Array.replicate`, `Array.range`, `toList` and `List.toArray`.
+- **All at once:** `map`, `mapIdx`, `zipIdx`, `filter`, `filterMap`, `foldl`, `foldr`, `any`, `all`, `++`, `reverse`, `extract`, `Array.replicate`, `Array.range`, `toList` and `List.toArray`.
 - **What can be in there:** anything that a function can make, like other arrays, lists and types of your own. An array can also be a part of one of those.
 
 Lean's own `map` or `reverse` is written with proofs in every step, and that's hard to turn into code. So for each of them there's a plain loop in `RowWays.lean`, with a proof that it's the same function. `compile_def` uses that proof, and nobody has to trust the loop:
@@ -1274,7 +1275,7 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 - Making a `ByteArray`.
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
-- Taking one out in the middle or putting one in there, going through two arrays at once with `zip`, and Lean's own `qsort`.
+- Putting one in the middle with `insertIdx`, `mapFinIdx`, where the function also gets the proof that the place is in range, and Lean's own `qsort`.
 
 ## Making strings
 

@@ -83,6 +83,7 @@ import Tests.X86.Circles
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Along
+import Tests.X86.Settings
 import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.WidthsClaims
@@ -144,6 +145,7 @@ import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Along
+import Tests.Arm.Settings
 import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing

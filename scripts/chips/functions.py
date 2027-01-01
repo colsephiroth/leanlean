@@ -1421,9 +1421,14 @@ def plain(x):
 WIDE_INSIDE = {"in usize": USIZE, "in float": 8, "in word": 8}
 
 
+def is_inside(kind):
+    """Is this a number in the cell itself, and not a link?"""
+    return isinstance(kind, str) and kind.startswith("in ")
+
+
 def places_inside(kinds):
     """Which parts are numbers in the cell itself, in the order that they have in memory, and how many boxes each one has."""
-    return [(i, 8 if kinds[i] in WIDE_INSIDE else 1) for i in sorted((i for i, k in enumerate(kinds) if k.startswith("in ")), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
+    return [(i, 8 if kinds[i] in WIDE_INSIDE else 1) for i in sorted((i for i, k in enumerate(kinds) if is_inside(k)), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
 
 
 def build(kind, x, known):
@@ -1481,9 +1486,11 @@ def build(kind, x, known):
     elif kind[0] == "cell":
         # What's "in" the cell is behind the links. The rest of the last eight boxes can be anything.
         inside = b"".join(x[i].to_bytes(n, "little") for i, n in places_inside(kind[1:]))
-        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not k.startswith("in ")], inside + random.randbytes(-len(inside) % 8))
+        out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8))
     elif kind[0] == "made":
-        out = Cell(x[0], [build(k, y, known) for k, y in zip(TYPES[kind[1]][x[0]], x[1:], strict=True)]) if x[1:] else bare(x[0])
+        kinds = TYPES[kind[1]][x[0]]
+        inside = b"".join(x[1 + i].to_bytes(n, "little") for i, n in places_inside(kinds))
+        out = Cell(x[0], [build(k, y, known) for k, y in zip(kinds, x[1:], strict=True) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8)) if x[1:] else bare(x[0])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
@@ -1499,6 +1506,9 @@ FORMULA, POWER, PRODUCT, SUM = [("made", t) for t in ("formula", "power", "produ
 TYPES = {"formula": [["int"], ["nat"], ["int"], ["nat"], [FORMULA], [FORMULA] * 2, [FORMULA] * 2, [FORMULA] * 2, [FORMULA, "nat"]],
          "power": [["nat", "nat"]], "product": [[], [POWER, PRODUCT]], "sum": [["int"], ["int", PRODUCT, SUM]]}
 
+# One of our own: a number, and in the second constructor many answers too.
+RULE = ("made", "rule")
+TYPES["rule"] = [["nat"], ["nat", *["in answer"] * 12]]
 # Lean's own types for errors: the ones of `IO`, where only a `userError` comes up here, and the ones of `CoreM`, with the place that Lean is at and a message. Then an error of our own, and something that can be one of four things.
 IO_ERROR, EXCEPTION, MESSAGE, TEXT_AND_MORE, FORMAT, OOPS, THING = [("made", t) for t in ("io error", "exception", "message", "text and more", "format", "oops", "thing")]
 TYPES |= {"io error": [[]] * 18 + [["text"]], "exception": [["any", MESSAGE]], "message": [[TEXT_AND_MORE]], "text and more": [[FORMAT, "any"]], "format": [[]] * 3 + [["text"]],
@@ -1598,13 +1608,13 @@ class Pool:
         if kind[0] == "pair":
             return tuple(self.read(k, link(i)) for i, k in enumerate(kind[1:]))
         if kind[0] == "cell":
-            links = sum(not k.startswith("in ") for k in kind[1:])
+            links = sum(not is_inside(k) for k in kind[1:])
             at_, inside = w + 8 + 8 * links, {}
             for i, n in places_inside(kind[1:]):
                 inside[i], at_ = self.word(at_, n), at_ + n
             i, out = 0, []
             for j, k in enumerate(kind[1:]):
-                if k.startswith("in "):
+                if is_inside(k):
                     out.append(Bits(inside[j]) if k == "in float" else inside[j])
                 else:
                     out, i = out + [self.read(k, link(i))], i + 1
@@ -1620,7 +1630,11 @@ class Pool:
         if kind[0] == "made":
             # A type of its own. A constructor with nothing in it is only its number.
             tag = w // 2 if w % 2 == 1 else self.word(w + 7, 1)
-            return tag, *(self.read(k, link(i)) for i, k in enumerate(TYPES[kind[1]][tag]))
+            kinds = TYPES[kind[1]][tag]
+            links = [k for k in kinds if k != "in answer"]
+            inside = iter(self.word(w + 8 + 8 * len(links) + i, 1) for i in range(len(kinds) - len(links)))
+            words = iter(map(link, range(len(links))))
+            return tag, *(next(inside) if k == "in answer" else self.read(k, next(words)) for k in kinds)
         if kind[0] == "plain":
             # What comes of an `ST` or a `BaseIO`: that's only the answer, so there's no cell around it.
             return self.read(kind[1], w)
@@ -1960,6 +1974,9 @@ TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
 READING, READING_SIZE, FLOATS = ("cell", "in float", "nat", "in usize", "in answer", "in word"), 48, ("list", "float")
 SLICE = ("cell", "text", "nat", "nat")
+# Settings with many answers in them, and ones with some of each kind.
+MANY, MANY_SIZE = ("cell", "nat", NATS, *["in answer"] * 17), 48
+SETTINGS, SETTINGS_SIZE = ("cell", "nat", "in day", "in answer", "in answer", "in word", NATS), 40
 OF_NINE, OF_NINE_SIZE = ("cell", *["nat"] * 8, "text"), 80
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
@@ -2219,6 +2236,9 @@ MAKES = {
     "lookUp": ([ARRAY, "nat"], ("option", "nat"), lambda xs, i: (xs[i],) if i < len(xs) else None, lambda xs, i: 16, None),
     "lastOne": ([ARRAY], ("option", "nat"), lambda xs: (xs[-1],) if xs else None, lambda xs: 16, None),
     "halves": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: [x // 2 for x in xs], lambda xs: room_for(0) + pushes(len(xs)) + BOX * len(xs), None),
+    "numbered": ([ARRAY, "nat"], ("array", ("pair", "nat", "nat")), lambda xs, k: [(x, k + i) for i, x in enumerate(xs)],
+                 lambda xs, k: room_for(0) + pushes(len(xs)) + CONS * len(xs) + sum(sum_room(k, i) for i in range(len(xs))), None),
+    "byPlace": ([ARRAY], ARRAY, lambda xs: [i + x for i, x in enumerate(xs)], lambda xs: room_for(0) + pushes(len(xs)) + sum(sum_room(i, x) for i, x in enumerate(xs)), None),
     "behind": ([ARRAY] * 2, ARRAY, lambda xs, ys: xs + ys, lambda xs, ys: pushes(len(ys), len(xs)), None),
     "turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
     "big": ([ARRAY, "nat"], ARRAY, lambda xs, k: [x for x in xs if x > k], lambda xs, k: room_for(0) + pushes(len(xs)), None),
@@ -2352,6 +2372,23 @@ MAKES = {
 
 
 NOT_IN_MAKING = {"refund", "Values.noMark", "forget", "leaveIt", "next"}
+
+
+# Copies of settings. With somebody else around, the whole cell is new.
+MAKES |= {
+    "Settings.deeper": ([MANY], MANY, lambda s: (s[0] + 1, *s[1:]), lambda s: MANY_SIZE + adds([s[0]], 1), lambda s: adds([s[0]], 1)),
+    "Settings.noNames": ([MANY], MANY, lambda s: (s[0], [], *s[2:]), lambda s: MANY_SIZE, 0),
+    "Settings.turned": ([MANY], MANY, lambda s: (*s[:2], s[18], *s[3:10], 1 - s[10], *s[11:18], s[2]), lambda s: MANY_SIZE, 0),
+    "Settings.which": ([MANY], NATS, lambda s: s[1] if s[2] else [] if s[18] else [s[0]], lambda s: CONS, None),
+    "Settings.ask": ([SETTINGS], SETTINGS, lambda s: (*s[:2], 1 - s[2], s[2], *s[4:]), lambda s: SETTINGS_SIZE, 0),
+    "Settings.withKey": ([SETTINGS, "bare word", "answer"], SETTINGS, lambda s, k, a: (*s[:2], a, s[3], k, s[5]), lambda s, k, a: SETTINGS_SIZE, 0),
+    "Settings.inMode": ([SETTINGS, "bare day"], SETTINGS, lambda s, m: (s[0], m, *s[2:]), lambda s, m: SETTINGS_SIZE, 0),
+    "Settings.switchOff": ([SETTINGS], SETTINGS, lambda s: (s[0], 0, *s[2:]), lambda s: SETTINGS_SIZE, 0),
+    "Settings.swapped": ([("cell", "in answer", "in answer")], ("cell", "in answer", "in answer"), lambda b: b[::-1], lambda b: 16, 0),
+    "Settings.later": ([RULE], RULE, lambda r: (r[0], r[1] + r[0], *r[2:]), lambda r: 32 + adds([r[1]], 1), lambda r: adds([r[1]], 1) if r[0] else 0),
+    "Settings.fresh": (["answer", "bare answer", NATS], SETTINGS, lambda a, b, ns: (1, 7 - 1, a, b, 7, ns), lambda a, b, ns: SETTINGS_SIZE, None),
+    "Settings.answers": ([SETTINGS], ANSWERS, lambda s: [s[2], s[3], s[2] & s[3]], lambda s: 3 * CONS, None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Settings.")}
 
 
 # Functions to hand over: what each one remembers, what it does, and how much new memory a call can take. While a test runs, `ADDRESSES` says where the code of each one is.
@@ -2677,6 +2714,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "in word": anything, "in usize": anything, "float": a_float, "in float": a_float, "bare float": lambda: usual(a_float()), "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")}, "four": FOUR, "two": TWO, "bare two": TWO,
+            RULE: lambda: random.choice([(0, some("nat")), (1, some("nat"), *random.choices([0, 1], k=12))]),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -3442,6 +3480,17 @@ def in_meta(r, x, *_settings_and_states):
     return xs
 
 
+# Which part of the settings of `MetaM` says that Lean is looking for an instance.
+IN_CLASSES = 9
+
+
+def if_in_classes(r, x, settings, *_more):
+    took(48)
+    xs = r.it
+    r.it = [x] + xs if settings[IN_CLASSES] else xs
+    return xs
+
+
 def act(f, *xs):
     """Call one of those. If it wants several things, it gets a new cell with all of them, and an error comes in one too."""
     CALLED[f[0]] += 1
@@ -3450,7 +3499,7 @@ def act(f, *xs):
 
 
 # Functions to hand over that change a reference: which one they remember, if any, and what they do.
-ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta)}
+ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta), "ifInClasses": (LISTED, if_in_classes)}
 
 
 def between(f, r):
@@ -3513,6 +3562,11 @@ def one_after_the_other(a, b, x, *meta):
     return xs + act(b, x + 1, *meta)
 
 
+def in_classes(f, x, settings, *more):
+    took(72 + 64)
+    return act(f, x, (*settings[:IN_CLASSES], 1, *settings[IN_CLASSES + 1:]), *more)
+
+
 # What gets one of those, or makes a new one: what it gets, with the name of what fits for each function that it wants, what the answer is, and what it does.
 ACTING = {
     "feed": (["bump", NUMBERED], ("plain", "nat"), lambda f, r: act(f, r.it)),
@@ -3527,7 +3581,8 @@ ACTING = {
     "nested": (["addTo", NUMBERED, "few"], ("plain", "nat"), lambda f, r, n: nested_acts(lambda x: act(f, x), r, n) or 0),
     "nest": ([NUMBERED, "few"], ("plain", "nat"), lambda r, n: nested_acts(lambda x: set_to(r, x + n), r, n) or took(96) or 0),
     "onEach": (["inCore", NATS, *CORE], ("out", EXCEPTION, "nat"), on_each),
-    "oneAfterTheOther": (["inMeta", "inMeta", "nat", *META], ("out", EXCEPTION, NATS), one_after_the_other)}
+    "oneAfterTheOther": (["inMeta", "inMeta", "nat", *META], ("out", EXCEPTION, NATS), one_after_the_other),
+    "inClasses": (["ifInClasses", "nat", *META], ("out", EXCEPTION, NATS), in_classes)}
 
 
 def check_acting(codes, without, call, beside, blocks_memory, now, same_memory, on):

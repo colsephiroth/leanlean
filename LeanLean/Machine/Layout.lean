@@ -130,6 +130,15 @@ noncomputable def Choice.named {α : Type} [Choice α] (n : UInt8) (x : Erased �
 theorem Choice.named_is {α : Type} [Choice α] {x : α} {n : UInt8} (h : which x = n.toNat) : x = named n (.mk x) (by rw [Erased.out_mk]; exact h) := (Erased.out_mk x).symm
 theorem Choice.which_named {α : Type} [Choice α] {n : UInt8} {x : Erased α} (h : which x.out = n.toNat) : which (named n x h) = n.toNat := h
 attribute [irreducible] Choice.named
+
+/-- `x`, by the number `n` that stands for it: 1 for `true`, and 0 for `false`. Machine code only has the number, and nobody has to ask which one it is.
+
+**Math:** the x with toNat(x) = n -/
+noncomputable def boolBy (n : UInt64) (x : Erased Bool) (_ : x.out.toNat = n.toNat) : Bool := x.out
+theorem boolBy_is {x : Bool} {n : UInt64} (h : x.toNat = n.toNat) : x = boolBy n (.mk x) (by rw [Erased.out_mk]; exact h) := (Erased.out_mk x).symm
+theorem boolBy_toNat {n : UInt64} {x : Erased Bool} (h : x.out.toNat = n.toNat) : (boolBy n x h).toNat = n.toNat := h
+attribute [irreducible] boolBy
+
 /-- The number fits in one box. -/
 theorem Choice.in_byte {α : Type} [Choice α] (x : α) : which x = (UInt8.ofNat (which x)).toNat := by
   rw [UInt8.toNat_ofNat']; exact (Nat.mod_eq_of_lt (small x)).symm

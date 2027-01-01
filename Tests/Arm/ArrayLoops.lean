@@ -8,6 +8,8 @@ namespace Tests.Making
 open LeanLean LeanLean.Arm
 
 compile_def halves for arm
+compile_def numbered for arm
+compile_def byPlace for arm
 compile_def behind for arm
 compile_def turned for arm
 compile_def big for arm
