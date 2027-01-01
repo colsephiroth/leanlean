@@ -50,7 +50,7 @@ def Role.isInside : Role → Bool
 /-- Numbers that come with Lean, and how many boxes they take. -/
 def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``Char, 4), (``UInt64, 8)]
 
-/-- Numbers that nobody here can work with yet, but that can come along: `Machine/Along.lean` says how. They're 64 bits in a register too. -/
+/-- Numbers that Lean says nothing certain about: how many bits a `USize` has, and which ones a `Float` that isn't a number has. `Machine/Along.lean` says which bits stand for them. They're 64 bits in a register too. -/
 def alongTypes : List (Name × Special) := [(``USize, .usize), (``Float, .float)]
 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/

@@ -6,7 +6,9 @@ A hash map has a row of lists, and each thing in the map is in one of them. `Ass
 longer list. How long the longest one is nobody can see from the outside, and then a claim couldn't say how much stack is enough.
 
 Here are the same functions as loops. They put what they've passed on a list of its own, the last one first, and at the end `onto` puts that back. For each of them there's a proof that it's the same function as
-Lean's, and the reader takes these instead. A cell that gets passed is used again right away, so none of this asks for new memory.
+Lean's, and the reader takes these instead. If nobody else has the list, then its cells get used again, and all of this takes one new cell at most, however long the list is.
+
+The second half is about the row. Changing one list in it where it is takes that nobody else has the row at that moment, and the way Lean writes these functions, that isn't so yet when they look something up.
 
 `Nat.nextPowerOfTwo` is here too. It says how many lists a new map gets, and its loop has a private name in Lean. -/
 

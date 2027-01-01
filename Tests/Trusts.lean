@@ -308,6 +308,49 @@ The proof is about calls where this holds:
 #guard_msgs in
 #trusts Tests.Fresh.adders for arm
 
+/-! Functions that go by a `USize` having 64 bits. Nobody can prove that in Lean, so it's there for everyone to see. Where the answer is the same for 32 bits, there's nothing. -/
+/--
+info: 'Tests.mapPlace' trusts no other code.
+The proof is about calls where this holds:
+- `System.Platform.numBits = 64`: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing
+- `size < 2 ^ 64`: `size` fits in a register
+-/
+#guard_msgs in
+#trusts Tests.mapPlace
+/--
+info: 'Tests.mapPlace' trusts no other code.
+The proof is about calls where this holds:
+- `System.Platform.numBits = 64`: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing
+- `size < 2 ^ 64`: `size` fits in a register
+-/
+#guard_msgs in
+#trusts Tests.mapPlace for arm
+/--
+info: 'Tests.Making.putIn' trusts no other code.
+The proof is about calls where this holds:
+- `System.Platform.numBits = 64`: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing
+- the pool at `desk` is in order, the way `leanCounts` says: `m_word` stands for `m`, `k_word` stands for `k`, `v_word` stands for `v`, and everybody else in `others` has what they should
+-/
+#guard_msgs in
+#trusts Tests.Making.putIn
+/-- info: 'Tests.eitherWay' trusts no other code. It's proved all the way down. -/
+#guard_msgs in
+#trusts Tests.eitherWay
+
+/-! Here it's the function that somebody makes that goes by it. Its claim is about code in memory, and that has to say so too. -/
+/--
+info: 'Tests.Trusts.askers' trusts no other code.
+The proof is about calls where this holds:
+- the pool at `desk` is in order, the way `leanCounts` says: `ms_word` stands for `ms`, and everybody else in `others` has what they should
+- `Trusts.askers.making.kept lib home`: the code of the functions that it makes is in memory, and ends at `home`. The proofs about that code are for a `USize` with 64 bits, and Lean's logic leaves open if it's 32 or 64
+-/
+#guard_msgs in
+and_forget
+  def askers (ms : List (Std.HashMap Nat Nat)) : List (Nat → Bool) := ms.map fun m k => m.contains k
+  compile_def askers
+  #trusts askers
+that's_all
+
 /-! Lean's own functions for new expressions. They need the C that works out the hash, and all of it is named here. -/
 /--
 info: 'Lean.mkApp' trusts this code to do what it should, without a proof: Lean.Expr.mkAppData
