@@ -42,7 +42,7 @@ Nobody has to trust `compile_def`. It makes the bytes and the proof together, an
 
 ## What works today
 
-- **Functions:** they can choose, loop, call each other, ask for new memory, and work with bits, numbers of any size, lists, arrays, strings, functions, [hash maps](Snippets/Compiler.md#hash-maps) and types of your own. Much of ordinary Lean still gets an error. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits.
+- **Functions:** they can choose, loop, call each other, ask for new memory, and work with bits, numbers of any size, lists, arrays, strings, functions, [hash maps](Snippets/Compiler.md#hash-maps), [tree maps](Snippets/Compiler.md#leans-tree-maps) and types of your own. Much of ordinary Lean still gets an error. [What it can compile](Snippets/Compiler.md#what-it-can-compile) has the limits.
 - **Programs that other people wrote:** [Count.md](Corpus/Count.md) says how many of 181 compile whole, and what stops the others.
 - **Lean itself:** [one whole part of it](Snippets/Compiler.md#a-whole-part-of-lean) compiles as it is, with a proof: the algebra behind `grind`, which is 36 functions.
 - **Whole programs:** [two kinds](Snippets/Programs.md#a-whole-program) work, on x86-64 Linux, with nothing in them from Lean's runtime or from C. One prints a number, and the other shows one picture after the other, like Game of Life.

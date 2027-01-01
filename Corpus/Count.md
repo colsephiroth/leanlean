@@ -2,18 +2,18 @@
 
 `python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**35 of 181 programs compile whole, and 222 of their 527 functions. 1253 of 1253 calls give the same answer as Lean's own code.**
+**35 of 181 programs compile whole, and 224 of their 527 functions. 1265 of 1265 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 63 | 46 | 132 | Compiling takes too long, or too much memory |
+| 59 | 43 | 125 | Compiling takes too long, or too much memory |
 | 31 | 14 | 61 | Something else |
-| 24 | 10 | 39 | The compiler's own proof doesn't check |
+| 25 | 10 | 41 | The compiler's own proof doesn't check |
 | 17 | 10 | 25 | Pieces of strings, and their bytes |
-| 14 | 3 | 20 | Types that it can't describe yet |
-| 10 | 5 | 15 | Ranges like `1...=n`, and iterators like `xs.iter` |
+| 15 | 4 | 21 | Types that it can't describe yet |
+| 11 | 6 | 16 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
 | 8 | 3 | 25 | A `match` where it can't rule out a case, or a condition that it can't prove |
 | 6 | 4 | 16 | Making a `ByteArray` or a `FloatArray` |
@@ -22,16 +22,16 @@
 | 3 | 1 | 4 | A number that may not fit in a register, from another function |
 | 3 | 2 | 4 | Fractions, `Rat` |
 | 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
+| 2 | 1 | 3 | `TreeMap` and `TreeSet` |
 | 1 | 0 | 2 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 1 | 0 | 5 | Numbers with a decimal point, `Float` |
 | 1 | 0 | 2 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
-| 1 | 0 | 2 | `TreeMap` and `TreeSet` |
 
 ## Where they're from
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 27 of 93 | 82 of 186 |
+| `HumanEval` | 27 of 93 | 84 of 186 |
 | `compile` | 8 of 75 | 90 of 222 |
 | `compile_bench` | 0 of 13 | 50 of 119 |
 
@@ -107,8 +107,6 @@
 - HumanEval/HumanEval119, `matchParens`: too slow
 - HumanEval/HumanEval122, `intToString`: too slow
 - HumanEval/HumanEval122, `addElements`: too slow
-- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: too slow
-- HumanEval/HumanEval123, `oddCollatz₀`: too slow
 - HumanEval/HumanEval126, `isSorted`: too slow
 - HumanEval/HumanEval127, `intersection`: too slow
 - HumanEval/HumanEval128, `prodSigns`: too slow
@@ -119,18 +117,13 @@
 - HumanEval/HumanEval155, `Tally.evenOddCount`: too slow
 - HumanEval/HumanEval156, `intToMiniRoman2`: too slow
 - HumanEval/HumanEval161, `reverseString`: too slow
-- HumanEval/HumanEval26, `counter`: too slow
-- HumanEval/HumanEval26, `removeDuplicates`: too slow
 - HumanEval/HumanEval44, `changeBase`: too slow
 - HumanEval/HumanEval48, `isPalindrome`: too slow
-- HumanEval/HumanEval58, `common`: too slow
 - HumanEval/HumanEval6, `computeMaxDepth`: too slow
 - HumanEval/HumanEval6, `parseNestedParens`: too slow
 - HumanEval/HumanEval65, `shiftString`: too slow
 - HumanEval/HumanEval65, `reverse`: too slow
 - HumanEval/HumanEval65, `circularShift`: too slow
-- HumanEval/HumanEval69, `frequencies`: too slow
-- HumanEval/HumanEval69, `search`: too slow
 - HumanEval/HumanEval84, `solve`: too slow
 - compile/arity_bug1, `Countdown.forM`: too slow
 - compile/arity_bug1, `main`: too slow
@@ -297,6 +290,8 @@
 ## The compiler's own proof doesn't check
 
 - HumanEval/HumanEval1, `separateParenGroups`: (kernel) application type mismatch dite (snd - 1 = 0) argument has type Decidable (x.2.2.2.snd.snd - 1 = 0) but function has type [h : Decidable (snd - 1 = 0)] → (snd - 1 = 0 → Nat) → (¬snd - 1 = 0 → Nat) → Nat
+- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: I counted this another way before: oddCollatz₀.collectOddCollatz.run.room (if x✝² % 2 = 0 then x✝² / 2 else x✝² * 3 + 1) x✝¹ { calls := x✝.calls - 1 } ⋯ ⋯ spare.out and oddCollatz₀.collectOddCollatz.run.room (x✝² / 2) x✝¹ { calls 
+- HumanEval/HumanEval123, `oddCollatz₀`: I counted this another way before: _root_.oddCollatz₀.run.making_collectOddCollatz.room (if x✝² % 2 = 0 then x✝² / 2 else x✝² * 3 + 1) x✝¹ { calls := x✝.calls - 1 } ⋯ ⋯ spare.out and _root_.oddCollatz₀.run.making_collectOddCollatz
 - HumanEval/HumanEval20, `findClosestElements`: (kernel) let-declaration type mismatch 'this'
 - HumanEval/HumanEval35, `maxElement`: (kernel) declaration has free variables 'maxElement.room', expression: fun xs => if h : ¬xs.size = 0 then if h : xs.size ≤ xs.size then maxElement.making_loop.room xs xs.size ⋯ (xs.size - 1) 1 (LeanLean.itemIn ⋯ xs 0) + (16 + Opti
 - HumanEval/HumanEval47, `median`: (kernel) let-declaration type mismatch 'this'
@@ -369,6 +364,7 @@
 - HumanEval/HumanEval1, `parens`: How much of the stack this needs depends on something that the function only finds out on the way: 1 * v✝.length + 3
 - HumanEval/HumanEval14, `allPrefixes`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.overWalk (fun x c => pure (ForInStep.yield (c.push (string.sliceTo x.val)))) v✝ v✝²
 - HumanEval/HumanEval17, `parseMusic`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachIn (fun x a => let r := a; match x with | (a_1, b) => have r := ⟨r.val.insert a_1 b, ⋯⟩; pure (ForInStep.yield r)) v✝⁹ v✝
+- HumanEval/HumanEval26, `removeDuplicates`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.goOver (fun ys x => if decide ({ inner := { inner := inner, wf := wf } }.getD x 0 ≤ 1) = true then ys.push x else ys) x_2 v✝ v✝¹
 - HumanEval/HumanEval4, `Std.Iter.sum`: no one type
 - HumanEval/HumanEval40, `triplesSumToZero`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.countOver (fun x => x_2 + 1) (fun x => x_1.size) (fun i h a => (if -(x_1[x_2] + x_1[i]) ∈ x_3.insert (LeanLean.itemIn ⋯ x_1 (x_2 - 1))
 - HumanEval/HumanEval72, `decidableBallLTImpl`: no one type
@@ -396,6 +392,7 @@
 - HumanEval/HumanEval39, `primeFib.go`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
 - HumanEval/HumanEval39, `primeFib`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
 - HumanEval/HumanEval59, `largestPrimeFactor`: I can't turn this into x86-64 code yet: 2...=n So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
+- HumanEval/HumanEval69, `search`: [function] I can't look into 'Std.IterStep.rec'.
 - HumanEval/HumanEval73, `smallestChange`: [function] I can't look into 'Std.IterStep.rec'.
 - compile/ctorIdx, `program.check`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
 - compile/ctorIdx, `main`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
@@ -509,6 +506,12 @@
 - compile/slice_order, `allUpTo`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'allUpTo' and '@List.mapTR.loop'
 - compile/slice_order, `exhaustive`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'exhaustive.run', 'allUpTo', and '@List.mapTR.loop'
 
+## `TreeMap` and `TreeSet`
+
+- HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
+- HumanEval/HumanEval123, `oddCollatz₁`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : { n // Acc CollatzRel n } x_2 : Std.TreeSet Nat compare oddCollatz₁.making_collectOddCollatz.room : (x_1_1 : { n
+- HumanEval/HumanEval58, `common`: (kernel) application type mismatch Std.DTreeMap.Internal.Impl.Const.insertManyIfNewUnit._proof_2 x.1 Std.DTreeMap.Internal.Impl.Const.unitOfArray._proof_1 argument has type Std.DTreeMap.Internal.Impl.empty.Balanced but function ha
+
 ## Calling a function that works for any type and calls itself, like `List.replicate`
 
 - HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
@@ -526,8 +529,3 @@
 
 - HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [axiom] I can't look into 'Classical.choice'.
 - HumanEval/HumanEval123, `oddCollatz₂`: [axiom] I can't look into 'Classical.choice'.
-
-## `TreeMap` and `TreeSet`
-
-- HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
-- HumanEval/HumanEval123, `oddCollatz₁`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : { n // Acc CollatzRel n } x_2 : Std.TreeSet Nat compare oddCollatz₁.making_collectOddCollatz.room : (x_1_1 : { n
