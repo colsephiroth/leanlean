@@ -1,5 +1,6 @@
 import LeanLean.Machine.Counts
-import LeanLean.Runtime.Heap
+import LeanLean.Runtime.Alloc.Heap
+import LeanLean.Runtime.Core.RowRoom
 import LeanLean.Machine.Layout
 
 /-! # Layer 5: keeping books of who holds what
@@ -393,6 +394,18 @@ def noteAt : Nat := 4088
 
 **English:** the sizes that a block can have. A small one can have any multiple of 8. There are only a few big ones, so that the desk has a place for each. -/
 def IsSize (n : Nat) : Prop := (n % 8 = 0 ∧ 16 ≤ n ∧ n < cellTop) ∨ ∃ k, 12 ≤ k ∧ k < 64 ∧ n = 2 ^ k
+
+/-- The room that a row gets is one of them. -/
+theorem rowRoom_size {n : Nat} (h : n ≤ 2 ^ 63) : IsSize (rowRoom n) ∧ rowRoom n ≤ 2 ^ 63 := by
+  obtain ⟨k, k5, e, least⟩ := rowRoom_power n
+  have k63 : k ≤ 63 := Nat.le_of_not_lt fun h' => absurd (least 63 (by decide) h') (by omega)
+  rw [e]
+  refine ⟨?_, Nat.pow_le_pow_right (by decide) k63⟩
+  by_cases k12 : 12 ≤ k
+  · exact .inr ⟨k, k12, by omega, rfl⟩
+  · have : k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 := by omega
+    refine .inl ?_
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 -- Only sizes that a block can have go in here, and by `IsSize` a big one is 2ᵏ with 12 ≤ k. `IsSize.spot` proves that the answer is on the desk then.
 set_option linter.panic false in

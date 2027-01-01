@@ -316,4 +316,20 @@ theorem letterOf_is (n : Nat) : Char.ofNat n = letterOf n := by
   · rfl
   · rw [letterBelow, dite_eq_right (by omega)]
 
+/-! ## The next letter -/
+
+/-- The place behind the letter at `i`. -/
+@[noinline] def afterAt (s : String) (i : Nat) : Nat := i + (letterAt s i).utf8Size
+theorem next_after (s : String) (p : String.Pos.Raw) : p.next s = ⟨afterAt s p.byteIdx⟩ := by rw [String.Pos.Raw.next, letterAt_is]; rfl
+theorem next_after' (s : String) (p : String.Pos.Raw) (h : ¬ p.atEnd s) : p.next' s h = ⟨afterAt s p.byteIdx⟩ := next_after s p
+/-- Behind the end, it's one further. That way nobody has to look at a place that's too far away for a register. -/
+theorem afterAt_near (s : String) (i : Nat) : afterAt s i = if i < s.utf8ByteSize then afterAt s i else i + 1 := by
+  split
+  · rfl
+  · rename_i h; rw [afterAt, letterAt_far h]; rfl
+/-- It's further on, but not much. -/
+theorem after_near (s : String) (i : Nat) : i < afterAt s i ∧ afterAt s i ≤ i + 4 :=
+  ⟨Nat.lt_add_of_pos_right (letterAt s i).utf8Size_pos, Nat.add_le_add_left (letterAt s i).utf8Size_le_four i⟩
+theorem at_end (s : String) (p : String.Pos.Raw) : (p.atEnd s = true) = (s.utf8ByteSize ≤ p.byteIdx) := decide_eq_true_eq
+
 end LeanLean

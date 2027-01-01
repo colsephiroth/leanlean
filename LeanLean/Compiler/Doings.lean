@@ -1,6 +1,6 @@
 import LeanLean.Machine.Doing
-import LeanLean.Runtime.Refs
-import LeanLean.Runtime.Steps
+import LeanLean.Runtime.Alloc.Refs
+import LeanLean.Runtime.Alloc.Steps
 
 /-! # From one step with references to the next
 

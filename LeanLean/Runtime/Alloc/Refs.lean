@@ -1,4 +1,4 @@
-import LeanLean.Runtime.RowOps
+import LeanLean.Runtime.Alloc.RowOps
 
 /-! # Layer 5: references
 

@@ -1,5 +1,5 @@
-import LeanLean.Runtime.TextWays
-import LeanLean.Runtime.MoreIters
+import LeanLean.Runtime.Core.TextWays
+import LeanLean.Runtime.Core.MoreIters
 
 /-! # Layer 5: looking for a letter, and what's between two of them
 
@@ -212,22 +212,6 @@ theorem pieces_way {ρ : Type} {pat : ρ} {p : Char → Bool} {s : String.Slice}
   rw [iter_way]
   exact split_from p f _ s.startPos s.startPos (Pos.le_refl _) a rfl rfl
 
-/-- `s.copy` for a piece: its letters, one after the other. -/
-theorem copy_way (s : String.Slice) : s.copy = eachLetter (n := Id) (fun c t => pure (.yield (t.push c))) s.str s.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx "" := by
-  have h := letters_way (n := Id) (s := s) (fun c t => pure (.yield (t.push c))) s.chars.toIterM ""
-  rw [← byteOf_start]
-  refine Eq.trans ?_ h
-  show _ = (ForIn.forIn (m := Id) s.chars "" fun c t => pure (.yield (t.push c)))
-  rw [← Iter.forIn_toList, toList_chars]
-  have all (l : List Char) (t : String) : ForIn.forIn (m := Id) l t (fun c t => pure (.yield (t.push c))) = t ++ String.ofList l := by
-    induction l generalizing t with
-    | nil => exact (String.append_empty).symm
-    | cons c l ih =>
-      rw [List.forIn_cons]
-      refine (ih (t.push c)).trans ?_
-      apply String.ext; simp
-  rw [all]; simp
-
 /-! ## One loop in place of two
 
 `for y in it.map g do …` is `for x in it do …` with `g x` in place of `y`. So what turns one iterator into another doesn't have to be there when the program runs. -/
@@ -295,17 +279,5 @@ theorem takeWhile_way {g : β → PostconditionT Id (ULift Bool)} [LawfulMonad n
     (f : β → γ → n (ForInStep γ)) (it : IterM (α := α) Id β) (a : γ) :
     i.forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) ⟨⟨it⟩⟩ a (fun b _ c => do return ⟨← f b c, trivial⟩) = anyLoop it a fun x c => if (outcome (g x)).down then f x c else pure (.done c) := by
   rw [iter_way, anyLoop, iter_way (i := IteratorLoop.defaultImplementation)]; exact over_takingWhile p.steps _ f _ a
-
-/-- Everything into an array is a loop too, and so is everything into a list, the last one first. -/
-theorem push_each_way (it : IterM (α := α) Id β) (ys : Array β) : IterM.toArray.go it ys = (anyLoop (n := Id) it ys fun x ys => pure (.yield (ys.push x))) := by
-  rw [push_way, anyLoop, iter_way (i := IteratorLoop.defaultImplementation)]; exact @pushWalk_is _ _ p.steps _ _
-theorem cons_each_way (it : IterM (α := α) Id β) (ys : List β) : IterM.toListRev.go it ys = (anyLoop (n := Id) it ys fun x ys => pure (.yield (x :: ys))) := by
-  rw [cons_way, anyLoop, iter_way (i := IteratorLoop.defaultImplementation)]
-  generalize p.enter it = s
-  fun_induction @consWalk _ _ p.steps s ys with
-  | case1 s ys s' x e ih => rw [ih]; conv => rhs; rw [@overWalk_turn _ _ _ p.steps, e]
-                            rfl
-  | case2 s ys s' e ih => rw [ih]; conv => rhs; rw [@overWalk_turn _ _ _ p.steps, e]
-  | case3 s ys e => rw [@overWalk_turn _ _ _ p.steps, e]; rfl
 end
 end LeanLean

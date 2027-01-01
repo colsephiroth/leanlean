@@ -1,5 +1,5 @@
-import LeanLean.Runtime.Cells
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Alloc.Cells
+import LeanLean.Runtime.Alloc.New
 
 /-! # Layer 5: what a function that makes values is made of
 
@@ -316,8 +316,6 @@ theorem still_fits {n k : Nat} (h : n >>> k = 0) : n < 2 ^ k := by
   rw [Nat.shiftRight_eq_div_pow] at h; exact Nat.lt_of_div_eq_zero (Nat.pow_pos (by decide)) h
 theorem fits_still {n k : Nat} (h : n < 2 ^ k) : n >>> k = 0 := by rw [Nat.shiftRight_eq_div_pow]; exact Nat.div_eq_of_lt h
 
-/-- More boxes than there are. A function needs that many if a number in its answer doesn't fit in a word: then it always gives the error. -/
-abbrev tooMuch : Nat := 18446744073709551616
 theorem Piece.left_lt (c : Piece) (desk : Word) : c.left desk < tooMuch := Nat.lt_of_le_of_lt (Nat.sub_le ..) (BitVec.isLt _)
 
 theorem turned_out.{u} {α : Sort u} {v now : α} (f : ∀ z, v = z → Nat) (is : v = now) : f v rfl = f now is := by subst is; rfl

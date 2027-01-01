@@ -1,4 +1,4 @@
-import LeanLean.Runtime.RowOwn
+import LeanLean.Runtime.Alloc.RowOwn
 
 /-! # Layer 5: writing a string
 

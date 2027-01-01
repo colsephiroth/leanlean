@@ -1,4 +1,4 @@
-import LeanLean.Runtime.BigSteps
+import LeanLean.Runtime.Alloc.BigSteps
 
 /-! # Layer 5: a number of any size as text
 

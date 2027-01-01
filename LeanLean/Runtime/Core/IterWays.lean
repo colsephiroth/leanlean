@@ -1,4 +1,4 @@
-import LeanLean.Runtime.RowWays
+import LeanLean.Runtime.Core.RowWays
 import Std
 
 /-! # Layer 5: loops over iterators
@@ -41,42 +41,6 @@ theorem overWalk_turn (f : β → γ → n (ForInStep γ)) (s : σ) (a : γ) : o
     | .done => pure a := by
   rw [overWalk]; split <;> simp only [*]
 
-/-- Everything from the state `s` on, behind `ys`. -/
-def pushWalk (s : σ) (ys : Array β) : Array β :=
-  match _h : OneByOne.step s with
-  | .yield s' x => pushWalk s' (ys.push x)
-  | .skip s' => pushWalk s' ys
-  | .done => ys
-termination_by OneByOne.left (β := β) s
-decreasing_by all_goals first | exact OneByOne.yields ‹_› | exact OneByOne.skips ‹_›
-
-theorem pushWalk_turn (s : σ) (ys : Array β) : pushWalk s ys = match (OneByOne.step s : IterStep σ β) with
-    | .yield s' x => pushWalk s' (ys.push x)
-    | .skip s' => pushWalk s' ys
-    | .done => ys := by
-  rw [pushWalk]; split <;> simp only [*]
-
-theorem pushWalk_is (s : σ) (ys : Array β) : pushWalk s ys = overWalk (n := Id) (fun x ys => pure (.yield (ys.push x))) s ys := by
-  fun_induction pushWalk s ys with
-  | case1 s ys s' x e ih => rw [ih]; conv => rhs; rw [overWalk_turn, e]
-                            rfl
-  | case2 s ys s' e ih => rw [ih]; conv => rhs; rw [overWalk_turn, e]
-  | case3 s ys e => rw [overWalk_turn, e]; rfl
-
-/-- Everything from the state `s` on, the last one first, in front of `ys`. -/
-def consWalk (s : σ) (ys : List β) : List β :=
-  match _h : OneByOne.step s with
-  | .yield s' x => consWalk s' (x :: ys)
-  | .skip s' => consWalk s' ys
-  | .done => ys
-termination_by OneByOne.left (β := β) s
-decreasing_by all_goals first | exact OneByOne.yields ‹_› | exact OneByOne.skips ‹_›
-
-theorem consWalk_turn (s : σ) (ys : List β) : consWalk s ys = match (OneByOne.step s : IterStep σ β) with
-    | .yield s' x => consWalk s' (x :: ys)
-    | .skip s' => consWalk s' ys
-    | .done => ys := by
-  rw [consWalk]; split <;> simp only [*]
 end
 
 /-! ## Which iterators can do that -/
@@ -173,59 +137,6 @@ theorem iter_way [LawfulMonad n] [p : Walks α] [i : IteratorLoop α Id n] [Lawf
   rw [LawfulIteratorLoop.lawful (fun _ _ g x => g x.run) γ it a _ IteratorLoop.wellFounded_of_finite]
   exact default_way f it a _ _
 
-theorem push_way [p : Walks α] (it : IterM (α := α) Id β) (ys : Array β) : IterM.toArray.go it ys = @pushWalk _ _ p.steps (p.enter it) ys := by
-  suffices ∀ (k : Nat) (it : IterM (α := α) Id β) (ys : Array β), p.steps.left (p.enter it) = k → IterM.toArray.go it ys = @pushWalk _ _ p.steps (p.enter it) ys from this _ it ys rfl
-  intro k
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-  intro it ys e
-  have same := p.same it
-  rw [@pushWalk_turn _ _ p.steps, IterM.toArray.go]
-  refine (WellFounded.extrinsicFix₂_eq_apply (InvImage.wf _ WellFoundedRelation.wf)).trans ?_
-  dsimp only [bind, Id.run] at same ⊢
-  generalize Shrink.inflate it.step = s at same ⊢
-  match s with
-  | .yield it' x h =>
-    have same : p.steps.step (p.enter it) = .yield (p.enter it') x := same
-    rw [same]
-    exact ih _ (e ▸ p.steps.yields same) it' _ rfl
-  | .skip it' h =>
-    have same : p.steps.step (p.enter it) = .skip (p.enter it') := same
-    rw [same]
-    exact ih _ (e ▸ p.steps.skips same) it' _ rfl
-  | .done h =>
-    have same : p.steps.step (p.enter it) = .done := same
-    rw [same]; rfl
-
-theorem cons_way [p : Walks α] (it : IterM (α := α) Id β) (ys : List β) : IterM.toListRev.go it ys = @consWalk _ _ p.steps (p.enter it) ys := by
-  suffices ∀ (k : Nat) (it : IterM (α := α) Id β) (ys : List β), p.steps.left (p.enter it) = k → IterM.toListRev.go it ys = @consWalk _ _ p.steps (p.enter it) ys from this _ it ys rfl
-  intro k
-  induction k using Nat.strongRecOn with
-  | ind k ih =>
-  intro it ys e
-  have same := p.same it
-  rw [@consWalk_turn _ _ p.steps, IterM.toListRev.go]
-  refine (WellFounded.extrinsicFix₂_eq_apply (InvImage.wf _ WellFoundedRelation.wf)).trans ?_
-  dsimp only [bind, Id.run] at same ⊢
-  generalize Shrink.inflate it.step = s at same ⊢
-  match s with
-  | .yield it' x h =>
-    have same : p.steps.step (p.enter it) = .yield (p.enter it') x := same
-    rw [same]
-    exact ih _ (e ▸ p.steps.yields same) it' _ rfl
-  | .skip it' h =>
-    have same : p.steps.step (p.enter it) = .skip (p.enter it') := same
-    rw [same]
-    exact ih _ (e ▸ p.steps.skips same) it' _ rfl
-  | .done h =>
-    have same : p.steps.step (p.enter it) = .done := same
-    rw [same]; rfl
-
-omit [Finite α Id] in
-/-- A list gets made from its end, so everything goes into an array first. -/
-theorem collect_way (it : IterM (α := α) Id β) : IterM.toList it = have xs := IterM.toArray.go it #[]; goBack List.cons xs xs.size [] := by
-  show Array.toList _ = goBack List.cons _ _ []
-  rw [← toList_way]; rfl
 end
 
 /-! ## The producers -/

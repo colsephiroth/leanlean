@@ -1,4 +1,4 @@
-import LeanLean.Runtime.RowRoom
+import LeanLean.Machine.Layout
 
 /-! # Layer 5: numbers in more than one word
 

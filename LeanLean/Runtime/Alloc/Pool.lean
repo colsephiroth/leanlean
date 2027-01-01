@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Books
+import LeanLean.Runtime.Alloc.Books
 
 /-! # Layer 5: a pool of cells
 

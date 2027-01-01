@@ -1,4 +1,4 @@
-import LeanLean.Runtime.BigDivide
+import LeanLean.Runtime.Alloc.BigDivide
 
 /-! # Layer 5: the bits of big numbers
 

@@ -1,4 +1,5 @@
-import LeanLean.Runtime.RowRoom
+import LeanLean.Runtime.Core.RowRoom
+import LeanLean.Runtime.Alloc.Steps
 
 /-! # Layer 5: copying what's in a row
 

@@ -1,6 +1,6 @@
 import LeanLean.Compiler.Chip
 import LeanLean.Compiler.Glue
-import LeanLean.Runtime.Doings
+import LeanLean.Compiler.Doings
 
 /-! # Layer 5: functions as values
 

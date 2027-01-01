@@ -1,4 +1,4 @@
-import LeanLean.Runtime.BigMade
+import LeanLean.Runtime.Alloc.BigMade
 
 /-! # Layer 5: dividing big numbers
 

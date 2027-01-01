@@ -75,7 +75,7 @@ def withoutDemo (files : Array Name) : IO Unit := do
         throw <| .userError s!"{file} imports {i}, but only the demo may do that. The normal build doesn't check the demo."
 
 /-- The libraries in the folder `LeanLean`, from the bottom up. -/
-def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime, `LeanLean.Compiler, `LeanLean.Programs]
+def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime.Core, `LeanLean.Runtime.Alloc, `LeanLean.Compiler, `LeanLean.Programs]
 
 /-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
 def fromBelow (files : Array Name) : IO Unit := do

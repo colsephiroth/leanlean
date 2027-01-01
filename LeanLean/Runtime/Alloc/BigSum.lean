@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Big
+import LeanLean.Runtime.Alloc.Big
 
 /-! # Layer 5: adding, taking away and comparing big numbers
 

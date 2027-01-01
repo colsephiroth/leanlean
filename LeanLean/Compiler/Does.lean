@@ -1,11 +1,11 @@
-import LeanLean.Runtime.Doings
+import LeanLean.Compiler.Doings
 import LeanLean.Compiler.Read
-import LeanLean.Runtime.RowMade
-import LeanLean.Runtime.RowWays
-import LeanLean.Runtime.TextWays
-import LeanLean.Runtime.MoreIters
-import LeanLean.Runtime.PieceWays
-import LeanLean.Runtime.BigText
+import LeanLean.Compiler.RowMade
+import LeanLean.Runtime.Core.RowWays
+import LeanLean.Runtime.Core.TextWays
+import LeanLean.Runtime.Core.MoreIters
+import LeanLean.Runtime.Core.PieceWays
+import LeanLean.Runtime.Alloc.BigText
 import LeanLean.Compiler.Compile
 
 /-! # `f.does`: what a function does with references

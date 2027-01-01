@@ -1,5 +1,5 @@
-import LeanLean.Runtime.BigTimes
-import LeanLean.Runtime.Text
+import LeanLean.Runtime.Alloc.BigTimes
+import LeanLean.Runtime.Alloc.Text
 
 /-! # Layer 5: `n + m`, `n - m` and `n * m` for numbers of any size
 

@@ -1,4 +1,4 @@
-import LeanLean.Runtime.RowCopy
+import LeanLean.Runtime.Alloc.RowCopy
 
 /-! # Layer 5: having an array to yourself
 

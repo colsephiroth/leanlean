@@ -1,4 +1,4 @@
-import LeanLean.Runtime.TextMore
+import LeanLean.Runtime.Alloc.TextMore
 
 /-! # Layer 5: what the compiler knows about strings
 

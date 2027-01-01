@@ -1,13 +1,13 @@
-"Three libraries for what runs: core, alloc and std" is about what compiled code needs while it runs. Kit is for what somebody wants to build with: reading a web page, or handing out the files in a folder.
+Core, Alloc and System are what compiled code needs while it runs. Base and Kit are on top of them, and they're for whoever writes a program. Base has what most programs want. Kit has one bigger job each: reading a web page, or handing out the files in a folder.
 
 The end goal in the README is this website in a Lean browser, from a Lean server, on a Lean operating system. Those have to be built out of something, and Lean doesn't have all of it.
 
-The name is short like core and std, and says that you build something with it. On December 31, 2026, no package in Lean's list, [Reservoir](https://reservoir.lean-lang.org/), was called that.
+The name is short like the others, and says that you build something with it. On December 31, 2026, no package in Lean's list, [Reservoir](https://reservoir.lean-lang.org/), was called that.
 
-## What makes it different from the other three
+## What makes it different from Core, Alloc and System
 
-- **Nothing in LeanLean imports it.** If `compile_def` needs something, or our runtime does, it belongs in one of the other three.
-- **It's ordinary Lean.** Its files import only Lean, and nothing of ours. So anybody can use it with normal Lean, and `compile_def` compiles it like any other Lean.
+- **Nothing in LeanLean imports it.** If `compile_def` needs something, or our runtime does, it belongs in one of those three.
+- **It's ordinary Lean.** Its files import only Lean and Base, and Base imports only Lean. So anybody can use the two with normal Lean, and `compile_def` compiles them like any other Lean. Base never uses Kit.
 - **It starts empty.** By rule 8 in `CONTRIBUTING.md`, a thing goes in when one of our own programs uses it. That's why this waits for "Any main: read, print, and say what went wrong": before that, our programs can't read anything.
 
 ## What's there already
@@ -42,6 +42,7 @@ The server speaks no HTTPS. That takes cryptography, and "Constant time, as a pr
 
 ## What to settle first
 
+- **Base or Kit?** For now, Base is for what most programs use, and Kit for one bigger job each. "Base: a small library that most programs can use" has the line between them, and it isn't settled for good.
 - **In this repository, or in one of its own?** We'd begin here, as a library that the normal build leaves out, like the demo. Then it always goes with the version of Lean that we use, and it shows at once if a change to the compiler breaks something. But whoever wants only this has to download all of LeanLean. It can move once somebody else uses it.
 - **May it use what other people wrote?** We'd say yes, if it has proofs that con-leche accepts and a license that fits. Then Kit holds only what nobody has. The price is that all of them have to go with the same version of Lean.
 - **Which program is first?** We'd take the server for this website. HTTP is there, so the first thing in Kit would be small: from the address that somebody asks for to a file in a folder. Reading HTML comes with the browser.
@@ -56,5 +57,5 @@ The server speaks no HTTPS. That takes cryptography, and "Constant time, as a pr
 
 - One of our own programs uses something from it, and compiles whole.
 - What's in it has its math, its plain English and its proofs, and con-leche has accepted them all.
-- It builds with Lean alone. If one of its files imports something from LeanLean, or the other way around, the build stops. Try both once, and say so in the pull request.
+- It builds with Lean and Base alone. If one of its files imports something else from LeanLean, or if Base or anything else in LeanLean imports one of them, the build stops. Try both once, and say so in the pull request.
 - The README says what it's for, under "Where everything is".

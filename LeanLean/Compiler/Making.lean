@@ -1,11 +1,11 @@
 import LeanLean.Compiler.PoolCode
 import LeanLean.Compiler.LeansC
-import LeanLean.Runtime.RowMade
-import LeanLean.Runtime.RowWays
-import LeanLean.Runtime.BigText
-import LeanLean.Runtime.BigSteps
-import LeanLean.Runtime.Whole
-import LeanLean.Runtime.Maps
+import LeanLean.Compiler.RowMade
+import LeanLean.Runtime.Core.RowWays
+import LeanLean.Runtime.Alloc.BigText
+import LeanLean.Runtime.Alloc.BigSteps
+import LeanLean.Runtime.Alloc.Whole
+import LeanLean.Runtime.Alloc.Maps
 import LeanLean.Compiler.Does
 
 /-! # Layer 5: functions that make values

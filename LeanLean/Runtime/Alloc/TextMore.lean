@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Text
+import LeanLean.Runtime.Alloc.Text
 import LeanLean.Machine.Decimal
 
 /-! # Layer 5: strings from the program, and from numbers

@@ -1,6 +1,6 @@
-import LeanLean.Runtime.IterWays
-import LeanLean.Runtime.LetterMade
-import LeanLean.Runtime.RowWays
+import LeanLean.Runtime.Core.IterWays
+import LeanLean.Runtime.Core.Letters
+import LeanLean.Runtime.Core.RowWays
 
 /-! # Layer 5: loops over the letters of a string, and over numbers
 
@@ -67,46 +67,6 @@ theorem letters_way {s : String.Slice} [LawfulMonad n] [i : IteratorLoop (Letter
       rw [← place_after p h]
       exact ih _ (by rw [place_after p h]; have := after_near s.str (s.startInclusive.offset.byteIdx + p.offset.byteIdx); omega) _ _ rfl
 
-/-- **Math:** the letters of t from byte i up to byte e, behind cs -/
-def pushLetters (t : String) (stop i : Nat) (cs : Array Char) : Array Char := if i < stop then pushLetters t stop (afterAt t i) (cs.push (letterAt t i)) else cs
-termination_by stop - i
-decreasing_by have := after_near t i; omega
-
-theorem pushLetters_is (t : String) (stop i : Nat) (cs : Array Char) : pushLetters t stop i cs = eachLetter (n := Id) (fun c cs => pure (.yield (cs.push c))) t stop i cs := by
-  fun_induction pushLetters t stop i cs with
-  | case1 i cs h ih => rw [ih]; conv => rhs; rw [eachLetter, ite_eq_left h]
-                       rfl
-  | case2 i cs h => rw [eachLetter, ite_eq_right h]; rfl
-
-/-- `s.toList`: first all the letters in an array, and then a list, from the last one on. -/
-theorem toList_letters (s : String) : s.toList = have cs := pushLetters s s.utf8ByteSize 0 #[]; goBack List.cons cs cs.size [] := by
-  show _ = goBack List.cons _ _ []
-  rw [← toList_way, pushLetters_is]
-  have h := letters_way (n := Id) (s := s.toSlice) (fun c cs => pure (.yield (cs.push c))) s.toSlice.chars.toIterM #[]
-  have k : s.toSlice.chars.fold (fun (cs : Array Char) c => cs.push c) #[] = eachLetter (n := Id) (fun c cs => pure (.yield (cs.push c))) s s.utf8ByteSize 0 #[] := h
-  rw [← k, ← Iter.toArray_eq_fold, Iter.toList_toArray]
-  simp
-
-/-- Everything that an iterator over letters gives, behind `cs`. -/
-theorem push_letters_way {s : String.Slice} (it : IterM (α := Letters s) Id Char) (cs : Array Char) :
-    IterM.toArray.go it cs = pushLetters s.str s.endExclusive.offset.byteIdx (s.startInclusive.offset.byteIdx + it.internalState.inner.internalState.currPos.offset.byteIdx) cs := by
-  rw [pushLetters_is, push_way]
-  refine (@pushWalk_is _ _ Walks.steps _ _).trans ?_
-  exact (iter_way (n := Id) (fun c cs => pure (.yield (cs.push c))) it cs).symm.trans (letters_way ..)
-
-/-- **Math:** add(s, []) = s, and add(s, c :: cs) = add(s ++ c, cs) -/
-def addLetters (s : String) (cs : List Char) : String := match cs with
-  | [] => s
-  | c :: cs => addLetters (s.push c) cs
-
-theorem addLetters_is (s : String) (cs : List Char) : addLetters s cs = s ++ String.ofList cs := by
-  induction cs generalizing s with
-  | nil => simp [addLetters]
-  | cons c cs ih => rw [addLetters, ih, ← String.append_singleton, String.append_assoc, ← List.singleton_append, String.ofList_append, String.singleton_eq_ofList]
-
-/-- `String.ofList cs`: one letter after the other, behind an empty string. -/
-theorem ofList_way (cs : List Char) : String.ofList cs = addLetters "" cs := by rw [addLetters_is, String.empty_append]
-
 /-! ## Numbers -/
 
 theorem upTo_way (f : Nat → γ → n (ForInStep γ)) (i stop : Nat) (a : γ) : @overWalk _ _ _ upTo n _ f (i, stop) a = eachNumber f stop i a := by
@@ -118,11 +78,6 @@ theorem upTo_way (f : Nat → γ → n (ForInStep γ)) (i stop : Nat) (a : γ) :
     | done => rfl
     | yield b => exact ih b
   | case2 i a h => rw [@overWalk_turn _ _ _ upTo, upTo_step, ite_eq_right h]
-
-theorem push_upTo (start stop : Nat) (ys : Array Nat) : @pushWalk _ _ upTo (start, stop) ys = pushRange stop start ys := by
-  fun_induction pushRange stop start ys with
-  | case1 i ys h ih => rw [@pushWalk_turn _ _ upTo, upTo_step, ite_eq_left h]; exact ih
-  | case2 i ys h => rw [@pushWalk_turn _ _ upTo, upTo_step, ite_eq_right h]
 
 /-- `for i in a...=b do …`, and with `a<...=b` or `*...=b` it only starts somewhere else. -/
 theorem closed_way [LawfulMonad n] [i : IteratorLoop (Rxc.Iterator Nat) Id n] [LawfulIteratorLoop (Rxc.Iterator Nat) Id n] (f : Nat → γ → n (ForInStep γ)) (start stop : Nat) (a : γ) :
@@ -179,8 +134,5 @@ theorem cut_way {α : Type} [LawfulMonad n] [i : IteratorLoop (SubarrayIterator 
     by_cases h₁ : start ≤ xs.size
     · rw [dite_eq_left h₁]; exact part_all f xs _ _ a (by omega)
     · rw [dite_eq_right h₁]; exact (part_over f xs a (.inl (Nat.le_refl _))).trans (part_over f xs a (.inr (by omega))).symm
-
-theorem push_closed_way (start stop : Nat) (ys : Array Nat) : IterM.toArray.go (⟨⟨some start, stop⟩⟩ : IterM (α := Rxc.Iterator Nat) Id Nat) ys = pushRange (stop + 1) start ys := (push_way ..).trans (push_upTo ..)
-theorem push_open_way (start stop : Nat) (ys : Array Nat) : IterM.toArray.go (⟨⟨some start, stop⟩⟩ : IterM (α := Rxo.Iterator Nat) Id Nat) ys = pushRange stop start ys := (push_way ..).trans (push_upTo ..)
 end
 end LeanLean

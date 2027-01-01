@@ -3,11 +3,11 @@ import LeanLean.Compiler.Code
 import LeanLean.Compiler.C
 import LeanLean.Compiler.Real
 import LeanLean.Compiler.Glue
-import LeanLean.Runtime.Loop
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Core.Loop
+import LeanLean.Runtime.Alloc.New
 import LeanLean.Compiler.Look
-import LeanLean.Runtime.Same
-import LeanLean.Runtime.Letters
+import LeanLean.Runtime.Core.Same
+import LeanLean.Runtime.Core.Letters
 import LeanLean.Compiler.Describe
 import LeanLean.Lint.Rules
 import LeanLean.Compiler.Functions

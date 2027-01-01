@@ -201,7 +201,7 @@ structure Returns (T : Target bits) {α β : Type} [Passed α bits] [Passed β b
 
 /-! ## For functions that ask for new memory
 
-They get the same promise. Running out of memory is one of their answers, an ordinary error, and not another way for a run to end. `Runs` in `Runtime/New.lean` says it, and it has this
+They get the same promise. Running out of memory is one of their answers, an ordinary error, and not another way for a run to end. `Runs` in `Runtime/Alloc/New.lean` says it, and it has this
 `Returns` inside. -/
 
 namespace Compile

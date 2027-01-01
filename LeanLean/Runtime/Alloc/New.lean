@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Heap
+import LeanLean.Runtime.Alloc.Heap
 import LeanLean.Machine.Run
 
 /-! # Layer 5: functions that ask for new memory

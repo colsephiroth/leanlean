@@ -1,5 +1,5 @@
-import LeanLean.Runtime.BigMade
-import LeanLean.Runtime.Whole
+import LeanLean.Runtime.Alloc.BigMade
+import LeanLean.Runtime.Alloc.Whole
 
 /-! # Layer 5: `Int`s of any size in a pool
 

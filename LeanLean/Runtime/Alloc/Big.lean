@@ -1,5 +1,5 @@
-import LeanLean.Runtime.RowOwn
-import LeanLean.Runtime.BigMath
+import LeanLean.Runtime.Alloc.RowOwn
+import LeanLean.Runtime.Core.BigMath
 
 /-! # Layer 5: big numbers in a pool
 

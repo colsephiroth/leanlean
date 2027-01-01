@@ -1,4 +1,4 @@
-import LeanLean.Runtime.BigMade
+import LeanLean.Runtime.Alloc.BigMade
 
 /-! # Layer 5: numbers of any size, one step at a time
 

@@ -1,4 +1,4 @@
-import LeanLean.Runtime.IterWays
+import LeanLean.Runtime.Core.IterWays
 import LeanLean.Lint.Panic
 
 /-! # Layer 5: more kinds of iterators

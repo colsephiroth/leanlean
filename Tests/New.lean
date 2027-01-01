@@ -1,4 +1,4 @@
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Alloc.New
 import LeanLean.Lint.Named
 import LeanLean.Lint.PanicMath
 

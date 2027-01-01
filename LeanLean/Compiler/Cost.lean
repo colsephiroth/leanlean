@@ -1,6 +1,6 @@
 import LeanLean.Compiler.C
 import LeanLean.Compiler.Functions
-import LeanLean.Runtime.RowRoom
+import LeanLean.Runtime.Core.RowRoom
 
 /-! # Layer 5: what a compiled function costs
 

@@ -1,4 +1,4 @@
-import LeanLean.Runtime.LetGo
+import LeanLean.Runtime.Alloc.LetGo
 
 /-! # Layer 5: taking a cell apart, and filling a new one
 

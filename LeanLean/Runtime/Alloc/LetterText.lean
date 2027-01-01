@@ -1,5 +1,5 @@
-import LeanLean.Runtime.TextMore
-import LeanLean.Runtime.TextMade
+import LeanLean.Runtime.Alloc.TextMore
+import LeanLean.Runtime.Alloc.TextMade
 
 /-! # Layer 5: a letter as a string
 

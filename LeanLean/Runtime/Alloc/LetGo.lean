@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Pool
+import LeanLean.Runtime.Alloc.Pool
 
 /-! # Layer 5: one holder more, and one less
 

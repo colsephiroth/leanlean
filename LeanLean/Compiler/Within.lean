@@ -1,10 +1,10 @@
 import LeanLean.Compiler.Making
-import LeanLean.Runtime.Ends
+import LeanLean.Compiler.Ends
 import Init.Internal.Order.While
 
 /-! # `f.within`: what a function comes to if its calls end
 
-This writes `f.once` and `f.within` from the text of `f`, as `Runtime/Ends.lean` says, and proves that they fit: if `f.within k x` gives an answer, that's what `f x` is. The compiler gets a third function, `f.run`, which does what `f` does, and
+This writes `f.once` and `f.within` from the text of `f`, as `Compiler/Ends.lean` says, and proves that they fit: if `f.within k x` gives an answer, that's what `f x` is. The compiler gets a third function, `f.run`, which does what `f` does, and
 asks for the proof that this call ends within `k` calls. That's a function that ends, like every other one here.
 
 Nothing in here has to be trusted. A mistake can only end in an error, because Lean checks each function and each proof. What a claim says is in `f.within`, and that's for people to read. -/
@@ -213,7 +213,7 @@ def namesIn (f : Expr) (type : Expr) : MetaM (Array Name) := do
     return #[name]
   all type [] 40
 
-/-- Lean's loop, and the plain ones from `Runtime/Loop.lean` and `Runtime/RowWays.lean`: where the state stands among their arguments. -/
+/-- Lean's loop, and the plain ones from `Runtime/Core/Loop.lean` and `Runtime/Core/RowWays.lean`: where the state stands among their arguments. -/
 def loops : List (Name × Nat) := [(``repeatM, 6), (``turns, 4), (``turnsBy, 6), (``countOver, 5), (``countBy, 8), (``loopOver, 5), (``goOver, 5), (``goBack, 5), (``eachIn, 6), (``eachItem, 7), (``eachNumber, 6), (``eachBy, 8)]
 
 /-- A loop without its state: what it does in one turn. Two loops with the same one are the same loop, somewhere on the way. -/

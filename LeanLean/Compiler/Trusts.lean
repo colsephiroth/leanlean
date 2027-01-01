@@ -1,6 +1,6 @@
 import LeanLean.Compiler.Compile
 import LeanLean.Compiler.ReadBack
-import LeanLean.Runtime.Doings
+import LeanLean.Compiler.Doings
 import LeanLean.Machine.X86.Program
 
 /-! # What does a claim leave to you?

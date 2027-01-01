@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Steps
+import LeanLean.Lint.PanicMath
 
 /-! # Layer 5: how big a row gets
 
@@ -49,17 +49,6 @@ theorem rowRoom_power (n : Nat) : ∃ k, 5 ≤ k ∧ rowRoom n = 2 ^ k ∧ ∀ j
     exact absurd ((Nat.pow_le_pow_iff_right (a := 2) (by decide)).1 this) (by omega)
   · have p : 2 ^ k ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) (by omega)
     exact ⟨5, Nat.le_refl _, by rw [rowRoom, e]; omega, fun j a b => by omega⟩
-
-theorem rowRoom_size {n : Nat} (h : n ≤ 2 ^ 63) : IsSize (rowRoom n) ∧ rowRoom n ≤ 2 ^ 63 := by
-  obtain ⟨k, k5, e, least⟩ := rowRoom_power n
-  have k63 : k ≤ 63 := Nat.le_of_not_lt fun h' => absurd (least 63 (by decide) h') (by omega)
-  rw [e]
-  refine ⟨?_, Nat.pow_le_pow_right (by decide) k63⟩
-  by_cases k12 : 12 ≤ k
-  · exact .inr ⟨k, k12, by omega, rfl⟩
-  · have : k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 := by omega
-    refine .inl ?_
-    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem rowRoom_huge {n : Nat} (h : 2 ^ 63 < n) : 2 ^ 64 ≤ rowRoom n := by
   obtain ⟨k, k5, e, least⟩ := rowRoom_power n
@@ -115,6 +104,9 @@ theorem roomWord_huge {n : UInt64} (h : (roomWord n).toNat < n.toNat) : 2 ^ 64 �
   by_cases le : n.toNat ≤ 2 ^ 63
   · rw [roomWord_is le] at h; exact absurd (le_rowRoom n.toNat) (by omega)
   · exact rowRoom_huge (by omega)
+
+/-- More boxes than there are. A function needs that many if a number in its answer doesn't fit in a word: then it always gives the error. -/
+abbrev tooMuch : Nat := 18446744073709551616
 
 /-- How many boxes a pool needs for a new number `n`, if there may be `k` words in it for a while. `at_` is where the words start. A number below `limit` goes into a word, and nobody can have more than `most` words. -/
 def numberNeed (limit at_ most n k : Nat) : Nat := if n < limit then 0 else if k ≤ most then rowRoom (at_ + 8 * k) else tooMuch

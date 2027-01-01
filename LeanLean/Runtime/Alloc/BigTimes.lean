@@ -1,4 +1,4 @@
-import LeanLean.Runtime.BigSum
+import LeanLean.Runtime.Alloc.BigSum
 
 /-! # Layer 5: multiplying big numbers
 
