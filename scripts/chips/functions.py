@@ -2136,6 +2136,18 @@ def times_seen(xs):
     return functools.reduce(lambda m, x: put_in(m, x, (in_map(m, x) or (0,))[0] + 1), xs, new_map(8))
 
 
+def all_new(m, xs, v, first=0):
+    """The most that it takes at any time to put all of these in, one after the other, if nobody else has the map. Each key keeps a cell. A copy of all the lists for every key would be far more than this."""
+    most = used = first
+    for x in xs:
+        most = max(most, used + put_in_new(m, x, v))
+        used += 0 if in_map(m, x) else 32
+        lists, m = len(m[1]), put_in(m, x, v)
+        # A larger row doesn't fit where the old one was, and neither do all of the new cells.
+        used += room_for(len(m[1])) + 32 * m[0] if len(m[1]) > lists else 0
+    return max(most, used) + 32
+
+
 def map_room(m, more=0):
     """What it can take to put `more` keys in, one after the other: each time a new cell for the key and one for the map, and maybe a copy of the lists, or twice as many of them."""
     lists, out = len(m[1]), 0
@@ -2147,6 +2159,12 @@ def map_room(m, more=0):
     return out
 
 
+def put_in_new(m, k, v):
+    """What that takes if nobody else has the map: one cell. Only if there are too few lists now, it makes twice as many, and everything gets a new cell."""
+    lists = len(m[1])
+    return 32 + (room_for(2 * lists) + 32 * (m[0] + 1) if not in_map(m, k) and (m[0] + 1) * 4 // 3 > lists else 0)
+
+
 def mixed_bits(a, b, c, d, e, f, g, x):
     return ((a ^ x) & b | c) ^ (d & (e | (f ^ g)))
 
@@ -2154,13 +2172,13 @@ def mixed_bits(a, b, c, d, e, f, g, x):
 MAKES = {
     # Lean's own hash maps. Everything that's in them has to be in the same place as in Lean's, so the answer is the whole map with its lists.
     "emptyMap": (["nat"], MAP, new_map, lambda n: 24 + 2 * room_for(len(new_map(n)[1])), None),
-    "putIn": ([MAP, "nat", "nat"], MAP, put_in, lambda m, k, v: map_room(m, 1) + 32 * (2 * len(things(m[1][which_list(k, len(m[1]))])) + 1), None),
+    "putIn": ([MAP, "nat", "nat"], MAP, put_in, lambda m, k, v: map_room(m, 1) + 32 * (2 * len(things(m[1][which_list(k, len(m[1]))])) + 1), put_in_new),
     "lookIn": ([MAP, "nat"], ("option", "nat"), in_map, lambda m, k: 16, None),
     "isIn": ([MAP, "nat"], "answer", lambda m, k: int(in_map(m, k) is not None), lambda m, k: 0, 0),
     "dropFrom": ([MAP, "nat"], MAP, drop_from, lambda m, k: 24 + room_for(len(m[1])) + 64 * len(things(m[1][which_list(k, len(m[1]))])), lambda m, k: 32 if things(m[1][which_list(k, len(m[1]))]) else 0),
     "listed": ([MAP], ("list", ("pair", "nat", "nat")), lambda m: [*itertools.chain(*map(things, m[1]))], lambda m: 2 * CONS * m[0], None),
-    "timesSeen": ([NATS], MAP, times_seen, lambda xs: 24 + room_for(16) + map_room(new_map(8), len(xs)) + 64 * len(xs), None),
-    "asSet": ([NATS, SET], SET, lambda xs, s: functools.reduce(lambda s, x: put_in(s, x, 0, new=False), xs, s), lambda xs, s: map_room(s, len(xs)), None),
+    "timesSeen": ([NATS], MAP, times_seen, lambda xs: 56 + 2 * room_for(16) + map_room(new_map(8), len(xs)) + 64 * len(xs), lambda xs: all_new(new_map(8), xs, 1, 56 + 2 * room_for(16))),
+    "asSet": ([NATS, SET], SET, lambda xs, s: functools.reduce(lambda s, x: put_in(s, x, 0, new=False), xs, s), lambda xs, s: map_room(s, len(xs)), lambda xs, s: all_new(s, xs, 0)),
     "atPlace": ([ARRAY, "bare word"], "nat", lambda xs, i: xs[i], lambda xs, i: 0, 0),
     "putAt": ([ARRAY, "bare word", "nat"], ARRAY, put, lambda xs, i, x: room_for(len(xs)), 0),
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
@@ -3077,8 +3095,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
             if name.startswith(("Partly.", "Mutual.")):
                 m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
-            # This one looks at the note, to see how much of the stack is left.
-            spare = 3584 if name == "Making.build" else 0
+            # These look at the note, to see how much of the stack is left.
+            spare = 3584 if name in ("Making.build", "Making.listed") else 0
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]
