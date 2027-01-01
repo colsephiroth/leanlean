@@ -2208,8 +2208,17 @@ def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Opt
 
 /-- Is this the bytes of a string? Then this is the string. -/
 def spelledBy? : Expr → Option Expr
-  | .app (.const ``String.toByteArray _) t | .proj ``String 0 t => some t
+  | .app (.const ``String.toByteArray _) t | .app (.const ``String.toUTF8 _) t | .proj ``String 0 t => some t
   | _ => none
+/-- `i`, for `{ byteIdx := i }.byteIdx`. -/
+partial def numbered (i : Expr) : MetaM Expr := do
+  let .app (.const ``String.Pos.Raw.byteIdx _) p := i | return i
+  let p ← whnfCore p
+  if p.isAppOfArity ``String.Pos.Raw.mk 1 then numbered p.appArg! else return i
+/-- How many bytes `b` has. For those of a string, that's what the string says. -/
+def manyBytes (b : Expr) : Expr := match spelledBy? b with
+  | some t => mkApp (mkConst ``String.utf8ByteSize) t
+  | none => mkApp (mkConst ``ByteArray.size) b
 
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
@@ -2347,6 +2356,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if (taken && (← isMatcherApp b)) || there then return ← ready (.again (b.instantiate1 x) none)
       return ← ready (.again (.letE n α x b false) none)
   | (``Id.run, #[_, x]) => return ← ready (.again x none)
+  | (``String.Pos.Raw.byteDistance, #[lo, hi]) =>
+    let place (p : Expr) : MetaM Expr := do opened (← numbered (mkApp (mkConst ``String.Pos.Raw.byteIdx) p))
+    return ← ready (.again (← mkAppM ``HSub.hSub #[← place hi, ← place lo]) none)
   | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
   | (``Bool.toNat, #[.const ``Bool.false _]) => return ← ready (.again (mkNatLit 0) none)
   | (``and, #[.const ``Bool.true _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.true_and) x)))
@@ -2951,7 +2963,7 @@ partial def onBytes (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM 
   let again (is : Expr) : MetaM (Option Spot) := do
     let some (_, _, e') := (← inferType is).eq? | throwError "no equation"
     ready (.again e' (some is))
-  let less (i b : Expr) : MetaM Expr := ltOf i (mkApp (mkConst ``ByteArray.size) b)
+  let less (i b : Expr) : MetaM Expr := do ltOf (← opened (← numbered i)) (manyBytes b)
   -- The arguments in `places`, each with whether it's a value, and then the step itself. A number has to be in a register. If it's the place of a byte, then it's small.
   let all (places : List (Nat × Bool)) (last : Todo) : MetaM (Option Spot) := do
     for (i, linked) in places do
@@ -2970,8 +2982,7 @@ partial def onBytes (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM 
     all [(0, true)] .text
   | ``ByteArray.get, #[b, i, h] =>
     if let some t := spelledBy? b then
-      let p ← ltOf i (mkApp (mkConst ``String.utf8ByteSize) t)
-      return ← ready (.first p h fun h => do
+      return ← ready (.first (← less i b) h fun h => do
         let e' := mkApp2 (mkConst ``textByte) t i
         return (e', saying (← mkEq e e') (mkApp3 (mkConst ``byteIn_eq) b i h)))
     ready (.first (← less i b) h fun h => return (mkApp2 (mkConst ``byteIn) b i, mkApp3 (mkConst ``byteIn_eq) b i h))
@@ -2994,6 +3005,7 @@ partial def onBytes (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM 
     if ← mayBeFarIn s b j then return ← again (mkApp3 (mkConst ``bytesPart_near) b i j)
     all [(0, true), (1, false), (2, false)] .row
   | ``String.toByteArray, #[_] => all [(0, true)] .row
+  | ``String.Pos.set, _ => throwError "So far I can't make a string out of bytes, and that's how Lean puts another letter in this place:{indentExpr e}"
   | _, _ => return none
 
 /-- Something with an array. -/
@@ -3959,7 +3971,7 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
       return ← noting p (saying p (← mkEqTrans (← mkCongrArg (← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← sizeOf z)) is) h)) fun _ => k
     if type.isConstOf ``ByteArray then
       let sizeOf (e : Expr) : Expr := mkApp (mkConst ``ByteArray.size) e
-      let (r, h) := (← shorter? (sizeOf now)).getD (sizeOf now, mkApp2 (mkConst ``rfl [1]) natType (sizeOf now))
+      let (r, h) := (← shorter? (sizeOf now)).getD (manyBytes now, mkApp2 (mkConst ``rfl [1]) natType (sizeOf now))
       let p := eqOf natType (sizeOf v) r
       return ← noting p (saying p (← mkEqTrans (mkApp6 (mkConst ``congrArg [1, 1]) type natType v now (mkConst ``ByteArray.size) is) h)) fun _ => k
     unless type.isAppOfArity ``List 1 do return ← k
