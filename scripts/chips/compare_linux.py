@@ -31,6 +31,8 @@ import tempfile
 import threading
 import time
 
+from others import same_numbers, write_code
+
 # The same as in CasesLinux.lean.
 ASK, TEXT, TEXT_SIZE, PAGE = 0x10000, 0x20000, 8192, 4096
 filled = bytes((a * a // 7 + 3 * a) % 251 for a in range(TEXT, TEXT + TEXT_SIZE))
@@ -152,6 +154,8 @@ cases, threads = collections.defaultdict(list), {}
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     cases[kind].append(parts)
+    if kind == "seed":
+        same_numbers(*parts)
     # One of them takes a while, so they start before the other cases are there.
     if kind == "file":
         name, file = parts
@@ -179,7 +183,7 @@ def other_process():
     if not os.WIFSTOPPED(os.waitpid(pid, 0)[1]):
         sys.exit("There's no room for the test pages.")
     box = os.open(f"/proc/{pid}/mem", os.O_RDWR)
-    os.pwrite(box, SYSCALL + b"\xcc" * (PAGE - 2), ASK)
+    write_code(libc, pid, box, SYSCALL + b"\xcc" * (PAGE - 2), ASK)
     os.pwrite(box, filled, TEXT)
     return pid, box
 

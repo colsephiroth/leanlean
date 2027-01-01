@@ -176,7 +176,7 @@ def run (name : String) (f : List Byte) (replies : List Reply) (wrong := false) 
 def programs : List (String × IO Unit × List Byte) := Program.all
 
 def main : IO Unit := do
-  IO.setRandSeed 1
+  newNumbers
   -- The whole files. The script starts them right away, and here the ordinary Lean programs run at the same time, because one of them takes a while.
   let mut said := []
   for (name, program, file) in programs do
@@ -198,6 +198,8 @@ def main : IO Unit := do
       writeOnce count (← no 9 (by decide))
       writeOnce count (← no 27 (by decide))
       writeOnce count (← no 28 (by decide))
+  -- Linux takes nothing, because there's nothing. By chance alone, that doesn't come up every time.
+  for _ in [0:5] do writeOnce 0 (← yes 0)
   -- Nothing is open there, and we don't say what happens.
   for _ in [0:20] do _root_.writeOnce hidden (← below 100) (← yes 100) (to := 77)
   -- Up to two thousandths of a second, and twice more than a whole one. EFAULT: Linux can't look there.

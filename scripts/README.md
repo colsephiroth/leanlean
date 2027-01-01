@@ -4,6 +4,8 @@ A proof is about a description of a computer. These scripts compare that descrip
 
 Run them at the top of the repository, after `lake build`. The top of each script says what it does.
 
+`check.py` runs all of this in the right order: `quick` while you work, and `full` once before a merge. [CONTRIBUTING.md](../CONTRIBUTING.md#check-it) says when. Each comparison starts from other random numbers every time, and says which seed they came from. `export SEED=7` gives the same ones as in the run that said 7.
+
 - **A normal Lean program that calls the compiled code,** on Linux with an Intel or AMD chip:
 
   ```sh
