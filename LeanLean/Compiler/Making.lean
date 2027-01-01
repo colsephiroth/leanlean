@@ -6857,16 +6857,16 @@ partial def matesOf (what : Expr) : MetaM (Array Expr) := do
 
 /-- What gets smaller when one of these functions calls another one, or itself, as a function of the arguments that are there when the program runs. -/
 def measuresIn (whats : Array Expr) : MetaM (Array (Option Expr)) := do
-  let some gs := whats.mapM (·.getLambdaBody.getAppFn.constName?) | return whats.map fun _ => none
-  unless ← gs.allM (callsItself ·) do return whats.map fun _ => none
+  let called? (what : Expr) := match what.getLambdaBody.getAppFn with | .const g us => some (g, us) | _ => none
+  let some gs := whats.mapM called? | return whats.map fun _ => none
+  unless ← gs.allM (callsItself ·.1) do return whats.map fun _ => none
   let _ : Size := ⟨64⟩
   -- The same function can be there twice, for two types.
   let each := gs.foldl (fun l g => if l.contains g then l else l.push g) #[]
   let ms ← measuresFor each
   whats.mapM fun what => lambdaTelescope what fun xs e => onlyOurs do
     let .const g us := e.getAppFn | return none
-    let info ← getConstInfo g
-    let m := (ms[(each.idxOf? g).getD 0]!).instantiateLevelParams info.levelParams us
+    let m := ms[(each.idxOf? (g, us)).getD 0]!
     -- A function in `IO` gets the world too, after everything that its own first line says.
     return some (← mkLambdaFVars xs (← stepsLeft (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas]))))
 where

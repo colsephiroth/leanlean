@@ -912,17 +912,20 @@ def Leaf.agree (l : Leaf) (xs : Expr) : Expr × Expr × Expr := Id.run do
       as := mkApp3 (mkConst ``List.cons [0]) (mkConst ``Bool) (toExpr yes) as
   return (cs, as, proof)
 
-/-- What gets smaller each time, as a function of all the arguments. If that's several things, it's the first one that changes that gets smaller. -/
-def measuresOf (f : Name) (info : ConstantInfo) (nested : Bool := false) : MetaM (List Expr) := do
+/-- What gets smaller each time, as a function of all the arguments. If that's several things, it's the first one that changes that gets smaller. A function for any type, like the ones on Lean's tree maps, often says that the types in it can be
+as large as you like, and nobody can say how deep a value of a type like that is. So `us` says how large they are where it's called. -/
+def measuresOf (f : Name) (us : List Level) (nested : Bool := false) : MetaM (List Expr) := do
+  let info ← getConstInfo f
+  let type := (← typeAt f).instantiateLevelParams info.levelParams us
   if let some (measure, _) := forLoop? (← getEnv) f then return [measure]
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
-    return ← forallTelescope (← typeAt f) fun xs _ => onlyOurs do
+    return ← forallTelescope type fun xs _ => onlyOurs do
       let x := (← withSize f xs)[s.recArgPos]!
       let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
       return [← mkLambdaFVars xs n]
-  forallTelescope (← typeAt f) fun xs _ => onlyOurs do
+  forallTelescope type fun xs _ => onlyOurs do
     -- Lean keeps the measure in the function's definition.
-    let mut e := (info.value?.getD (mkConst f)).beta (← withSize f xs)
+    let mut e := ((info.value?.getD (mkConst f (info.levelParams.map .param))).instantiateLevelParams info.levelParams us).beta (← withSize f xs)
     for _ in [0:3] do
       if let (``WellFounded.Nat.fix, args) := e.getAppFnArgs then
         if h : 4 < args.size then
@@ -959,17 +962,17 @@ where
         if let .proj _ i s := v then if let some v ← projectCore? (← whnfCore s) i then return .visit v
       return .done e')
 
-/-- One number for each of these functions that gets smaller each time that one of them calls another one. -/
-def measuresFor (group : Array Name) : MetaM (Array Expr) := do
+/-- One number for each of these functions that gets smaller each time that one of them calls another one. Each comes with how large the types in it are, if that's open. -/
+def measuresFor (group : Array (Name × List Level)) : MetaM (Array Expr) := do
   -- One goes through a tree and the other one through a list of trees. Then it counts how deep the list is, and not how long.
-  let nested ← if group.size > 1 then group.anyM fun f => do
+  let nested ← if group.size > 1 then group.anyM fun (f, us) => do
       let some s := Structural.eqnInfoExt.find? (← getEnv) f | return false
-      forallTelescope (← typeAt f) fun xs _ => onlyOurs do
+      forallTelescope ((← typeAt f).instantiateLevelParams (← getConstInfo f).levelParams us) fun xs _ => onlyOurs do
         let some x := (← withSize f xs)[s.recArgPos]? | return false
         let type ← whnf (← inferType x)
         return !type.isConstOf ``Nat && !type.isAppOfArity ``List 1 && (← deepOf? type).isSome
     else pure false
-  let all ← group.mapM fun f => do measuresOf f (← getConstInfo f) nested
+  let all ← group.mapM fun (f, us) => measuresOf f us nested
   -- Functions that call each other often count which one it is, and only that gets smaller in one of the calls. That's a small number, so it fits in between.
   let last := all.map fun ms => if ms.length > 1 then (ms.getLast?.map (·.getLambdaBody)).bind (·.nat?) else none
   let which? := if group.size > 1 then last.mapM id else none
@@ -984,7 +987,7 @@ def measuresFor (group : Array Name) : MetaM (Array Expr) := do
       mkLambdaFVars xs (← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit most, ← sum before], n])
 
 /-- The same for one function by itself. -/
-def measureOf (f : Name) : MetaM Expr := return (← measuresFor #[f])[0]!
+def measureOf (f : Name) : MetaM Expr := return (← measuresFor #[(f, [])])[0]!
 
 /-- A name for the condition that a number is below 2⁶⁴. -/
 def nameFor (p : Expr) (i : Nat) : MetaM Name := do
@@ -1160,7 +1163,7 @@ where
     -- A function that the reader makes stands on its own, so it's compiled with nothing around it but what's trusted.
     let around := (← getLCtx, ← getLocalInstances)
     let group ← togetherWith name
-    let measures ← if ← callsItself name then (← measuresFor group).mapM fun m => pure (some m) else pure #[none]
+    let measures ← if ← callsItself name then (← measuresFor (group.map (·, []))).mapM fun m => pure (some m) else pure #[none]
     withPlacesFor group.size fun base places => do
       let rec openAll : List (Name × Option Expr × Places) → Array Member → MetaM Unit
         | [], ms => together_ around trust? made name base ms
