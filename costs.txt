@@ -192,6 +192,10 @@ LeanLean.slotWord | 95 | 32 | 0
 LeanLean.slotWord.arm | 112 | 16 | 0
 LeanLean.slotWord.other | 95 | 32 | 0
 LeanLean.slotWord.otherArm | 112 | 16 | 0
+LeanLean.smallerOf | 17 | 0 | 0
+LeanLean.smallerOf.arm | 20 | 0 | 0
+LeanLean.smallerOf.other | 17 | 0 | 0
+LeanLean.smallerOf.otherArm | 20 | 0 | 0
 LeanLean.subWords | 72 | 0 | 0
 LeanLean.subWords.arm | 68 | 0 | 0
 LeanLean.subWords.other | 72 | 0 | 0
@@ -505,6 +509,66 @@ Tests.Making.Bang.set | 3323 | 288 | Tests.Making.Bang.set.room xs i x: a block 
 Tests.Making.Bang.set.arm | 4076 | 336 | Tests.Making.Bang.set.arm.room xs i x: a block for an array
 Tests.Making.Big.turn | 2753 | 304 | 80
 Tests.Making.Big.turn.arm | 2716 | 320 | 80
+Tests.Making.Bytes.backwards | 8151 | 560 | Tests.Making.Bytes.backwards.room b: 32 once, a block for a `ByteArray` and 2 blocks for numbers that are too big for a word for each turn of `turns`
+Tests.Making.Bytes.backwards.arm | 12248 | 848 | Tests.Making.Bytes.backwards.arm.room b: 32 once, a block for a `ByteArray` and 2 blocks for numbers that are too big for a word for each turn of `turns`
+Tests.Making.Bytes.beside | 3412 | 304 | 48
+Tests.Making.Bytes.beside.arm | 4116 | 384 | 48
+Tests.Making.Bytes.between | 3360 | 384 | 32
+Tests.Making.Bytes.between.arm | 4312 | 496 | 32
+Tests.Making.Bytes.between.other | 5174 | 384 | Tests.Making.Bytes.between.other.room b i j: 64, a block for a `ByteArray` and 2 blocks for numbers that are too big for a word once, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.between.otherArm | 6908 | 496 | Tests.Making.Bytes.between.otherArm.room b i j: 64, a block for a `ByteArray` and 2 blocks for numbers that are too big for a word once, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.byteMaybe | 1917 | 208 | 16
+Tests.Making.Bytes.byteMaybe.arm | 2016 | 224 | 16
+Tests.Making.Bytes.byteOfText | 1940 | 208 | 24
+Tests.Making.Bytes.byteOfText.arm | 2028 | 224 | 24
+Tests.Making.Bytes.countByte | 5047 | 544 | Tests.Making.Bytes.countByte.room s c: a block for a `ByteArray` once, a block for a number, if it's too big for a word for each turn of `eachByte`
+Tests.Making.Bytes.countByte.arm | 6944 | 848 | Tests.Making.Bytes.countByte.arm.room s c: a block for a `ByteArray` once, a block for a number, if it's too big for a word for each turn of `eachByte`
+Tests.Making.Bytes.countByte.other | 5943 | 560 | Tests.Making.Bytes.countByte.other.room s c: a block for a `ByteArray` once, 3 blocks for numbers that are too big for a word for each turn of `eachByte` and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.countByte.otherArm | 8428 | 848 | Tests.Making.Bytes.countByte.otherArm.room s c: a block for a `ByteArray` once, 3 blocks for numbers that are too big for a word for each turn of `eachByte` and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.eightOf | 5027 | 528 | Tests.Making.Bytes.eightOf.room x: 32 once, a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `lowBytes`
+Tests.Making.Bytes.eightOf.arm | 6760 | 816 | Tests.Making.Bytes.eightOf.arm.room x: 32 once, a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `lowBytes`
+Tests.Making.Bytes.fill | 5500 | 560 | Tests.Making.Bytes.fill.room n x: 32 once, a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `turns`
+Tests.Making.Bytes.fill.arm | 7616 | 848 | Tests.Making.Bytes.fill.arm.room n x: 32 once, a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `turns`
+Tests.Making.Bytes.fromList | 3159 | 352 | Tests.Making.Bytes.fromList.room xs: 32 once, a block for a `ByteArray` for each turn of `loop`
+Tests.Making.Bytes.fromList.arm | 3748 | 448 | Tests.Making.Bytes.fromList.arm.room xs: 32 once, a block for a `ByteArray` for each turn of `loop`
+Tests.Making.Bytes.glue | 2704 | 368 | 0
+Tests.Making.Bytes.glue.arm | 3260 | 496 | 0
+Tests.Making.Bytes.glue.other | 2724 | 368 | 0
+Tests.Making.Bytes.glue.otherArm | 3252 | 496 | 0
+Tests.Making.Bytes.halves | 4210 | 384 | 56
+Tests.Making.Bytes.halves.arm | 5536 | 496 | 56
+Tests.Making.Bytes.header | 2949 | 304 | 32
+Tests.Making.Bytes.header.arm | 3476 | 384 | 32
+Tests.Making.Bytes.hidden | 3400 | 384 | Tests.Making.Bytes.hidden.room s key: 32 and a block for a `ByteArray` once, a block for a `ByteArray` for each turn of `eachByte`
+Tests.Making.Bytes.hidden.arm | 4348 | 496 | Tests.Making.Bytes.hidden.arm.room s key: 32 and a block for a `ByteArray` once, a block for a `ByteArray` for each turn of `eachByte`
+Tests.Making.Bytes.line | 2767 | 320 | 0
+Tests.Making.Bytes.line.arm | 3300 | 400 | 0
+Tests.Making.Bytes.lowBytes | 4872 | 496 | Tests.Making.Bytes.lowBytes.room n x b: a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `lowBytes`
+Tests.Making.Bytes.lowBytes.arm | 6536 | 752 | Tests.Making.Bytes.lowBytes.arm.room n x b: a block for a `ByteArray` and a block for a number, if it's too big for a word for each turn of `lowBytes`
+Tests.Making.Bytes.noBytesAtAll | 5009 | 512 | Tests.Making.Bytes.noBytesAtAll.room xs: 56 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
+Tests.Making.Bytes.noBytesAtAll.arm | 6604 | 816 | Tests.Making.Bytes.noBytesAtAll.arm.room xs: 56 once, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
+Tests.Making.Bytes.setMaybe | 2678 | 320 | 0
+Tests.Making.Bytes.setMaybe.arm | 3160 | 400 | 0
+Tests.Making.Bytes.setThere | 2553 | 320 | 0
+Tests.Making.Bytes.setThere.arm | 2984 | 400 | 0
+Tests.Making.Bytes.setThere.other | 2668 | 320 | Tests.Making.Bytes.setThere.other.room b i h x: a block for a `ByteArray` once, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.setThere.otherArm | 3120 | 400 | Tests.Making.Bytes.setThere.otherArm.room b i h x: a block for a `ByteArray` once, and it always fails if a number gets too big for a word
+Tests.Making.Bytes.sizeIn | 1702 | 192 | 24
+Tests.Making.Bytes.sizeIn.arm | 1664 | 208 | 24
+Tests.Making.Bytes.spelled | 2347 | 320 | 0
+Tests.Making.Bytes.spelled.arm | 2660 | 400 | 0
+Tests.Making.Bytes.spelled.other | 2356 | 320 | 0
+Tests.Making.Bytes.spelled.otherArm | 2648 | 400 | 0
+Tests.Making.Bytes.sumBytes | 4357 | 528 | Tests.Making.Bytes.sumBytes.room b: a block for a number, if it's too big for a word for each turn of `eachByte`
+Tests.Making.Bytes.sumBytes.arm | 5824 | 832 | Tests.Making.Bytes.sumBytes.arm.room b: a block for a number, if it's too big for a word for each turn of `eachByte`
+Tests.Making.Bytes.tally | 3288 | 352 | Tests.Making.Bytes.tally.room b more world: a block for a `ByteArray` for each turn of `eachIn` and 16 at its end
+Tests.Making.Bytes.tally.arm | 3856 | 448 | Tests.Making.Bytes.tally.arm.room b more world: a block for a `ByteArray` for each turn of `eachIn` and 16 at its end
+Tests.Making.Bytes.three | 2757 | 304 | 32
+Tests.Making.Bytes.three.arm | 3188 | 384 | 32
+Tests.Making.Bytes.three.other | 2777 | 304 | 64
+Tests.Making.Bytes.three.otherArm | 3180 | 384 | 64
+Tests.Making.Bytes.twice | 2827 | 368 | 0
+Tests.Making.Bytes.twice.arm | 3384 | 480 | 0
 Tests.Making.Day.name | 1127 | 32 | 40
 Tests.Making.Day.name.arm | 1112 | 32 | 40
 Tests.Making.Dot.both | 2003 | 208 | 48

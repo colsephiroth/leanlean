@@ -1747,6 +1747,8 @@ class Pool:
                         size, links, first = 24 + 8 * self.word(w + 16), self.word(w + 8), 24
                     if self.word(w + 7, 1) == 249:
                         size, links = 32 + self.word(w + 16), 0
+                    if self.word(w + 7, 1) == 248:
+                        size, links = 24 + self.word(w + 16), 0
                     if self.word(w + 7, 1) == BIG:
                         size, links = 24 + 8 * self.word(w + 8, 4), 0
                     if self.word(w + 7, 1) == 253:
