@@ -2114,7 +2114,7 @@ Nobody proves `n` either. There's an error if the C compiler itself says that a 
 boxes below the stack pointer. All of the C's own data counts, also the parts that it never uses, because the C touches the stack on its way down. If there's less stack left than it needs, Linux stops the program.
 
 The C gets the numbers that `f`'s argument is made of, one after the other. For a block that's `uint64_t size, uint8_t* address`. A structure in C gets as many of them as it has parts. A number can have any type in C that it fits in, like
-`uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. Two numbers come back as a structure of two that take 8 bytes each. -/
+`uint8_t` or `_Bool`: the bytes clear what C leaves in the rest of the register. A `Float` is a `double`. Two numbers come back as a structure of two that take 8 bytes each. -/
 elab (name := cCodeCmd) "c_code " f:ident &" stack " n:num " := " source:str : command => cCode x86 f n source n.getNat
 
 @[inherit_doc cCodeCmd]

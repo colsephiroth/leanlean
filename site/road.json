@@ -274,15 +274,13 @@
    "what": "The clock, the settings of the computer, starting another program, and what Lean asks about itself, like its version."
   },
   {
-   "id": "floatshow",
-   "name": "Printing a Float",
-   "state": "held",
+   "id": "floatmore",
+   "name": "exp, log and the others",
+   "full": "exp, log and the other functions on a Float",
    "stop": "any",
    "step": 7,
-   "size": "medium",
-   "what": "Turning a `Float` into text, and `floor`, `sin`, `exp` and the like. Lean leaves all of these to C, so our code has to call that C, and the claim names it.",
-   "found": "In Lean itself, `Float` is there to measure time and to show numbers. No proof depends on it.",
-   "counted": "float"
+   "size": "small",
+   "what": "`exp`, `log`, `tan`, `x ^ y` and a few more are C in Lean. `sin` and `floor` have some C here already, and the claim names it. These need the same."
   },
   {
    "id": "locks",

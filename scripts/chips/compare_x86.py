@@ -24,7 +24,7 @@ import struct
 import subprocess
 import sys
 
-from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, C_ON_POINTS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 from others import same_numbers, write_code
 
@@ -308,8 +308,8 @@ def go(name, state):
 
 
 # C that works with the registers for numbers with a point. Any function may leave something else in them, but our own only work in them to calculate with such a number, so nothing else here may.
-ANY_POINTS = {"upperHalf"}
-CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")}
+ANY_POINTS = {"upperHalf"} | C_ON_POINTS
+CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")} | C_ON_POINTS
 
 
 def leaves_rest(name, points):

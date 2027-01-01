@@ -39,3 +39,4 @@ import LeanLean.Compiler.Within
 import LeanLean.Compiler.Listing
 import LeanLean.Compiler.PoolCode
 import LeanLean.Compiler.LeansC
+import LeanLean.Compiler.LeansPoints

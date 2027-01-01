@@ -450,7 +450,38 @@ def percent (part all : UInt64) : UInt8 := (part.toFloat / all.toFloat * 100 + 0
 
 The chip has an instruction for `toFloat`, but it takes the 64 bits as a number that can be below 0. So for one of 2⁶³ or more, our code puts the bits together itself. In the other direction it never needs that kind of instruction, because the whole number stands in the bits already, just shifted.
 
-**What doesn't work yet:** `floor`, `sin` and printing. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
+`floor`, `ceil`, `round`, `sin`, `cos` and `toString` are C in Lean too. Lean says nothing about what comes out of them, so nobody can prove it, and the claim [names the C that it trusts](#calling-c):
+
+```lean
+def downTo (step x : Float) : Float := (x / step).floor * step
+
+compile_def downTo trusting Float.floor
+
+theorem downTo_compiled (real : RealChip) (points : real.Points) (trust_floor : ∀ y : Float, Returns (linuxOn real) Float.floor.code y y.floor 128) (step x : Float) :
+    Returns (linuxOn real) downTo.code (step, x) (downTo step x) 160
+```
+
+- **Math:** (∀y: Float.floor.code comes back from y with ⌊y⌋) ⇒ (∀s, x: downTo.code comes back from (s, x) with ⌊x / s⌋ · s, rounded in each step), on every chip with the usual setting
+- **English:** if the C gives the whole number below y, then everything around it is right down to the last bit. The C is in [`LeansPoints.lean`](../LeanLean/Compiler/LeansPoints.lean). It only calculates with whole numbers, so it works on Arm too.
+
+Writing a number out works the same way. Our own code makes the string, and asks the C for one letter after the other:
+
+```lean
+@[noinline] def letterOf (x : Float) (k : Nat) : UInt32 := match x.toString.toList[k]? with | some c => c.val | none => 0xffffffff
+
+theorem toString_way (x : Float) : x.toString = written x 0 ""
+
+def inWords (x : Float) : String := s!"It's {x} degrees"
+
+compile_def Making.inWords trusting Point.letterOf
+```
+
+- **Math:** letterOf(x, k) is the k-th letter of toString(x), and toString(x) is those letters one after the other
+- **English:** whatever Lean's C gives, it's a string, so it has letters. That all of them together give the string again is proved, and only which letters they are is trusted.
+
+**`sin` and `cos` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real sine. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 number in 1,000. Lean doesn't say which of them it means, so the claim can't either.
+
+**What doesn't work yet:** `exp`, `log`, `x ^ y` and the other functions that Lean leaves to C, unless you bring some C for them. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
 
 ## Loops
 
@@ -2310,7 +2341,9 @@ c_code addTwo stack 0 := "struct two { uint32_t a, b; }; uint64_t addTwo(struct 
 - **Math:** addTwo(a, b) = a + b, for a, b < 2³²
 - **English:** the bytes take `a` and `b` from two registers, as our code hands them over. The C has to take as many numbers as the Lean function has, and answer with as many. Otherwise there's an error, because it would calculate with whatever is in a register that nobody filled.
 
-This works for C that stands on its own: it uses its arguments, its own piece of stack and a block that it's lent or given. C that has a variable of its own, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. That number is somebody's word. There's only an error if it's less than what the C compiler itself writes down for one function in there. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
+A `Float` is a `double` in C. That one comes and goes in a register of another kind, and `c_code` sees to that too.
+
+This works for C that stands on its own: it uses its arguments, its own piece of stack, a block that it's lent or given, and numbers and tables that it only reads. Those come right behind the instructions, as a part of the bytes. C that has a variable of its own that it changes, or uses code from elsewhere like `malloc`, is refused. So is C that answers with a structure where not every part takes 8 bytes. That only catches mistakes: C that writes to an address it made up still gets through. The condition also says that the C writes nowhere else, and needs no more stack than the number after `stack`. That number is somebody's word. There's only an error if it's less than what the C compiler itself writes down for one function in there. All of the C's own data counts, also the parts that it never uses, because the C compiler has it touch the stack every 2,048 boxes on the way down. That way it can't step over the page below the stack, and Linux stops the program if there's too little. C with an array whose size isn't fixed is refused: its piece of the stack would grow while it runs, and one number for all arguments could hardly be right. A condition can also be proved away, by describing the instructions that the C uses and proving its machine code. `Tests/X86/CallsC.lean` does that for `square`, where our own compiler makes the same bytes, so the proof was there already.
 
 ### Lean's own names and expressions
 

@@ -115,7 +115,7 @@ more than its bytes. Nobody hands it that memory in a call, so `Returns` would b
 
 @[noinline] def nextNumber (x : UInt64) : UInt64 := x.wrappingAdd 1
 
-/-- error: It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does. -/
+/-- error: It has memory of its own (.bss). Nobody hands that over in a call, so the condition would be false. -/
 #guard_msgs in
 c_code nextNumber stack 0 := "static uint64_t last; uint64_t nextNumber(uint64_t x) { last += x; return last; }"
 /-- error: It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does. -/
@@ -295,25 +295,25 @@ c_code other stack 0 := "void other(uint64_t x) { }"
 /-- error: 'other' can get any number of things. So far C can only get a fixed number of them. -/
 #guard_msgs in
 c_code other stack 0 := "uint64_t other(uint64_t x, ...) { return x; }"
-/-- error: 'other' gets a 'unsigned __int128'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+/-- error: 'other' gets a 'unsigned __int128'. So far C can only get whole numbers of up to 64 bits, doubles, addresses and structures of those. -/
 #guard_msgs in
 c_code other stack 0 := "uint64_t other(unsigned __int128 x) { return x; }"
-/-- error: 'other' gets a 'struct rows'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+/-- error: 'other' gets a 'struct rows'. So far C can only get whole numbers of up to 64 bits, doubles, addresses and structures of those. -/
 #guard_msgs in
 c_code other stack 0 := "struct rows { uint8_t* row[2]; }; uint64_t other(struct rows x) { return x.row[1] - x.row[0]; }"
 
 /-! The number of numbers isn't enough. A part of a structure can also be of a kind that nothing here knows, and then there's an error too. -/
 
-/-- error: 'other' gets a 'struct bits'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+/-- error: 'other' gets a 'struct bits'. So far C can only get whole numbers of up to 64 bits, doubles, addresses and structures of those. -/
 #guard_msgs in
 c_code other stack 0 := "struct bits { uint64_t low : 5; }; uint64_t other(struct bits x) { return x.low; }"
 /--
-error: 'other' answers with a 'struct bits'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+error: 'other' answers with a 'struct bits'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, a double, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
 -/
 #guard_msgs in
 c_code other stack 0 := "struct bits { uint64_t low : 5; }; struct bits other(uint64_t x) { return (struct bits){x}; }"
 /--
-error: 'other' answers with a 'union either'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+error: 'other' answers with a 'union either'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, a double, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
 -/
 #guard_msgs in
 c_code other stack 0 := "union either { uint64_t all; uint8_t low; }; union either other(uint64_t x) { return (union either){.low = x}; }"
@@ -353,19 +353,19 @@ Not everything can be cleared like that. If an answer is made of two numbers, C 
 
 @[noinline] def bothOf (x : UInt64) : UInt64 × UInt8 := (x, x.toUInt8Wrapping)
 /--
-error: 'bothOf' answers with a 'struct two'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+error: 'bothOf' answers with a 'struct two'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, a double, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
 -/
 #guard_msgs in
 c_code bothOf stack 0 := "struct two { uint64_t x; uint8_t low; }; struct two bothOf(uint64_t x) { return (struct two){x, x}; }"
 /--
-error: 'bothOf' answers with a 'struct three'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
+error: 'bothOf' answers with a 'struct three'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, a double, an address, or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t.
 -/
 #guard_msgs in
 c_code bothOf stack 0 := "struct three { uint64_t x, low, more; }; struct three bothOf(uint64_t x) { return (struct three){x, x, x}; }"
 c_code bothOf stack 0 := "typedef struct { uint64_t x, low; } two; two bothOf(uint64_t x) { return (two){x, (uint8_t)x}; }"
 
 @[noinline] def halfOf (x : UInt64) : UInt64 := x >>> 1
-/-- error: 'halfOf' gets a 'float'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those. -/
+/-- error: 'halfOf' gets a 'float'. So far C can only get whole numbers of up to 64 bits, doubles, addresses and structures of those. -/
 #guard_msgs in
 c_code halfOf stack 0 := "uint64_t halfOf(float x) { return (int)x; }"
 

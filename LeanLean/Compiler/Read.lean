@@ -265,7 +265,7 @@ def pointLooks : List Name := [``Float.toUInt64, ``Float.toUInt32, ``Float.toUIn
 /-- And these are just a comparison of bits. The theorem says which one. -/
 def pointWays : List (Name × Name) := [(``Float.isNaN, ``Point.isNaN_way), (``Float.isFinite, ``Point.isFinite_way), (``Float.isInf, ``Point.isInf_way)]
 
-/-- What Lean can do with them, and nobody has written code for yet. Most of these are C in Lean too, like `Float.sin`. -/
+/-- What Lean can do with them, and there's no code for it here unless somebody brings some. Most of these are C in Lean too, like `Float.sin`. Those can get theirs from `c_code`, and `LeansPoints.lean` has a few. -/
 def notYetPoints : List Name := [``Float.toString, ``Float.toUSize, ``Float.frExp, ``USize.toFloat,
   ``Float.sin, ``Float.cos, ``Float.tan, ``Float.asin, ``Float.acos, ``Float.atan, ``Float.atan2, ``Float.sinh, ``Float.cosh, ``Float.tanh, ``Float.asinh, ``Float.acosh, ``Float.atanh, ``Float.exp, ``Float.exp2, ``Float.log, ``Float.log2,
   ``Float.log10, ``Float.pow, ``Float.fma, ``Float.cbrt, ``Float.ceil, ``Float.floor, ``Float.round, ``Float.scaleB, ``Float.toInt64, ``Float.ofInt, ``Float.ofScientific,
@@ -3416,7 +3416,9 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let some (_, _, val) := (← inferType h).eq? | oops e "I can't look into this function."
     return ← follow e r last (next r.val { val, same? := some h } last)
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv].contains f then if (← whnfR args[0]!).isConstOf ``Float then if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
-  if notYetPoints.contains f then oops e m!"So far I can't do '{f}'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back."
+  if notYetPoints.contains f && ((← read).backend.callee? (← getEnv) f).isNone then
+    if (← getConstInfo f) matches .opaqueInfo _ then oops e m!"'{f}' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that."
+    oops e m!"So far I can't do '{f}'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back."
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   -- A number that Lean worked out when the value was made. It's in the cell, and it gets loaded from there.
   if let some v ← asksHidden? e then
