@@ -2830,7 +2830,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
   repeat
     let .forallE _ d b _ := type | break
     -- That there's enough stack follows from this function's own claim. It's proved at the end.
-    let stack? ← match b.getAppFnArgs, d.getAppFnArgs with
+    let stack? ← match b.getForallBody.getAppFnArgs, d.getAppFnArgs with
       | (``Returns, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``ComesFrom, #[_, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``Runs, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) | (``RunsFrom, #[_, _, _, _, _, _, _, _, _, _, _, _, n]), (``LT.lt, #[_, _, m, most]) => do pure <| if m == n && (← literal? most) == some (2 ^ 31) then some n else none
       | _, _ => pure none
     let h ← match stack? with

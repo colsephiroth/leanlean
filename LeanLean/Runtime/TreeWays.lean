@@ -48,11 +48,10 @@ variable {α : Type} {β : α → Type}
 /-- **Math:** over3(a, b) ⟺ 3 · |a| < |b| -/
 @[noinline] def over3 (a b : Impl α β) : Bool := decide (3 * a.size < b.size)
 
-/-- **Math:** with r = (rl, rk, rr), turnLeft(l, k, r) = ((l, k, rl), rk, rr) if |rl| < 2 · |rr|, and ((l, k, a), b, (c, rk, rr)) if not, where rl = (a, b, c). If |l| + |r| ≤ 1, it's (l, k, r)
+/-- **Math:** with r = (rl, rk, rr), turnLeft(l, k, r) = ((l, k, rl), rk, rr) if |rl| < 2 · |rr|, and ((l, k, a), b, (c, rk, rr)) if not, where rl = (a, b, c).
 
-**English:** the right side is too large, so its first cell goes to the top. If most of what's too much is in the middle, then it's the first cell from there. With only one thing in both of them, there's nothing to turn. -/
-@[noinline] def turnLeft (k : α) (v : β k) (l r : Impl α β) : Impl α β :=
-  if few l r then node k v l r else
+**English:** the right side is too large, so its first cell goes to the top. If most of what's too much is in the middle, then it's the first cell from there. -/
+def turnLeft (k : α) (v : β k) (l r : Impl α β) : Impl α β :=
   let m := leftOf r
   if under2 m (rightOf r) then withLeft r (node k v l m) else
   match m with
@@ -60,48 +59,46 @@ variable {α : Type} {β : α → Type}
   | .inner .. => withBoth m (node k v l (leftOf m)) (withLeft r (rightOf m))
 
 /-- The same when the left side is too large. -/
-@[noinline] def turnRight (k : α) (v : β k) (l r : Impl α β) : Impl α β :=
-  if few l r then node k v l r else
+def turnRight (k : α) (v : β k) (l r : Impl α β) : Impl α β :=
   let m := rightOf l
   if under2 m (leftOf l) then withRight l (node k v m r) else
   match m with
   | .leaf => withRight l (node k v .leaf r)
   | .inner .. => withBoth m (withRight l (leftOf m)) (node k v (rightOf m) r)
 
-/-- **Math:** evenly(l, k, r) = turnLeft(l, k, r) if 3 · |l| < |r|, turnRight(l, k, r) if 3 · |r| < |l|, and (l, k, r) if neither
+/-- **Math:** evenly(l, k, r) = (l, k, r) if |l| + |r| ≤ 1, turnLeft(l, k, r) if 3 · |l| < |r|, turnRight(l, k, r) if 3 · |r| < |l|, and (l, k, r) if none of these
 
 **English:** put `k` and `v` between two trees, so that neither side gets to have more than three times as much in it as the other. -/
 @[noinline] def evenly (k : α) (v : β k) (l r : Impl α β) : Impl α β :=
-  if over3 l r then turnLeft k v l r
+  if few l r then node k v l r
+  else if over3 l r then turnLeft k v l r
   else if over3 r l then turnRight k v l r
   else node k v l r
 
 theorem evenly_is (k : α) (v : β k) (l r : Impl α β) : balanceₘ k v l r = evenly k v l r := by
-  have left (l : Impl α β) (s rk rv rl rr) (h : ¬few l (Impl.inner s rk rv rl rr)) : rotateL k v l rk rv rl rr = turnLeft k v l (.inner s rk rv rl rr) := by
-    rw [turnLeft.eq_def, ite_eq_right h, rotateL.eq_def]; simp only [ratio, leftOf, rightOf, under2]; by_cases h : rl.size < 2 * rr.size
+  have left (l : Impl α β) (s rk rv rl rr) : rotateL k v l rk rv rl rr = turnLeft k v l (.inner s rk rv rl rr) := by
+    rw [turnLeft.eq_def, rotateL.eq_def]; simp only [ratio, leftOf, rightOf, under2]; by_cases h : rl.size < 2 * rr.size
     · rw [ite_eq_left h]; exact (ite_eq_left (decide_eq_true h)).symm
     · rw [ite_eq_right h]; refine .trans ?_ (ite_eq_right fun is => h (of_decide_eq_true is)).symm; cases rl <;> rfl
-  have right (r : Impl α β) (s lk lv ll lr) (h : ¬few (Impl.inner s lk lv ll lr) r) : rotateR k v lk lv ll lr r = turnRight k v (.inner s lk lv ll lr) r := by
-    rw [turnRight.eq_def, ite_eq_right h, rotateR.eq_def]; simp only [ratio, leftOf, rightOf, under2]; by_cases h : lr.size < 2 * ll.size
+  have right (r : Impl α β) (s lk lv ll lr) : rotateR k v lk lv ll lr r = turnRight k v (.inner s lk lv ll lr) r := by
+    rw [turnRight.eq_def, rotateR.eq_def]; simp only [ratio, leftOf, rightOf, under2]; by_cases h : lr.size < 2 * ll.size
     · rw [ite_eq_left h]; exact (ite_eq_left (decide_eq_true h)).symm
     · rw [ite_eq_right h]; refine .trans ?_ (ite_eq_right fun is => h (of_decide_eq_true is)).symm; cases lr <;> rfl
   rw [balanceₘ, evenly]
   by_cases h : l.size + r.size ≤ 1
-  · have h' : few l r = true := decide_eq_true h
-    rw [ite_eq_left h, turnLeft.eq_def, turnRight.eq_def, ite_eq_left h', ite_eq_left h']; simp only [ite_self]; rfl
-  · have h' : ¬few l r = true := fun is => h (of_decide_eq_true is)
-    rw [ite_eq_right h]
+  · rw [ite_eq_left h, ite_eq_left (show few l r = true from decide_eq_true h)]; rfl
+  · rw [ite_eq_right h, ite_eq_right (show ¬few l r = true from fun is => h (of_decide_eq_true is))]
     by_cases h₁ : 3 * l.size < r.size
     · rw [dite_eq_left (show r.size > delta * l.size from h₁), ite_eq_left (show over3 l r = true from decide_eq_true h₁)]
       cases r with
       | leaf => simp [size] at h₁
-      | inner s rk rv rl rr => exact left _ _ _ _ _ _ h'
+      | inner s rk rv rl rr => exact left ..
     · rw [dite_eq_right (show ¬r.size > delta * l.size from h₁), ite_eq_right (show ¬over3 l r = true from fun is => h₁ (of_decide_eq_true is))]
       by_cases h₂ : 3 * r.size < l.size
       · rw [dite_eq_left (show l.size > delta * r.size from h₂), ite_eq_left (show over3 r l = true from decide_eq_true h₂)]
         cases l with
         | leaf => simp [size] at h₂
-        | inner s lk lv ll lr => exact right _ _ _ _ _ _ h'
+        | inner s lk lv ll lr => exact right ..
       · rw [dite_eq_right (show ¬l.size > delta * r.size from h₂), ite_eq_right (show ¬over3 r l = true from fun is => h₂ (of_decide_eq_true is))]; rfl
 
 /-- **Math:** the tree without the first thing in it

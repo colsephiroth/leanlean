@@ -166,7 +166,9 @@ elab "called_on " chip:ident : term => do
         let mut stack := last.appArg!
         let mut at_ := 0
         for x in xs do
-          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
+          -- A tree map is a structure around the tree, and that one is in another one. Then the claim speaks of `m.1.1`.
+          let rec inside (e : Expr) : Expr := if let .proj _ _ e := e then inside e else e
+          let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && inside e.appArg! == x
           if (← whnfR (← inferType x)).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
             stack := stack.replace fun e => if size e then some n else none
