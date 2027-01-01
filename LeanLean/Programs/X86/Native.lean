@@ -249,6 +249,10 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
           unless ← agree (← Meta.inferType h) does do no
           if let some by_ ← byHandIn? does |>.run' {} then throwError "What '{c}' should do is said with '{by_}', and somebody wrote that by hand. So I can't tell if the C could ever do it."
           ys := rest
+      -- A `USize` has 64 bits in every program that this can be in, because the C compiler stops for any other kind of computer. Lean's logic leaves that open, so here the Lean that's running right now says what it has.
+      if let h :: rest := ys then if (← Meta.inferType h) == usizeIsWide then
+        unless System.Platform.numBits == 64 do throwError "The claim is about a Lean where a `USize` has 64 bits, and here it has {System.Platform.numBits}."
+        ys := rest
       let count ← Meta.forallTelescope type fun xs _ => return xs.size
       let params := (ys.take count).toArray
       ys := ys.drop count
@@ -305,6 +309,8 @@ It takes the proof as a condition: without `f.compiled` there's an error. If tha
 you say `use_compiled f trusting g`. You can also prove a claim yourself, about bytes that you got in any way you like. It only works in programs that are compiled, not with `#eval`.
 
 Nobody checks beforehand that there's enough stack left. `f.compiled` says how much it takes. Linux stops a program that runs out.
+
+If the claim is only about a `USize` with 64 bits, that's fine, because this looks at how many it has in the Lean that's running.
 
 The bytes are for Linux on x86-64. If somebody builds the program for anything else, the C compiler stops and says so. -/
 elab (name := useCompiledCmd) "use_compiled " f:ident : command => useCompiled f

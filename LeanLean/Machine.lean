@@ -3,6 +3,7 @@ import LeanLean.Machine.Permission
 import LeanLean.Machine.Hardware
 import LeanLean.Machine.Point
 import LeanLean.Machine.Along
+import LeanLean.Machine.Wide
 import LeanLean.Machine.Safe
 import LeanLean.Machine.Together
 import LeanLean.Machine.Buf
