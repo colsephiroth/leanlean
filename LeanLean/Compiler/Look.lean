@@ -1,4 +1,5 @@
 import LeanLean.Machine.Layout
+import LeanLean.Machine.Wide
 import LeanLean.Runtime.Heap
 import LeanLean.Compiler.Glue
 
@@ -373,6 +374,10 @@ theorem tag_there {m : Made} {t : Nat} {empty : List Nat} (s : Stands L c w m) (
 /-- **Math:** a = b implies a = plain(x), if plain(x) = b -/
 theorem along_is {α : Type} [Along α] {x : α} {n : UInt64} (is : plain x = n) (ha : a.eval xs gs = n.toBitVec) : a.eval xs gs = (plain x).toBitVec := by rw [is]; exact ha
 theorem along_lit {α : Type} [Along α] {x : α} {n : Nat} (is : plain x = UInt64.ofNat n) (ha : a.eval xs gs = BitVec.ofNat 64 n) : a.eval xs gs = (plain x).toBitVec := by rw [is]; exact ha
+
+/-- The lowest byte of a `USize`. -/
+theorem low_of_usize {x : USize} (h : a.eval xs gs = (plain x).toBitVec) : a.low xs gs = x.toUInt8.toBitVec := by
+  rw [Num.low, h]; exact BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_setWidth]; exact (congrArg (· % 2 ^ 8) (Along.usize_nat x).symm).trans (USize.toNat_toUInt8 x).symm)
 
 /-- What the function loaded are the bits of this `USize`. -/
 theorem usize_there {x : USize} {v : Word} (h : (Special.usize.reads ⟨v⟩).toNat = (plain x).toNat) (ha : a.eval xs gs = v) : a.eval xs gs = (plain x).toBitVec := by

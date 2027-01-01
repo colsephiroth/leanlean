@@ -233,10 +233,18 @@ structure Question where
   prop : Expr
   flip : Bool
 
-/-- What the claim takes for granted: a real chip, and for each C function that it does what it should. -/
+/-- What the claim takes for granted: for each C function that it does what it should, and a real chip if there's any C. `numBits` stands for something else: that a `USize` has 64 bits. -/
 structure Trust where
-  real : Expr
-  that : Array (Name × Expr)
+  real? : Option Expr := none
+  that  : Array (Name × Expr)
+
+/-- The name for that condition, among the names of the C that a function trusts. -/
+def sizeOfUSize : Name := ``System.Platform.numBits
+
+/-- **Math:** numBits = 64
+
+**English:** a `USize` has 64 bits. Lean's logic leaves open if it's that or 32, so a claim says it in front if the answer depends on it. -/
+def usizeIsWide : Expr := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkConst sizeOfUSize) (mkNatLit 64)
 
 /-! `for` becomes a function that calls itself. The reader makes one and compiles it, and here it's written down what gets smaller in it, and which theorem says what it does. -/
 
@@ -757,8 +765,14 @@ where
       | .mdata _ e | .proj _ _ e => go e
       | _ => pure ()
 
-/-- Try to prove something small, with these facts and everything in the context. -/
-def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
+/-- `x.toNat < 2 ^ 64`, for a `USize`. That's so for 32 bits and for 64. -/
+def usizeFits? (p : Expr) : Option Expr := do
+  let mkApp4 (.const ``LT.lt _) _ _ (.app (.const ``USize.toNat _) x) most := p | none
+  guard (most.isAppOfArity ``HPow.hPow 6 && most.getArg! 4 == mkNatLit 2 && most.getArg! 5 == mkNatLit 64)
+  return mkApp (mkConst ``Along.usize_lt) x
+
+/-- Try to prove something small, with these facts and everything in the context. If it's `quick`, then only what `omega` can tell counts. Anything else can take a second or two when the answer is no. -/
+def small? (p : Expr) (facts : Array Expr) (quick : Bool := false) : MetaM (Option Expr) := do
   let try' (p : Expr) (tactic : MetaM Syntax) : MetaM (Option Expr) := withoutModifyingMCtx do
     -- Some of them can also get lost, and then this one didn't work.
     tryCatchRuntimeEx (do
@@ -771,6 +785,7 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   -- What's in a register fits in a register. The rest of it can be long, and nobody has to look at that.
   if let mkApp4 (.const ``LT.lt _) _ _ (mkApp2 (.const ``BitVec.toNat _) w x) most := p then
     if most == mkApp2 (.const ``Nat.pow []) (mkNatLit 2) w || (most.isAppOfArity ``HPow.hPow 6 && most.getArg! 4 == mkNatLit 2 && most.getArg! 5 == w) then return some (mkApp2 (mkConst ``BitVec.isLt) w x)
+  if let some h := usizeFits? p then return h
   -- Has somebody said just that?
   -- That there's a letter with some number says how big it is.
   let said ← facts.mapM fun h => do Core.betaReduce (← deltaExpand (← instantiateMVars (← inferType h)) fun f => f == ``UInt32.isValidChar || f == ``Nat.isValidChar)
@@ -801,6 +816,7 @@ def small? (p : Expr) (facts : Array Expr) : MetaM (Option Expr) := do
   let short ← (facts.zip said).filterM fun (_, t) => return (← t.numObjs) ≤ 100
   if short.size < facts.size then
     if let some h ← try' (← short.foldrM (fun (_, t) p => mkArrow t p) p) `(tactic| (intros; omega)) then return some (mkAppN h (short.map (·.1)))
+  if quick then return none
   let goal ← said.foldrM (fun t p => mkArrow t p) p
   let proof? ← try' goal `(tactic| (intros; small_question))
   return proof?.map (mkAppN · facts)
@@ -895,7 +911,7 @@ def products (p : Expr) (facts : Array Expr) : MetaM (Array Expr) := do
 
 /-- The same, with what's known at this point. Answers to questions that haven't come up yet don't count. Otherwise the function would look different the
 second time around. -/
-def prove? (p : Expr) : ReadM (Option Expr) := do
+def prove? (p : Expr) (quick : Bool := false) : ReadM (Option Expr) := do
   let later := (← read).trail[(← get).asked.size:].toArray.map (·.2.fvarId!)
   let p ← instantiateMVars (← known p)
   let s ← get
@@ -909,8 +925,8 @@ def prove? (p : Expr) : ReadM (Option Expr) := do
   let proof? ← withErasedFVars later do
     if let some h ← clearly? p facts then return some h
     let facts := facts ++ (← rulesIn #[p]).map (fun (rule, proof) => hinted rule proof)
-    small? p (facts ++ (← products p facts) ++ (← wellKnown p))
-  modify fun s => { s with tried := s.tried.insert place proof? }
+    small? p (facts ++ (← products p facts) ++ (← wellKnown p)) quick
+  unless quick && proof?.isNone do modify fun s => { s with tried := s.tried.insert place proof? }
   return proof?
 
 /-- `n < 2 ^ 64` -/
@@ -1411,6 +1427,9 @@ def arithmetic : List Name := [``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAn
   ``BitVec.mul, ``BitVec.udiv, ``BitVec.umod, ``BitVec.and, ``BitVec.or, ``BitVec.xor, ``BitVec.shiftLeft, ``BitVec.ushiftRight, ``BitVec.neg, ``BitVec.not,
   ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.land, ``Nat.lor, ``Nat.xor, ``Nat.shiftLeft, ``Nat.shiftRight]
 
+/-- What works with a `USize`, or makes one: `usizeStep?` knows these. -/
+def onUSize (f : Name) : Bool := match f with | .str t s => (t == ``USize && isBasic f) || (s == "toUSize" && (t == ``Nat || isBasic f)) | _ => false
+
 /-- Machines have no instruction for these. -/
 def notYet : List Name := [``HPow.hPow, ``Nat.pow]
 
@@ -1430,6 +1449,16 @@ partial def open? (e : Expr) : MetaM (Option Expr) := do
       return (← projectCore? v info.i).map (mkAppN · e.getAppArgs[info.numParams + 1:])
   if let some e ← unfoldProjInst? e then return some e
   unfoldDefinition? e
+
+/-- Lean doesn't open up a function that's marked `@[irreducible]` by itself, like the one that finds the place in a hash map. What it says is there all the same, and the kernel sees that both are the same. -/
+def unlocked? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let .const c _ := e.getAppFn | return none
+  unless (← getEnv).find? c matches some (.defnInfo _) && (← getReducibilityStatus c) == .irreducible do return none
+  let some e' ← delta? e | return none
+  let e' := e'.headBeta
+  let type ← inferType e
+  let u ← getLevel type
+  return some (e', mkApp2 (mkConst ``id [0]) (mkApp3 (mkConst ``Eq [u]) type e e') (mkApp2 (mkConst ``rfl [u]) type e))
 
 def onlyKnow : String := "So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and >>>."
 
@@ -1502,6 +1531,54 @@ def isChoiceType (type : Expr) : MetaM Bool := do
   let some c := (← whnf type).getAppFn.constName? | return false
   isChoice c
 
+/-- The proof that a `USize` has 64 bits. It's a condition of the claim. If that's not there yet, everything starts again with it. -/
+def wide64 : ReadM Expr := do
+  if let some (_, h) := (← read).trust?.bind (·.that.find? (·.1 == sizeOfUSize)) then return h
+  nowTrusts.modify fun cs => if cs.contains sizeOfUSize then cs else cs.push sizeOfUSize
+  throw (.internal needsTrust)
+
+/-- One step on a `USize`, as the same step on a `UInt64`: the proof that both have the same bits. Most steps give the same for 32 bits and for 64, and then that's all. The others need to know which one it is. -/
+def usizeStep? (v : Expr) : ReadM (Option Expr) := do
+  let both (rule : Name) (a b : Expr) : ReadM (Option Expr) := return some (mkApp2 (mkConst rule) a b)
+  let wide (rule : Name) (args : Array Expr) : ReadM (Option Expr) := return some (mkAppN (mkConst rule) (#[← wide64] ++ args))
+  -- Once the claim has the condition anyway, there's no need to look for a way without it.
+  let has := (← read).trust?.any (·.that.any (·.1 == sizeOfUSize))
+  let try? (p : MetaM Expr) : ReadM (Option Expr) := do if has then return none else prove? (← p) (quick := true)
+  let below (n : Expr) : ReadM (Option Expr) := try? (mkAppM ``LT.lt #[n, mkNatLit (2 ^ 32)])
+  let nat (x : Expr) := mkApp (mkConst ``USize.toNat) x
+  let ofType : Bool := match v.getAppFnArgs with | (``HAdd.hAdd, a) | (``HSub.hSub, a) | (``HMul.hMul, a) | (``HDiv.hDiv, a) | (``HMod.hMod, a) | (``HAnd.hAnd, a) | (``HOr.hOr, a) | (``HXor.hXor, a) | (``HShiftLeft.hShiftLeft, a)
+    | (``HShiftRight.hShiftRight, a) | (``Neg.neg, a) | (``Complement.complement, a) => a[0]?.any (·.isConstOf ``USize) | _ => true
+  unless ofType do return none
+  match v.getAppFnArgs with
+  | (``HAnd.hAnd, #[_, _, _, _, a, b]) | (``USize.land, #[a, b]) => both ``Along.usize_and a b
+  | (``HOr.hOr, #[_, _, _, _, a, b]) | (``USize.lor, #[a, b]) => both ``Along.usize_or a b
+  | (``HXor.hXor, #[_, _, _, _, a, b]) | (``USize.xor, #[a, b]) => both ``Along.usize_xor a b
+  | (``HDiv.hDiv, #[_, _, _, _, a, b]) | (``USize.div, #[a, b]) => both ``Along.usize_div a b
+  | (``HMod.hMod, #[_, _, _, _, a, b]) | (``USize.mod, #[a, b]) => both ``Along.usize_mod a b
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) | (``USize.add, #[a, b]) => wide ``Along.usize_add #[a, b]
+  | (``HMul.hMul, #[_, _, _, _, a, b]) | (``USize.mul, #[a, b]) => wide ``Along.usize_mul #[a, b]
+  | (``HSub.hSub, #[_, _, _, _, a, b]) | (``USize.sub, #[a, b]) =>
+    if let some h ← try? (mkAppM ``LE.le #[nat b, nat a]) then return some (mkApp3 (mkConst ``Along.usize_sub_small) a b h)
+    wide ``Along.usize_sub #[a, b]
+  | (``HShiftLeft.hShiftLeft, #[_, _, _, _, a, b]) | (``USize.shiftLeft, #[a, b]) => wide ``Along.usize_shl #[a, b]
+  | (``HShiftRight.hShiftRight, #[_, _, _, _, a, b]) | (``USize.shiftRight, #[a, b]) =>
+    if let some (n, is) ← alongLiteral? b then if n < 32 then
+      return some (mkApp3 (mkConst ``Along.usize_shr_small) a b (mkApp4 (mkConst ``Along.usize_near) b (mkRawNatLit n) is (← mkDecideProof (← mkAppM ``LT.lt #[mkRawNatLit n, mkRawNatLit 32]))))
+    wide ``Along.usize_shr #[a, b]
+  | (``Neg.neg, #[_, _, a]) | (``USize.neg, #[a]) => wide ``Along.usize_neg #[a]
+  | (``Complement.complement, #[_, _, a]) | (``USize.complement, #[a]) => wide ``Along.usize_not #[a]
+  | (``USize.ofNat, #[n]) | (``Nat.toUSize, #[n]) =>
+    if let some h ← below n then return some (mkApp2 (mkConst ``Along.usize_ofNat_small) n h)
+    wide ``Along.usize_ofNat #[n]
+  | (``USize.ofNatLT, #[n, h]) => both ``Along.usize_ofNatLT n h
+  | (``UInt64.toUSize, #[x]) =>
+    if let some h ← below (mkApp (mkConst ``UInt64.toNat) x) then return some (mkApp2 (mkConst ``Along.usize_of64_small) x h)
+    wide ``Along.usize_of64 #[x]
+  | (``UInt32.toUSize, #[x]) => return some (mkApp (mkConst ``Along.usize_of32) x)
+  | (``UInt16.toUSize, #[x]) => return some (mkApp (mkConst ``Along.usize_of16) x)
+  | (``UInt8.toUSize, #[x]) => return some (mkApp (mkConst ``Along.usize_of8) x)
+  | _ => return none
+
 mutual
 
 /-- The machine's number for a value that's only a choice between names, with the proof. -/
@@ -1526,6 +1603,10 @@ partial def along (v : Expr) : ReadM (Num × Expr) := do
   if let some (n, is) ← alongLiteral? v then
     let (a, h) ← small v n
     return (a, ← glue ``along_lit #[toExpr a, u.getArg! 0, u.getArg! 1, v, mkRawNatLit n, is, h])
+  if let some is ← usizeStep? v then
+    let some (_, _, same) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
+    let (a, h) ← u64 same
+    return (a, ← glue ``along_is #[toExpr a, u.getArg! 0, u.getArg! 1, v, same, is, h])
   if let some v ← open? v then return ← along v
   oops v onlyKnow
 
@@ -1658,6 +1739,11 @@ partial def nat (n : Expr) : ReadM (Num × Expr) := do
     addFact (mkApp (mkConst ``UInt64.toNat_lt) u)
     let (a, h) ← u64 u
     return (a, ← glue ``nat_of_word #[toExpr a, toBits64 u, h])
+  | (``USize.toNat, #[u]) =>
+    addFact (mkApp (mkConst ``Along.usize_lt) u)
+    let m := mkApp (mkConst ``UInt64.toNat) (← plainOf u)
+    let (a, h) ← nat m
+    return (a, ← glue ``nat_as #[toExpr a, n, m, mkApp (mkConst ``Along.usize_nat) u, h])
   | (``UInt8.toNat, #[u]) =>
     addFact (mkApp (mkConst ``UInt8.toNat_lt) u)
     let (a, h) ← u8 u
@@ -1764,9 +1850,9 @@ partial def short (c : Name) (u : Expr) : ReadM (Num × Expr) := do
     else if f == (if wide then ``Nat.toUInt32 else ``Nat.toUInt16) then step "ofNat" args
     else if let .str t s := f then
       if t == c then step s args
-      else if [``UInt8, ``UInt16, ``UInt32, ``UInt64].contains t && s == (if wide then "toUInt32" else "toUInt16") then
+      else if [``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize].contains t && s == (if wide then "toUInt32" else "toUInt16") then
         let is := mkAppN (mkConst (.str t s!"toNat_{s}")) args
-        some <$> if t == ``UInt64 || t == ``UInt32 then rest is else via is
+        some <$> if t == ``UInt64 || t == ``UInt32 || t == ``USize then rest is else via is
       else pure none
     else pure none
   if let some r := found then return r
@@ -1838,6 +1924,9 @@ partial def low (b : Expr) : ReadM (Num × Expr) := do
   | (``UInt64.toUInt8, #[u]) =>
     let (a, h) ← u64 u
     return (a, ← glue ``low_word #[toExpr a, u, h])
+  | (``USize.toUInt8, #[u]) =>
+    let (a, h) ← along u
+    return (a, ← glue ``low_of_usize #[toExpr a, u, h])
   | (``UInt32.toUInt8, #[u]) =>
     let (a, h) ← nat (mkApp (mkConst ``UInt32.toNat) u)
     return (a, ← glue ``low_of_u32 #[toExpr a, u, h])
@@ -1948,6 +2037,9 @@ partial def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
     let to ← if c == ``Char then mkAppOptM (if same then ``char_same else ``char_below) #[some a, some b]
       else if same then mkAppOptM (c ++ `toNat_inj) #[some a, some b] else mkAppM ``Iff.symm #[← mkAppOptM (c ++ `lt_iff_toNat_lt) #[some a, some b]]
     return ← ask { cond, prop, flip := false } (← mkAppM ``Iff.trans #[h, to])
+  if type.isConstOf ``USize then
+    let (cond, h) ← rule ``same_u64 ``below_u64 (← along a) (← along b) #[← plainOf a, ← plainOf b]
+    return ← ask { cond, prop, flip := false } (← mkAppM ``Iff.trans #[h, mkApp2 (mkConst (if same then ``Along.usize_same else ``Along.usize_below)) a b])
   let (cond, is) ← match type.getAppFn.constName? with
     | some ``UInt64 => rule ``same_u64 ``below_u64 (← u64 a) (← u64 b) #[a, b]
     | some ``UInt8 => rule ``same_u8 ``below_u8 (← u8 a) (← u8 b) #[a, b]
@@ -2751,8 +2843,8 @@ partial def learn (v : Expr) : ReadM Unit := do
 /-- Which computer it's for, as Lean says it, and the proof that the compiler is right there. -/
 def Backend.proof (b : Backend) (trust? : Option Trust) (lib? : Option Expr := none) : MetaM (Expr × Expr) := do
   let plain := match trust? with
-    | none => (mkConst b.target, mkConst b.speaks)
-    | some t => (mkApp (mkConst b.onto) t.real, mkApp (mkConst b.speaksReal) t.real)
+    | some { real? := some real, .. } => (mkApp (mkConst b.onto) real, mkApp (mkConst b.speaksReal) real)
+    | _ => (mkConst b.target, mkConst b.speaks)
   let some lib := lib? | return plain
   -- The same computer, with a text in memory.
   let all := (← whnfR (← inferType lib)).getAppArgs.push lib
@@ -2770,6 +2862,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do
     unless r.trust?.any (·.that.any (·.1 == c)) do
+      if c == sizeOfUSize then discard wide64
       let asked? ← asked.get
       if asked?.any (·.may.contains c) then
         nowTrusts.modify (·.push c)
@@ -2788,10 +2881,12 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
       (mkAppN (mkConst (f ++ r.backend.names ++ `anywhere)) #[r.places.whole, begins, mkApp2 r.places.links (mkConst (f ++ r.backend.names ++ `linked)) (mkNatLit i)],
         entryAt r.places.whole begins)
     else (mkConst (f ++ r.backend.names ++ `compiled), mkConst (f ++ r.backend.names ++ `code))
-  let (proof, move) ← match callee.isC, r.trust? with
-    | true, _ => pure (mkAppN (that f) args, false)
-    | false, none => pure (mkAppN compiled args, false)
-    | false, some t => if callee.trusts.isEmpty then pure (mkAppN compiled args, true) else pure (mkAppN compiled (#[t.real] ++ callee.trusts.map that ++ args), false)
+  let compiled (real : Array Expr) := mkAppN compiled (real ++ callee.trusts.map that ++ args)
+  -- What's proved for our chip also holds for a real one. That's only needed if this function calls C, and the other one doesn't.
+  let (proof, move?) ← match callee.isC, r.trust?.bind (·.real?) with
+    | true, _ => pure (mkAppN (that f) args, none)
+    | false, none => pure (compiled #[], none)
+    | false, some real => if callee.trusts.all (· == sizeOfUSize) then pure (compiled #[], some real) else pure (compiled #[real], none)
   -- What else does it want to know? About memory, it asks with the reader's own placeholders.
   let mut proof := proof
   let mut type ← inferType proof
@@ -2814,9 +2909,9 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
     type := b.instantiate1 h
   let new := type.isAppOf ``Runs || type.isAppOf ``RunsFrom
   let stack := type.getArg! (if new then 12 else 9)
-  if let (true, some t) := (move, r.trust?) then
+  if let some real := move? then
     let b := r.backend
-    proof ← mkAppM (if type.isAppOf ``ComesFrom then b.movesFrom else if type.isAppOf ``RunsFrom then b.movesNewFrom else if new then b.movesNew else b.moves) #[t.real, proof]
+    proof ← mkAppM (if type.isAppOf ``ComesFrom then b.movesFrom else if type.isAppOf ``RunsFrom then b.movesNewFrom else if new then b.movesNew else b.moves) #[real, proof]
     type ← inferType proof
   if i == fns.size then modify fun s => { s with fns := s.fns.push f }
   return (i, proof, stack, type, theirs)
@@ -3061,7 +3156,7 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
   | (``LE.le, #[α, _, a, b]) =>
     let type ← whnfR α
     let rules? := if type.isConstOf ``Nat then some (``Nat.not_le, ``Nat.not_lt) else if type.isConstOf ``UInt64 then some (``UInt64.not_le, ``UInt64.not_lt)
-      else if type.isConstOf ``UInt8 then some (``UInt8.not_le, ``UInt8.not_lt) else if isShortType type then let c := type.constName!; some (c ++ `not_le, c ++ `not_lt) else none
+      else if type.isConstOf ``USize then some (``USize.not_le, ``USize.not_lt) else if type.isConstOf ``UInt8 then some (``UInt8.not_le, ``UInt8.not_lt) else if isShortType type then let c := type.constName!; some (c ++ `not_le, c ++ `not_lt) else none
     let some (r, r') := rules? |
       if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
       oops p "So far I can only compare numbers."
@@ -3372,7 +3467,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
       let (yes, h) ← settleBool e
       return { val := ofYes yes, same? := h }
   | _, _ => pure ()
-  if arithmetic.contains f then return ← argsFirst e
+  if arithmetic.contains f || onUSize f then return ← argsFirst e
   if let .str c "ctorIdx" := f then if ← isChoice c then return ← argsFirst e (· + 1 == args.size)
   let n := args.size
   if f == ``ite && n ≥ 5 then
@@ -3516,6 +3611,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   if ← callsItself f then oops e "This function calls itself, and so far I can't do that on this kind of computer."
   let r ← argsFirst e
   let some e' ← unfoldDefinition? r.val |
+    if let some (e', same) ← unlocked? r.val then return ← next e { val := e', same? := ← andThen e r.val e' r.same? (some same) } last
     if ← isNumber e then oops e onlyKnow
     oops e "I can't look into this function."
   follow e r last (goThrough e' last)
