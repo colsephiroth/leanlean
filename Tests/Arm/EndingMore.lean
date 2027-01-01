@@ -7,6 +7,9 @@ import LeanLean.Programs.Pool.Arm
 namespace Tests.Ending
 
 compile_def nextPrime for arm
+compile_def outOfBoth for arm
+compile_def outOfThree for arm
+compile_def untilInside for arm
 compile_def merge for arm
 compile_def turned for arm
 compile_def path for arm

@@ -81,6 +81,8 @@ structure Ctx where
   self? : Option Self := none
   /-- The others that call this one back. -/
   mates : Array Self := #[]
+  /-- How many steps of `go` are inside of each other right now. -/
+  deep : Nat := 0
 
 abbrev WithinM := ReaderT Ctx TermElabM
 
@@ -363,6 +365,26 @@ partial def nameless (e : Expr) : Expr := match e with
 def someOf (β y : Expr) : Expr := mkApp2 (mkConst ``Option.some [0]) β y
 def isSome (β o : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) (mkApp2 (mkConst ``Option.isSome [0]) β o) (mkConst ``true)
 
+/-- Is there a way through `e` that gives an answer? `ends` says for each of the functions in `selves` if one of its calls can end. Everything else in here has been written already, so some call of it does. -/
+partial def canEnd (env : Environment) (selves : Array Expr) (ends : Array Bool) (e : Expr) : Bool :=
+  let go := canEnd env selves ends
+  match e with
+  | .lam _ _ b _ | .letE _ _ _ b _ | .mdata _ b => go b
+  | _ =>
+    let args := e.getAppArgs
+    if let some i := selves.idxOf? e.getAppFn then ends[i]! else match e.getAppFn.constName? with
+    | some ``Option.none => false
+    -- First one thing, then the next. Both have to come to an end.
+    | some ``Option.bind => args.size < 4 || go args[2]! && go args[3]!
+    | some ``ite | some ``dite => args.size < 5 || go args[3]! || go args[4]!
+    | some c =>
+      if let some m := Match.Extension.getMatcherInfo? env c then args.size < m.arity || (args[m.getFirstAltPos:m.getFirstAltPos + m.numAlts].toArray.any go)
+      else if let (true, some (.inductInfo i)) := (isCasesOnRecursor env c, env.find? c.getPrefix) then
+        let first := i.numParams + 1 + i.numIndices + 1
+        args.size < first + i.numCtors || args[first:first + i.numCtors].toArray.any go
+      else true
+    | none => true
+
 /-- `β`, for `Id β`. -/
 partial def plainType (t : Expr) : Expr := if t.isAppOfArity ``Id 1 then plainType t.appArg! else t
 
@@ -433,6 +455,10 @@ mutual
 
 /-- What `c e` comes to, or `e` itself without a `c`. With `ways`, everything that goes two ways goes them right here. -/
 partial def go (e : Expr) (c? : Option Expr) (ways := false) : WithinM Out := do
+  let deep := (← read).deep
+  -- Without this, a mistake in here would take Lean down with it, because a full stack is nothing that Lean can catch.
+  if deep == 10000 then throwError "So far I can't follow this. I've gone ten thousand steps into it, and it doesn't get any simpler:{indentExpr e}"
+  withReader ({ · with deep := deep + 1 }) do
   let e := (← instantiateMVars e).consumeMData.headBeta
   let goes ← mayGoOn e
   if let .letE n t v b _ := e then
@@ -545,7 +571,10 @@ partial def pulling (e : Expr) (i : Nat) (c? : Option Expr) : WithinM Out := do
   let a := args[i]!
   -- What's asked can be in a proposition, and there it's only a part of it.
   let t ← inferType a
-  let part ← if ← mayGoOn a then (if (← isStatic t) || (← isProp a) || t.isProp then partOf a else pure a) else pure ((← branch? a).getD a)
+  let part ← if ← mayGoOn a then (if (← isStatic t) || (← isProp a) || t.isProp then partOf a else pure a) else do
+    let way := (← branch? a).getD a
+    -- It can stand behind a name that `a` gives to something, like in `have r := x.1; match r with …`. Then it isn't in `a` as it is, so all of `a` comes first.
+    pure (if (a.find? (· == way)).isSome then way else a)
   let α ← inferType part
   let rest ← withLocalDeclD `r α fun r => do
     let e' := e.replace fun x => if x == part then some r else none
@@ -918,10 +947,15 @@ partial def writeAll (ms : Array Member) : WithinM (Array Known) := do
       return ({ opt := ← l o.opt, gives := ← l o.gives, run := ← l o.run, runIs := ← l o.runIs, there? := ← o.there?.mapM fun e => l e, text := ← l body, same? := ← same?.mapM fun e => l e } : Wrote)
     -- Whatever else may go on forever gets what's left of the limit.
     let others := wrote.any (mentions limit ·.opt)
-    unless others || wrote.any (fun w => (w.opt.find? fun x => x.isAppOfArity ``Option.some 2).isSome) do
-      throwError (if c == ``repeatM then m!"There's a loop in '{given}' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing."
-        else if one then m!"'{c}' calls itself on every way through, so no call of it ever ends, and a claim about the calls that end would say nothing."
-        else m!"{MessageData.andList (ms.toList.map fun m => m!"'{nameOf m}'")} call each other on every way through, so no call of them ever ends, and a claim about the calls that end would say nothing.")
+    -- Can it end at all? At first nobody knows that of any of them, and each round finds more, until nothing changes.
+    let env ← getEnv
+    let mut ends := ms.map fun _ => false
+    for _ in ms do ends := wrote.map fun w => canEnd env selves ends w.opt
+    let never := (ms.zip ends).filterMap fun (m, yes) => if yes then none else some (nameOf m)
+    unless never.isEmpty do
+      throwError (if never[0]! == ``repeatM then m!"There's a loop in '{given}' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing."
+        else if never.size == 1 then m!"'{never[0]!}' calls itself on every way through, so no call of it ever ends, and a claim about the calls that end would say nothing."
+        else m!"{MessageData.andList (never.toList.map fun n => m!"'{n}'")} call each other on every way through, so no call of them ever ends, and a claim about the calls that end would say nothing.")
     -- All of them side by side, `(f, g)`, and what's in place `i`.
     let sideType := (selfTypes.pop).foldr (init := selfTypes.back!) fun a b => mkApp2 (mkConst ``Prod [0, 0]) a b
     let side (es : Array Expr) : Expr := ((es.zip selfTypes).pop.foldr (init := (es.back!, selfTypes.back!)) fun (e, a) (r, b) => (mkApp4 (mkConst ``Prod.mk [0, 0]) a b e r, mkApp2 (mkConst ``Prod [0, 0]) a b)).1
@@ -1194,7 +1228,8 @@ def compileEnding (backend : Backend) (stx : Syntax) (f : Name) (values := false
         registers
     else
       try registers catch e =>
-        unless ← hasNat run do throw e
+        -- A loop inside of another one hands back where it stands, and with a `return` in it that's a value in memory.
+        unless ← hasNat run <||> all.anyM fun k' => valuesInside (k'.name ++ `run) do throw e
         before.restore
         try pool catch _ => before.restore; throw e
   claiming backend k f

@@ -7,6 +7,9 @@ import LeanLean.Programs.Pool.Code
 namespace Tests.Ending
 
 compile_def nextPrime
+compile_def outOfBoth
+compile_def outOfThree
+compile_def untilInside
 compile_def merge
 compile_def turned
 compile_def path

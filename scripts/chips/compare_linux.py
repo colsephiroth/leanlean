@@ -75,10 +75,10 @@ def get_points(pid):
 
 
 def with_points(points, core):
-    """The same with these numbers in the lower halves of the registers. Each one has 16 bytes, from number 160 on."""
+    """The same with these numbers in the registers. Each one has 16 bytes, from number 160 on, and the lower half comes first."""
     points = bytearray(points)
-    for i, v in enumerate(core[23:39]):
-        points[160 + 16 * i:168 + 16 * i] = v.to_bytes(8, "little")
+    for i, (v, upper) in enumerate(zip(core[23:39], core[39:55], strict=True)):
+        points[160 + 16 * i:176 + 16 * i] = (upper << 64 | v).to_bytes(16, "little")
     return bytes(points)
 
 

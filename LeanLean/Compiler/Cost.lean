@@ -14,7 +14,7 @@ So the numbers can't go out of date, and a proof can use them. Something that pi
 They stay separate and never become one score, because what matters depends on what the code is for: small, quick, or careful with memory. How many instructions run, and how often they read and write
 memory, would be more fields in `Cost`, once a claim says it. Everything in there is proved. An estimate, like one for the speed, belongs somewhere else, under a name that says that it's an estimate.
 
-People see the numbers when they hover over `f.code`, `f.compiled`, or the `f` in the command itself, and `#cost f` says them too. -/
+People see the numbers when they hover over `f.code`, `f.compiled`, or the `f` in the command itself, and `#cost f` says them too. That command is in `Trusts.lean`, because it says "proved" only if `#trusts` does. -/
 
 namespace LeanLean
 
@@ -312,6 +312,9 @@ def ifC (cs : List (Name × Nat)) : String :=
 def howSure (cs : List (Name × Nat)) : String :=
   if cs.isEmpty then "That's proved" else s!"That's proved {ifC cs}. {if cs.length = 1 then "It's C, and that number is" else "They're C, and those numbers are"} somebody's word, so nobody has proved {if cs.length = 1 then "it" else "them"}"
 
+/-- Did somebody leave a proof in `f` unfinished? Then nothing about its code is proved either. -/
+def unfinished (f : Name) : MetaM Bool := return (← collectAxioms f).contains ``sorryAx
+
 /-- Say it when somebody hovers over this piece of the command, below what they'd see there anyway. -/
 def sayOnHover (at_ : Syntax) (f : Name) (words : String) : MetaM Unit := do
   if at_.getPos?.isNone then return
@@ -329,28 +332,14 @@ def withCost (c : Computer) (at_ : Syntax) (f : Name) (version : Name := .anonym
   let words := said.words
   let cs ← trustedC (of `compiled)
   let names := s!"`{f}`"
+  let sure := if ← unfinished f then s!"That isn't proved, because somebody left a proof in {names} unfinished" else howSure cs
+  let proved := if ← unfinished f then "not proved, because of an unfinished proof" else s!"proved{if cs.isEmpty then "" else " " ++ ifC cs}"
   for part in [`code, `compiled] do
     let doc := (← findDocString? (← getEnv) (of part)).getD ""
-    addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. {howSure cs}. The proof is `{(of `cost_holds).toString}`."
+    addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. {sure}. The proof is `{(of `cost_holds).toString}`."
   addDocStringCore (of `cost) s!"What the {c.name} machine code of {names} costs: {words}.\n\n`{(of `cost_holds).toString}` proves it{if cs.isEmpty then "" else ", " ++ ifC cs}."
   addDocStringCore (of `cost_holds) s!"The {c.name} machine code of {names} needs no more than `{(of `cost).toString}` says."
-  sayOnHover at_ f s!"For {c.name}, proved{if cs.isEmpty then "" else " " ++ ifC cs}: {words}."
-
-def showCost (c : Computer) (f : Syntax) : CommandElabM Unit := do
-  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
-  if let some { isC := true, .. } := c.callee? (← getEnv) name then
-    logInfoAt f m!"'{name}' is C itself. Nobody has proved what it costs."
-    return
-  let some said ← (if (← getEnv).contains (name ++ c.names ++ `code) then liftTermElabM <| costOf? c name else pure none) | throwErrorAt f "There's no {c.name} machine code of '{name}'."
-  unless ← liftTermElabM <| costHolds c name do throwErrorAt f "There's a '{name ++ c.names}.cost', but it isn't what the claim about the machine code says, so somebody wrote it by hand. Only compile_def makes one that's proved."
-  logInfoAt f m!"'{name}' costs {said.words}. {howSure (← liftTermElabM <| trustedC (name ++ c.names ++ `compiled))}."
-
-/-- `#cost f` says what `f`'s machine code costs: how many bytes it has, how much of the stack it needs at most, and how much new memory. `#cost f for arm` does the same for Arm. It reads `f.cost`, and
-`f.cost_holds` proves that. -/
-elab (name := costCmd) "#cost " f:ident : command => showCost x64 f
-
-@[inherit_doc costCmd]
-elab "#cost " f:ident " for " &"arm" : command => showCost arm64 f
+  sayOnHover at_ f s!"For {c.name}, {proved}: {words}."
 
 end Compile.Costs
 end LeanLean

@@ -637,7 +637,7 @@ for x in trust:
     x["count"] = sum(1 for i in says if inside(i) and theorem(i) and rests_on(i) & x["needs"])
 
 # ---- Game of Life: a program made with the library, so it has a page of its own. Its pieces, and which of them needs which, going by Lean.
-# The normal build leaves it out. So this comes from life.json here, from the last time that the demo changed, and the check on GitHub made sure then that it's what Lean says about proofs that hold.
+# The normal build leaves it out. So this comes from life.json here, from the last time that the demo changed. put.py makes sure that it's what Lean says about proofs that hold, before anything goes online.
 pieces_file = os.path.join(clone, "site", "life.json")
 pieces = {}
 for d in hand["life"] if demo else []:

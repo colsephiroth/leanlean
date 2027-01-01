@@ -518,7 +518,7 @@ def whole (a : Word) : Word :=
 /-- The part of the state that isn't memory: the sixteen registers, the address of the next instruction, the flags, and which boxes this core
 has written to, and the sixteen registers for numbers with a point.
 
-Those are `xmm0` to `xmm15`. They have 128 bits, and `x` is about the lower 64. No instruction here looks at the others, and what's in them afterwards isn't said.
+Those are `xmm0` to `xmm15`. They have 128 bits: `x` has the lower 64, and `upper` the others. No instruction here looks at `upper`, and only `movq x, s` changes it. It's here because C that our code calls can count on it.
 
 No real core has a list like the last one. It's here because Intel's manual doesn't promise what happens when a core runs bytes that it has just
 written: that depends on the model, unless the program does something extra first (volume 3, "Handling self- and cross-modifying code"). That extra
@@ -529,12 +529,16 @@ structure Core where
   flags : Flags
   wrote : Word → Bool
   x     : Reg → Word
+  upper : Reg → Word
 
 /-- **Math:** r[d ↦ v] -/
 def Core.set (c : Core) (d : Reg) (v : Word) : Core := { c with r := fun q => if q = d then v else c.r q }
 
 /-- **Math:** x[d ↦ v] -/
 def Core.setPoint (c : Core) (d : Reg) (v : Word) : Core := { c with x := fun q => if q = d then v else c.x q }
+
+/-- **Math:** upper[d ↦ 0] -/
+def Core.clearUpper (c : Core) (d : Reg) : Core := { c with upper := fun q => if q = d then 0 else c.upper q }
 
 /-- **Math:** rsp := rsp - 8, and wrote := wrote ∪ {rsp - 8, …, rsp - 1}
 
@@ -574,7 +578,7 @@ set_option linter.panic false in
 - low32: d := s mod 2³²
 - jmpReg: pc := s
 - movp: d := s if parity is on
-- toPoint: x := s
+- toPoint: x := s, and upper(x) := 0
 - ofPoint: d := x
 - reckon: x := x + y, x - y, x · y, x / y or √y, rounded the way Lean does it, and with the chip's own NaN: see `calculated`
 - ask: x := 2⁶⁴ - 1 if x = y, x < y or x ≤ y, and 0 if not
@@ -582,7 +586,7 @@ set_option linter.panic false in
 - ofWhole: x := s, as a signed number, rounded to the nearest `Float`
 - toWhole: d := x without what's behind the point: see `whole`
 
-**English:** what each instruction does. A load clears the rest of the register. -/
+**English:** what each instruction does. A load clears the rest of the register, and so does `movq x, s`. The others for numbers with a point leave the upper half as it is. -/
 def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
   let c' := { c with pc := c.pc + BitVec.ofNat 64 i.bytes.length }
   match i with
@@ -634,7 +638,7 @@ def Core.exec (c : Core) (m : Mem 64) (i : Instr) : Core × Mem 64 :=
   | .low32 d s => (c'.set d (((c.r s).setWidth 32).setWidth 64), m)
   | .jmpReg s => ({ c with pc := c.r s }, m)
   | .movp d s => (if c.flags.parity = some true then c'.set d (c.r s) else c', m)
-  | .toPoint x s => (c'.setPoint x (c.r s), m)
+  | .toPoint x s => ((c'.setPoint x (c.r s)).clearUpper x, m)
   | .ofPoint d x => (c'.set d (c.x x), m)
   | .reckon op x y => (c'.setPoint x (calculated op (c.x x) (c.x y)), m)
   | .ask what x y => (c'.setPoint x (if what.lean (Point.model (c.x x)) (Point.model (c.x y)) then -1 else 0), m)

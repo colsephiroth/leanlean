@@ -16,11 +16,11 @@ const name = n => { const k = has(n); return k ? `<a href="#${k}">${esc(short(n)
 /** What's missing here, for somebody who reads it. How to put it right is what the tool says in the build. */
 const GAPS = { Ways: 'Nobody has explained this one yet.', If: 'Nobody has explained this condition yet.', Proof: 'Nobody has explained this step yet.', Goal: 'Nobody has written yet what it\'s for.' };
 const gap = p => `<p class="gap">${p.wrong ? 'The words here don\'t fit the Lean any more.' : GAPS[p.part] || 'Nobody has written about this one yet.'}</p>`;
-/** What Lean has, and what somebody wrote about it. */
-function row(lean, e, problems, c, inner = '', again = '', more = '') {
+/** What Lean has, and what somebody wrote about it. With `needs`, the step goes by something else. Inside of another step nobody has to explain that, but it's no reason to say that there's nothing to explain. */
+function row(lean, e, problems, c, inner = '', again = '', more = '', needs = false) {
   const gaps = problems.map(gap).filter((x, i, l) => l.indexOf(x) == i).join('');
   const words = again ? `<p class="note">It goes with “${esc(again)}”, above.</p>` : e ? `<p>${e.says ? `<b>${txt(cap(e.says), c)}</b> ` : ''}${e.why ? txt(cap(e.why), c) : ''}</p>${e.math ? `<div class="pair">${e.code ? `<pre>${c.lean(e.code)}</pre>` : ''}<p class="m">${low(c.math(e.math))}</p></div>` : ''}` : '';
-  return `<li><div class="step"><div class="has">${lean}</div><div>${words}${more}${gaps}${words || gaps || bare ? '' : '<p class="note">It follows from what\'s there already, so it needs no words.</p>'}</div></div>${inner}</li>`;
+  return `<li><div class="step"><div class="has">${lean}</div><div>${words}${more}${gaps}${words || gaps || bare ? '' : needs ? gap({ part: 'Proof' }) : '<p class="note">It follows from what\'s there already, so it needs no words.</p>'}</div></div>${inner}</li>`;
 }
 const again = (e, label) => e && e.label != label ? e.label : '';
 const flat = t => (t || '').replace(/\s+/g, ' ');
@@ -50,7 +50,7 @@ function steps(d, c, l, words, under = '') {
     const full = under ? `${under} / ${s.label}` : s.label, e = about(words, s.label), own = e?.label == s.label;
     const brings = some(s.brings).filter(([, t]) => !/^(Nat|Int|Bool|\w*Word|UInt\d+)$/.test(t)), uses = some(s.uses);
     return row(`<p class="lab">${esc(s.label)}<span class="kind">, ${KINDS[s.kind] || 'a step'}</span></p>${s.says ? `<pre>${c.lean(s.says)}</pre>` : ''}${brings.length ? `<p class="with">It may use ${brings.map(([n, t]) => `<code>${n ? `<b>${esc(n)}</b> : ` : ''}${c.lean(t)}</code>`).join(' ')}</p>` : ''}${uses.length ? `<p class="with">It goes by ${uses.map(n => `<code>${name(n)}</code>`).join(' ')}</p>` : ''}`,
-      e, of(d, 'Proof', full), c, some(s.inner).length && (s.opens || own && e.inner?.length) ? steps(d, c, s.inner, own ? some(e.inner) : [], full) : '', again(e, s.label)) + after(i);
+      e, of(d, 'Proof', full), c, some(s.inner).length && (s.opens || own && e.inner?.length) ? steps(d, c, s.inner, own ? some(e.inner) : [], full) : '', again(e, s.label), '', s.needs) + after(i);
   }).join('')}</ol>`;
 }
 const chipOf = d => /\.X86\./.test(d.name) ? ' on x86-64' : /\.Arm\./.test(d.name) ? ' on Arm' : '';
@@ -72,7 +72,7 @@ function claim(d, link) {
 /** How the proof goes. */
 function proof(d, c) {
   const all = some(d.steps), one = all.length == 1 && !entries(d, 'Proof').length, plan = text(d, 'Proof');
-  return `${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`${all[0].says ? `<pre>${c.lean(all[0].says)}</pre>` : `<p class="lab">${esc(all[0].label)}<span class="kind">, ${KINDS[all[0].kind] || 'a step'}</span></p>`}${goes(all[0], c)}`, plan ? { why: plan } : null, of(d, 'Proof', ''), c)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}`;
+  return `${plan && !one ? `<p>${txt(cap(plan), c)}</p>` : ''}${one ? `<ol class="told2">${row(`${all[0].says ? `<pre>${c.lean(all[0].says)}</pre>` : `<p class="lab">${esc(all[0].label)}<span class="kind">, ${KINDS[all[0].kind] || 'a step'}</span></p>`}${goes(all[0], c)}`, plan ? { why: plan } : null, of(d, 'Proof', ''), c, '', '', '', all[0].needs)}</ol>` : steps(d, c, all, entries(d, 'Proof'))}${ends(d, c)}`;
 }
 /** A claim about the machine code. The one for the other chip says the same about other bytes, so it only gets a link. */
 function coded(l, link, made) {
@@ -86,7 +86,7 @@ function compiled(code) {
   return `<div class="both"><div><h4>In Lean</h4><pre tabindex="0">${c.lean(x.claim)}</pre></div><div><h4>In math</h4>${x.math ? `<p class="m">${low(c.math(x.math))}</p>` : '<p class="note">This one has no short form in math yet. The Lean says it exactly.</p>'}</div></div>`;
 }
 /** Does everything on this note have its words? */
-const state = l => l.some(d => some(d.problems).length) ? '<p class="state">Some explanations are still missing here. Each place says so.</p>' : '<p class="state full2">Every step here has its explanation, and the build checks that each one is about the right step.</p>';
+const state = (l, page) => l.some(d => some(d.problems).length) || page.includes('class="gap"') ? '<p class="state">Some explanations are still missing here. Each place says so.</p>' : '<p class="state full2">Every step here has its explanation, and the proof explorer has checked that each one is about the right step.</p>';
 const examples = (d, c) => { const l = some(d.doc?.blocks).filter(b => !b.plain); return l.length ? `<h4>Examples that the build tries</h4>${l.map(b => `<pre tabindex="0">${c.lean(b.code)}</pre>`).join('')}` : '' };
 
 /** The wide part of a note. `near` has the claims about it that a person wrote. */
@@ -95,11 +95,11 @@ export function wide(d, near, code, tools) {
   const c = pens(d), lead = near.find(x => x.name == d.lead), onCode = code ? near.filter(x => x != lead && chipOf(x)) : [], rest = near.filter(x => x != lead && !onCode.includes(x)), same = Map.groupBy(onCode, x => last(x.name));
   const groups = [...same.values()], bytes = () => `<h5>What's proved about these bytes</h5><p>Calling the code always comes back with what the function answers${/: Returns /.test(flat(Object.values(code.chips)[0].claim)) ? '. It changes no memory but what came with the argument and its own part of the stack.' : ', or it says that there wasn\'t enough memory.'} <a href="#returns">What every claim promises</a> has a note of its own.</p>${groups.length ? groups.map((l, i) => coded(l, tools.source, i ? '' : `<details><summary>The part that the compiler proved by itself</summary>${compiled(code)}</details>`)).join('') : compiled(code)}`;
   const plan = lead && text(lead, 'Proof'), told = some(d.ways).length;
-  if (d.kind == 'theorem') return `${state([d])}${conds(d, c)}${some(d.steps).length ? `<section id="w-steps"><h4 class="told">Its proof, step by step</h4>${proof(d, c)}</section>` : ''}${refuses(d, c)}${examples(d, c)}`;
+  if (d.kind == 'theorem') { const page = `${conds(d, c)}${some(d.steps).length ? `<section id="w-steps"><h4 class="told">Its proof, step by step</h4>${proof(d, c)}</section>` : ''}${refuses(d, c)}${examples(d, c)}`; return state([d], page) + page }
   const parts = [['w-steps', 'Step by step', told || lead ? `${lead ? `<p>First what the function has to do, and then each way that it can go, with the reason why it's right.</p><section class="claim2">${says(lead, pens(lead), tools.source)}${conds(lead, pens(lead))}</section>${plan ? `<p><b>How the proof goes.</b> ${txt(cap(plan), c)}</p>` : ''}` : `<p>These are all the ways that the function can go.${near.length || !code ? '' : ' Nobody has proved that they\'re the right ones, only that the machine code does the same.'}</p>`}${ways(d, lead)}${lead ? ends(lead, c) : ''}${examples(d, c)}` : ''],
     ['w-claims', lead || onCode.length ? 'What else is proved about it' : 'What\'s proved about it', rest.map(x => claim(x, tools.source)).join('') + (tools.rest ? `<h4>${rest.length ? 'More claims about it' : 'Claims about it'}</h4>${tools.rest}` : '')],
     ['w-code', 'Its machine code', code ? `<div class="codein"></div>${bytes()}` : ''],
     ['w-trust', 'What you still have to trust', tools.trusts]].filter(p => p[2]);
-  return `${state([d, ...near])}<nav class="chips jump" aria-label="On this note">${parts.map(([id, t]) => `<button type="button" data-jump="${id}">${t}</button>`).join('')}</nav>
+  return `${state([d, ...near], parts.map(p => p[2]).join(''))}<nav class="chips jump" aria-label="On this note">${parts.map(([id, t]) => `<button type="button" data-jump="${id}">${t}</button>`).join('')}</nav>
 ${parts.map(([id, t, h]) => `<section id="${id}"><h4 class="told" tabindex="-1">${t}</h4>${h}</section>`).join('')}`;
 }

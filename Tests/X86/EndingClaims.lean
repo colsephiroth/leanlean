@@ -1,4 +1,5 @@
 import Tests.X86.Ending
+import Tests.X86.EndingMore
 import LeanLean.Programs.X86.Native
 import LeanLean.Compiler.Trusts
 
@@ -57,6 +58,24 @@ use_compiled gcd
 /-- **Math:** for all a and b, the code always comes back from (a, b) with gcd(a, b) -/
 theorem gcd_always (a b : UInt64) : Returns linux gcd.code (a, b) (gcd a b) 32 := gcd.compiled_always a b
 
+/-! ## A `return` in a loop inside of another one
+
+The compiler once went round in a circle there, until Lean ran out of stack and quit. -/
+
+/-- What one turn of the outer loop does: first the inner loop, with what's left of `k`, and then either the end of everything or the next turn. -/
+theorem outOfBoth_loop : outOfBoth.loop.once = fun k again i s =>
+    if i > 0 then (outOfBoth.loop_2.within k s i).bind fun r => match r.1 with | some r => some r | none => again (i - 1) r.2.1 else some s := by
+  funext k again i s; simp only [outOfBoth.loop.once]; split
+  · congr 1; funext r; rcases r with ⟨_ | _, _, _⟩ <;> rfl
+  · rfl
+
+theorem outOfBoth_compiled (n : UInt64) (k : Nat) (ends : (outOfBoth.within k n).isSome) (desk : Word) (others : List Holder) (P : Pool) (h : LeanLean.Fine leanCounts desk P.bytes.out others) :
+    Makes linux outOfBoth.code leanCounts desk (desk, n, P) (outOfBoth n) others P (outOfBoth.room n k ends) 320 := outOfBoth.compiled n k ends desk others P h
+
+/-- info: (true, true) -/
+#guard_msgs in
+#eval ((List.range 14).all fun n => outOfBoth.within 60 n.toUInt64 == some (outOfBoth n.toUInt64), (List.range 14).all fun n => outOfThree.within 60 n.toUInt64 == some (outOfThree n.toUInt64))
+
 /-! ## A function that calls itself -/
 
 theorem halfOfEven_once : halfOfEven.once = fun halfOfEven n =>
@@ -87,6 +106,41 @@ error: There's a loop in 'Tests.Ending.forever' that never stops, whatever happe
 -/
 #guard_msgs in
 compile_def forever
+
+/-! Another loop in there is no way out. Each turn ends, and then comes the next one. -/
+
+def foreverWithLoop (n : UInt64) : UInt64 := Id.run do
+  let mut i := n
+  while true do
+    let mut j := i
+    while j > 3 do j := j / 2
+    i := i.wrappingAdd j
+  return i
+/--
+error: There's a loop in 'Tests.Ending.foreverWithLoop' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing.
+-/
+#guard_msgs in
+compile_def foreverWithLoop
+
+/-- There's a `some` in every turn, and it's only something that the loop keeps. -/
+def foreverWithSome (n : Nat) : List Nat := Id.run do
+  let mut xs : List Nat := []
+  let mut last : Option Nat := none
+  repeat
+    xs := n :: xs
+    last := some (xs.length + last.getD 0)
+  return xs
+/--
+error: There's a loop in 'Tests.Ending.foreverWithSome' that never stops, whatever happens. So no call that gets there ever ends, and a claim about the calls that end would say nothing.
+-/
+#guard_msgs in
+compile_def foreverWithSome
+
+/-! But with a `return` in the inner loop there is one, like in `untilInside`. -/
+
+/-- info: (some 30, none) -/
+#guard_msgs in
+#eval (untilInside.within 50 1, untilInside.within 2 1)
 
 def aroundAndAround (n : UInt64) : UInt64 := aroundAndAround (n / 2)
 partial_fixpoint
