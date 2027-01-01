@@ -537,14 +537,14 @@ Tests.Making.Reading.weighed | 2150 | 256 | 48
 Tests.Making.Reading.weighed.arm | 2224 | 272 | 48
 Tests.Making.Shelf.put | 4241 | 288 | Tests.Making.Shelf.put.room s x: 56 and 2 blocks for arrays
 Tests.Making.Shelf.put.arm | 5336 | 368 | Tests.Making.Shelf.put.arm.room s x: 56 and 2 blocks for arrays
-Tests.Making.Stroke.again | 5525 | 512 | Tests.Making.Stroke.again.room s: 32 and a block for a number, if it's too big for a word
-Tests.Making.Stroke.again.arm | 6568 | 768 | Tests.Making.Stroke.again.arm.room s: 32 and a block for a number, if it's too big for a word
+Tests.Making.Stroke.again | 4805 | 528 | Tests.Making.Stroke.again.room s: 32 and a block for a number, if it's too big for a word
+Tests.Making.Stroke.again.arm | 5900 | 784 | Tests.Making.Stroke.again.arm.room s: 32 and a block for a number, if it's too big for a word
 Tests.Making.Stroke.apart | 2089 | 224 | 48
 Tests.Making.Stroke.apart.arm | 1976 | 240 | 48
-Tests.Making.Stroke.as | 3290 | 256 | 32
-Tests.Making.Stroke.as.arm | 2992 | 272 | 32
-Tests.Making.Stroke.beside | 3257 | 208 | 80
-Tests.Making.Stroke.beside.arm | 3532 | 224 | 80
+Tests.Making.Stroke.as | 2568 | 272 | 32
+Tests.Making.Stroke.as.arm | 2400 | 272 | 32
+Tests.Making.Stroke.beside | 2443 | 208 | 80
+Tests.Making.Stroke.beside.arm | 2564 | 224 | 80
 Tests.Making.Task.late | 2179 | 272 | 16
 Tests.Making.Task.late.arm | 2332 | 304 | 16
 Tests.Making.Task.turn | 2395 | 240 | 24
