@@ -2,16 +2,16 @@
 
 `python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**34 of 181 programs compile whole, and 217 of their 527 functions. 1225 of 1225 calls give the same answer as Lean's own code.**
+**35 of 181 programs compile whole, and 222 of their 527 functions. 1253 of 1253 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 59 | 42 | 125 | Compiling takes too long, or too much memory |
-| 31 | 13 | 61 | Something else |
-| 23 | 9 | 38 | The compiler's own proof doesn't check |
-| 16 | 9 | 24 | Pieces of strings, and their bytes |
+| 59 | 43 | 125 | Compiling takes too long, or too much memory |
+| 30 | 13 | 60 | Something else |
+| 24 | 10 | 39 | The compiler's own proof doesn't check |
+| 17 | 10 | 25 | Pieces of strings, and their bytes |
 | 14 | 3 | 20 | Types that it can't describe yet |
 | 11 | 5 | 16 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
@@ -19,13 +19,11 @@
 | 6 | 4 | 16 | Making a `ByteArray` or a `FloatArray` |
 | 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 5 | 3 | 6 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
-| 4 | 1 | 5 | A number that may not fit in a register, from another function |
 | 4 | 2 | 8 | `TreeMap` and `TreeSet` |
+| 3 | 1 | 4 | A number that may not fit in a register, from another function |
 | 3 | 2 | 4 | Fractions, `Rat` |
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
-| 2 | 2 | 4 | Hash maps and hash sets, which need `USize` and a hash |
-| 1 | 0 | 1 | `USize` |
 | 1 | 0 | 5 | Numbers with a decimal point, `Float` |
 | 1 | 0 | 2 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
 
@@ -33,8 +31,8 @@
 
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
-| `HumanEval` | 26 of 93 | 81 of 186 |
-| `compile` | 8 of 75 | 86 of 222 |
+| `HumanEval` | 27 of 93 | 82 of 186 |
+| `compile` | 8 of 75 | 90 of 222 |
 | `compile_bench` | 0 of 13 | 50 of 119 |
 
 ## What compiles whole
@@ -46,6 +44,7 @@
 - HumanEval/HumanEval12
 - HumanEval/HumanEval139
 - HumanEval/HumanEval150
+- HumanEval/HumanEval16
 - HumanEval/HumanEval22
 - HumanEval/HumanEval23
 - HumanEval/HumanEval28
@@ -268,7 +267,6 @@
 - compile/slice_order, `describe`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
 - compile/slice_order, `check`: So far I can't take this apart, only go through it by number: x✝²
-- compile/static_scalar_fields, `instBEqWithUSize.beq`: I can't turn this into x86-64 code yet: LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 x_word✝ + 16#64 }.readIn (Erased.mk { toBitVec := ({ bytes := (LeanLean.leanCounts.letGo desk ({ addr := BitVec.setWidth 64 x
 - compile/string_fromUTF8Lossy, `findMismatch`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_fromUTF8Lossy, `report`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_mark_linear, `setUnicode`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
@@ -318,6 +316,7 @@
 - compile/string_push, `mkChars`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/string_push, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
 - compile/thunk, `main`: maximum recursion depth has been reached use `set_option maxRecDepth <num>` to increase limit use `set_option diagnostics true` to get diagnostic information
+- compile/uset, `main`: failed to synthesize LeanLean.Passed Point Hint: Additional diagnostic information may be available using the `set_option diagnostics true` command.
 - compile/vector_mark_linear_copy, `bad`: I counted this another way before: 24 and then if h : 0 < x✝ then if h : 0 < x✝ then 24 + 24 else 24 + 24 else if h : 0 < x✝ then 24 + 24 else 24 + 24
 - compile/vector_modify, `modifyRows`: (kernel) application type mismatch Vector.mk (LeanLean.pushTimes (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1) x.1 #[]) ⋯ argument has type (Array.replicate x.1 (x.2.2.1 - (x.2.2.2.2.1 - 1) - 1)).size = x.1 but function has type (LeanLean.pus
 - compile_bench/unionfind, `ExceptT'.bind`: (kernel) application type mismatch LeanLean.Erased.into h✝ argument has type LeanLean.Fine LeanLean.leanCounts desk (P✝.bytes 64).out (LeanLean.Holder.value f_word (LeanLean.made f.out) :: LeanLean.Holder.value link✝ (LeanLean.mad
@@ -342,6 +341,7 @@
 - HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
 - compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
 - compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
+- compile/hashmap_mark_linear, `main`: [C with no meaning] I can't look into 'String.Internal.append'.
 - compile/nat_shiftl, `testBig`: [C with no meaning] I can't look into 'String.Internal.append'.
 - compile/nat_shiftl, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
 - compile/nat_shiftr, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
@@ -482,14 +482,6 @@
 - HumanEval/HumanEval86, `antiShuffle`: [function] I can't look into 'Std.Iter.mk'.
 - compile_bench/binarytrees.st, `main`: So far I can't follow this: (Classical.choice ⋯).1 s
 
-## A number that may not fit in a register, from another function
-
-- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-- compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
-- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
-
 ## `TreeMap` and `TreeSet`
 
 - HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
@@ -500,6 +492,13 @@
 - HumanEval/HumanEval26, `removeDuplicates`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval58, `common`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
 - HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
+
+## A number that may not fit in a register, from another function
+
+- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+- compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
 
 ## Fractions, `Rat`
 
@@ -519,17 +518,6 @@
 - compile/bytearray_order, `allUpTo`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'allUpTo' and '@List.mapTR.loop'
 - compile/slice_order, `allUpTo`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'allUpTo' and '@List.mapTR.loop'
 - compile/slice_order, `exhaustive`: These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: 'exhaustive.run', 'allUpTo', and '@List.mapTR.loop'
-
-## Hash maps and hash sets, which need `USize` and a hash
-
-- HumanEval/HumanEval16, `countDistinctCharacters`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `shrink`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `build`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-- compile/hashmap_mark_linear, `main`: [function] I can't look into 'Std.DHashMap.Internal.mkIdx'.
-
-## `USize`
-
-- compile/uset, `Point.right`: I can't turn this into x86-64 code yet: { toBitVec := (LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 p_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat p_word + 8) }) { } ⋯).toBit
 
 ## Numbers with a decimal point, `Float`
 

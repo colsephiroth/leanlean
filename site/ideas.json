@@ -1374,12 +1374,16 @@
     {
      "lean": "LeanLean.Maps.insertAt",
      "name": "insertAt",
+     "math": "insertAt(a, b, n, r, i, l) = (n, r[i ↦ l with a ↦ b]) if a is in l, and expandIfNecessary(n + 1, r[i ↦ (a, b) :: l]) if not",
+     "english": "`r` is the row of lists, `n` is how many keys there are, and `l` is the list in place `i`, where the key `a` belongs. If the key is there already, then it gets the new value. If not, then it goes in front, there's one key more, and a row that's too full gets twice as long.",
      "purpose": "Puts something in the one list that the key belongs to. It gets that list handed over, so nobody has to look at the row again while it changes.",
      "goal": "If somebody still looked at the old row, the code would have to copy it each time. For a map with a million keys that's 16 million boxes for every new one."
     },
     {
      "lean": "LeanLean.Maps.eraseFrom",
      "name": "eraseFrom",
+     "math": "eraseFrom(a, s, []) = onto(s, []), eraseFrom(a, s, (k, v) :: l) = onto(s, l) if k = a, and eraseFrom(a, (k, v) :: s, l) if not",
+     "english": "Go through the list, and keep what has been passed in `s`, the last one first. At the key `a`, or at the end, `onto` puts all of those back in front of what's left.",
      "purpose": "Takes something out of a list as a loop, and not by calling itself for the rest. So it always needs the same stack, however long the list is.",
      "goal": "Nobody can see from the outside how long the longest list in a map is. With Lean's own way, a claim couldn't say how much stack is enough."
     }
