@@ -2287,6 +2287,14 @@ MAKES = {
     "hasSpace": (["text"], "answer", lambda s: int(" " in s), lambda s: 0, None),
     "pieces": (["text"], TEXTS, lambda s: s.split(" "), lambda s: room_for(0) + pushes(s.count(" ") + 1) + sum(32 + 2 * CONS + literal("") + NUMBER_TEXT * len(t) + joins("", *t) for t in s.split(" ")), None),
     "number?": (["text"], ("option", "nat"), number_in, lambda s: 256 + 64 * len(s), None),
+    # Strings joined from pieces, changed letter by letter and read from the end, and loops up to half an array's size.
+    "countedUp": (["nat"], "text", lambda n: " ".join(map(str, range(n + 1))), lambda n: 256 + sum(4 * NUMBER_TEXT + literal(" ") + 2 * text_room(len(str(n)) * (i + 1) + i + 1) for i in range(n + 1)), None),
+    "wordsIn": (["text"], ("array", "text"), lambda s: [w for w in s.replace(",", " ").split(" ") if w], lambda s: 256 + pushes(len(s) + 1) + sum(64 + literal("") + joins("", *w) for w in s.replace(",", " ").split(" ")), None),
+    "accented": (["text"], "text", lambda s: s.replace("e", "é"), lambda s: literal("") + joins("", *s.replace("e", "é")) + 32 * len(s), None),
+    "thatStartWith": ([TEXTS, "text"], TEXTS, lambda ws, s: [w for w in ws if w.startswith(s)], lambda ws, s: CONS * 2 * len(ws), None),
+    "turnedAround": (["text"], "text", lambda s: s[::-1], lambda s: literal("") + room_for(0) + pushes(len(s)) + joins("", *s[::-1]) + 32 * len(s), None),
+    "sameBothWays": ([ARRAY], "answer", lambda xs: int(xs == xs[::-1]), lambda xs: 0, None),
+    "placesAlike": ([ARRAY], NATS, lambda xs: [i for i in range(len(xs) // 2) if xs[i] == xs[-1 - i]][::-1], lambda xs: CONS * len(xs), None),
     # Where the compiler once went round in a circle.
     "stepsFrom": (["nat"] * 3, "nat", lambda n, m, x: steps_from(n, m, x)[-1], lambda n, m, x: sum(product_room(3, x) + adds([m], 1) + share_room(3 * x, m + 1) for x in steps_from(n, m, x)[:-1]), None),
     "cubed": (["int"], "int", lambda a: a**3, lambda a: raised_room(a, 3), None),
