@@ -964,6 +964,9 @@ partial def runsWith (v e : Expr) : MetaM Bool := do
     let some c := f.constName? | runsWith v f <||> args.anyM (runsWith v)
     -- What a constructor is for is only in the type.
     if let some (.ctorInfo i) := (← getEnv).find? c then return ← args[i.numParams:].toArray.anyM (runsWith v)
+    -- The same goes for a `match`. What comes first there is for the types of what it's about: with `match insert k v l with …`, that's `l`, if the type of the answer says how large `l` was.
+    if let some i ← getMatcherInfo? c then return ← args[i.numParams:].toArray.anyM (runsWith v)
+    if isCasesOnRecursor (← getEnv) c then if let some (.inductInfo i) := (← getEnv).find? c.getPrefix then return ← args[i.numParams:].toArray.anyM (runsWith v)
     let idle ← idleIn c
     -- A function that gets called is made for this one type. If `v` is in that type, it gets `v` too.
     let called ← pure ((← getEnv).find? c matches some (.defnInfo _)) <&&> return !(← opensUp c)
@@ -2581,7 +2584,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       return ← if spot.todo matches .done then ready .row else pure (spot.inside (mkApp f))
     if ownWay.contains info.induct then throwError "So far I can't make this in one go:{indentExpr e}"
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
-    if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
+    -- Two of them can be the same by now, like two trees with nothing in them, and the count may not have the same ones in a register then. But that's only for what has nothing in it, and that costs nothing to make.
+    let those := s.known.filter (·.now?.any (·.1 == e))
+    if those.length < 2 || info.numFields != 0 then if let some k := those.find? fun k => s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
     -- What Lean keeps in there too comes first. The new cell has a place for each of those.
     let first ← hiddenOf e
@@ -3419,6 +3424,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       match k.now? with
       | none => return { todo := .look major, e }
       | some (now, is, _) =>
+        -- If the type of the answer speaks of it, the whole `match` can't be the same as the new one: they'd have two types. So it's only this that changes.
+        if mentions major (← inferType e) then return { todo := .again now (some is) (some major), e := major, fill := swap major }
         let (e', is) ← turned major now is
         return { todo := .again e' is (some major), e }
   let type ← whnfR (← inferType major)
@@ -6521,7 +6528,10 @@ partial def costing (s : Now) : MakeM Expr := do
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
     if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
+  let before := s.has.length
   let s ← clean s
+  -- With hardly any registers left, `running` looks again once nobody's values are gone, and then there can be something to pack.
+  if m.way.packs && s.has.length < before then return ← costing s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
       notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do
