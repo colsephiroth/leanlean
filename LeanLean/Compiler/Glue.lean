@@ -508,6 +508,7 @@ theorem loans_more {ls looks : List (Piece bits)} {l : Piece bits} (i : Nat) (h 
 /-- What the function got as number `k`. -/
 abbrev gotAt (gs : List (Got bits)) (k : Nat) : Got bits := gs[k]?.getD default
 theorem only_one (ws : List Word) (second : Got bits) : 2 ≤ 1 → ws[1]? = some second.value.full := fun h => absurd h (by decide)
+theorem is_word (ws : List Word) (i : Nat) (w : Word) (got : Got bits) (h : ws[i]? = some w) (is : got.value = .word w) : ws[i]? = some got.value.full := by rw [is]; exact h
 theorem none_kept (ws : List Word) (i : Nat) (k : Nat) (got : Got bits) : k + 1 ≤ 0 → ws[i]? = some got.value.full := fun h => absurd h (Nat.not_succ_le_zero k)
 
 /-- What several arguments are made of is what each of them is made of, one after the other. -/

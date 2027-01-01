@@ -287,21 +287,15 @@
    "what": "The clock, the settings of the computer, starting another program, and what Lean asks about itself, like its version."
   },
   {
-   "id": "floatmath",
-   "name": "Working with Float",
+   "id": "floatshow",
+   "name": "Printing a Float",
    "state": "held",
    "stop": "any",
    "step": 7,
-   "size": "small",
-   "what": "We've described what the chip does with a `Float`, and compared that with real chips. Now the compiler has to use it. That's mostly written.",
+   "size": "medium",
+   "what": "Turning a `Float` into text, and `floor`, `sin`, `exp` and the like. Lean leaves all of these to C, so our code has to call that C, and the claim names it.",
    "found": "In Lean itself, `Float` is there to measure time and to show numbers. No proof depends on it.",
-   "counted": "float",
-   "prs": [
-    {
-     "n": 169,
-     "name": "decimal numbers on the chip"
-    }
-   ]
+   "counted": "float"
   },
   {
    "id": "locks",

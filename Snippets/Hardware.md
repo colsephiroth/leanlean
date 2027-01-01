@@ -92,7 +92,7 @@ def Core.Able (c : Core) : Instr → Prop
 
 ### Numbers with a decimal point
 
-The compiler doesn't use these yet. Lean already says exactly what comes out of `+`, `-`, `*`, `/`, `sqrt` and comparing for a `Float`, down to the last bit, in `Float.Model`. Our description uses that, so nobody has to describe rounding a second time:
+Lean already says exactly what comes out of `+`, `-`, `*`, `/`, `sqrt` and comparing for a `Float`, down to the last bit, in `Float.Model`. Our description uses that, so nobody has to describe rounding a second time:
 
 ```lean
 def calculated (op : Point.Calc) (a b : Word) : Word :=

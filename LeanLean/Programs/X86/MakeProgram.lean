@@ -85,6 +85,12 @@ def packFile (file : Name) : MetaM String := do
   catch e => discard <| provedBytes file; throw e
   return s!"{bytes.length} bytes"
 
+/-- A claim about a whole program starts with Linux starting it, and nothing there says so far which setting for numbers with a decimal point the chip has then. -/
+def notOnPoints (g : Name) : MetaM Unit := do
+  let claim := (← getConstInfo (g ++ `compiled)).type
+  if claim.isForall && claim.bindingDomain!.isConstOf ``RealChip then
+    throwError "So far a whole program can't calculate with numbers with a decimal point. What only looks at their bits works, like -x, x.abs and x.isNaN."
+
 /-- What `compile_program` does with a program that shows pictures. -/
 def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : TermElabM Unit := do
   let (file, plays) := (name ++ `file, name ++ `plays)
@@ -112,6 +118,7 @@ def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : Term
   let goesByWide (g : Name) : TermElabM Bool := do
     let claim := (← getConstInfo (g ++ `compiled)).type
     return claim.isForall && claim.bindingDomain! == usizeIsWide
+  for g in [first, look, next] do notOnPoints g
   let wide ← [first, look, next].anyM goesByWide
   withLocalDeclsDND (if wide then #[(`usize_is_64, usizeIsWide)] else #[]) fun hs => do
   let right ← [first, look, next].mapM fun g => return if ← goesByWide g then mkAppN (mkConst (g ++ `compiled)) hs else mkConst (g ++ `compiled)
@@ -160,6 +167,7 @@ def compileNumber (f : Ident) (name : Name) : MetaM Unit := do
   compile x86 (mkIdentFrom f (`_root_ ++ answer))
   let code := mkConst (answer ++ `code)
   -- It can go by a `USize` having 64 bits, and then the program does too.
+  notOnPoints answer
   let whole := (← getConstInfo (answer ++ `compiled)).type
   withLocalDeclsDND (if whole.bindingDomain! == usizeIsWide then #[(`usize_is_64, usizeIsWide)] else #[]) fun wide => do
   let compiled := mkApp (mkAppN (mkConst (answer ++ `compiled)) wide) (mkConst ``Unit.unit)

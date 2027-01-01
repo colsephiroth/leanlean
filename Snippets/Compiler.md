@@ -286,7 +286,7 @@ Anything it can't do gets an error. It opens up what a function uses, down to th
 After `use_compiled double`, every compiled Lean program that says `double` runs the proved bytes. That only works if the proof is there, and Lean's proof checker has to agree that it's about the very bytes that will run. The proof can also be one of your own.
 
 - **How:** it uses Lean's own `@[extern]` and `@[csimp]`.
-- **Which functions:** so far the ones on `UInt64`, `UInt8`, `Bool`, and [lists and types of your own](#lists-and-types-of-your-own) that are marked `@&`.
+- **Which functions:** so far the ones on `UInt64`, `UInt8`, `Bool`, `Float`, and [lists and types of your own](#lists-and-types-of-your-own) that are marked `@&`.
 - **Where:** in programs that are compiled, for x86-64 Linux. `#eval` can't run a function after that. If somebody builds the program for Windows, a Mac or an Arm chip, the C compiler stops and says why.
 - **Arm:** `compile_def double for arm` makes `double.arm.code` and `double.arm.compiled`. There's no `use_compiled` for Arm yet.
 
@@ -404,6 +404,55 @@ theorem eitherWay_compiled (a b : USize) : Returns linux eitherWay.code (a, b) (
 - **English:** `mapPlace` is how a hash map finds the list for a key. With more than 2³² lists, that's another one for 32 bits than for 64. So no code can be right for both, and the claim says which one it's about. That's [something to trust](../TRUST.md), and `#trusts` says for each function if it's there. Nobody has to ask for it: the compiler first looks for a proof without it.
 
 **What doesn't work yet:** an `ISize`, and turning a `USize` into a `Float`.
+
+### Numbers with a decimal point
+
+A `Float` works with `+`, `-`, `*`, `/`, `sqrt`, `<`, `≤`, `==`, and with numbers that you write out, like `0.1`:
+
+```lean
+def far (x y : Float) : Float := (x * x + y * y).sqrt
+
+theorem far_compiled (real : RealChip) (points : real.Points) (x y : Float) :
+    Returns (linuxOn real) far.code (x, y) (far x y) 48
+```
+
+- **Math:** for all x and y, on every chip with the usual setting, the code always comes back from (x, y) with √(x² + y²), where each step is rounded the way Lean says
+- **English:** the answer is Lean's, down to the last bit. Such a number has only 64 bits, so after most steps it isn't exact: `0.1 + 0.2` isn't `0.3`. Lean says which number comes out each time, and so does the claim. It holds for ∞, for -0 and for what isn't a number, like `0 / 0`.
+
+The claim has one condition, `points`. A chip has a setting for how to round, and a program can change it. So the claim is about chips where it's the usual one:
+
+```lean
+def RealChip.Points (real : RealChip) : Prop := ∀ r, real.ready r → real.usual r = true
+```
+
+- **Math:** usual(r) for every state r that the chip can be in when somebody calls a function
+- **English:** whenever our code gets called, the chip rounds to the nearest number, doesn't skip very small ones, and doesn't stop at `0 / 0`. Linux starts every program that way. That's [something to trust](../TRUST.md), and `#trusts` says for each function if it's there. Nobody has to ask for it. A function that only looks at the bits, like `-x`, `x.abs` or `x.isNaN`, doesn't have it, and works on Arm too.
+
+Such numbers can also be in lists and in types of your own:
+
+```lean
+def meanOf (xs : List Float) : Float := xs.foldl (· + ·) 0 / xs.length.toFloat
+
+compile_def meanOf
+```
+
+- **Math:** (x₁ + … + xₙ) / n, rounded in each step, and "not a number" for n = 0
+- **English:** the claim is [the one for functions that work with values in memory](#making-values-and-cleaning-up), with `points` in front.
+
+A number goes in and out as its 64 bits, in an ordinary register. For each calculation the code copies it to one of the chip's own registers for such numbers, and copies the answer back. That takes time, but no function has to remember two kinds of registers. Not a number has many patterns of bits on a chip and only one in Lean, so after each calculation the code puts Lean's own one there.
+
+Whole numbers of up to 64 bits work in both directions, and so do `minimum` and `maximum`:
+
+```lean
+def percent (part all : UInt64) : UInt8 := (part.toFloat / all.toFloat * 100 + 0.5).toUInt8
+```
+
+- **Math:** ⌊100 · part / all + ½⌋, rounded in each step, and 255 if that's too large for a byte
+- **English:** a `Float` only has room for 53 bits, so `toFloat` rounds a large number. `toUInt8` leaves out what's behind the point, and the answer for `0 / 0` is 0. `toFloat` works for a `Nat` below 2⁶⁴ too, wherever the compiler sees that it's that small.
+
+The chip has an instruction for `toFloat`, but it takes the 64 bits as a number that can be below 0. So for one of 2⁶³ or more, our code puts the bits together itself. In the other direction it never needs that kind of instruction, because the whole number stands in the bits already, just shifted.
+
+**What doesn't work yet:** `floor`, `sin` and printing. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
 
 ## Loops
 
@@ -849,7 +898,7 @@ def Special.reads : Special → UInt64 → UInt64
 - **Math:** in a cell for `Mixed`, the parts start at name 8, room 16, more 24, x 32, weight 40, y 48, half 56 and bright 60. reads(usize, n) = n. reads(float, n) = 0x7ff8000000000000 if n is one of the patterns for NaN, and n otherwise.
 - **English:** both `USize` come first, right behind the link, even if one of them is written last. For a `Float` it's another thing: there are about 2⁵³ ways to write "not a number" with 64 bits, a chip can make any of them, and to Lean they're all the same. So a cell can have any of those, and the code turns it into the one that Lean says when it loads it. Without that, `x.toBits` would give an answer that Lean's logic says is impossible.
 
-A function can load such a number, hand it on, put it in a new value, compare its bits, and use one that's written in the program. It can't calculate with a `Float` yet.
+A function can load such a number, hand it on, put it in a new value, use one that's written in the program, and [calculate with it](#numbers-with-a-decimal-point).
 
 **A `UInt16`, a `UInt32` or a letter in a value** takes two boxes or four, and the code goes through them one by one, because the instructions that we have here load and store one byte or eight. `fourBytes` puts them together again:
 

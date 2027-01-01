@@ -303,8 +303,23 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-# C that works with the registers for numbers with a point. Any function may leave something else in them, but our own never looks at them, so nothing else here may.
+# C that works with the registers for numbers with a point. Any function may leave something else in them, but our own only work in them to calculate with such a number, so nothing else here may.
 ANY_POINTS = {"upperHalf"}
+CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")}
+
+
+def leaves_rest(name, points):
+    """Is everything else in the chip as it was? One of ours that calculates may leave something in the first two registers for numbers with a point, and in its setting the chip writes down what happened on the way."""
+    now, want = rest(pid), bytearray(points)
+    if name in ANY_POINTS:
+        want[POINTS:POINTS + 256] = now[POINTS:POINTS + 256]
+    if name in CALCULATES or name.startswith(("Points.", "Float.")) or name.endswith(".toFloat"):
+        want[SETTING] = want[SETTING] & ~63 | now[SETTING] & 63
+        want[POINTS:POINTS + 32] = now[POINTS:POINTS + 32]
+    if now == rest_before:
+        return True
+    ptrace(SET_REST, pid, rest_before)
+    return now == bytes(want)
 
 
 def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
@@ -325,16 +340,14 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
         os.pwrite(box, data, place)
     before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
     points = rest_before
-    if name in ANY_POINTS:
+    if name in ANY_POINTS or name.startswith("Float."):
         points = points[:POINTS] + random.randbytes(256) + points[POINTS + 256:]
         ptrace(SET_REST, pid, points)
     after = go(name, before)
     if after["pc"] != BACK + 1 or after["rsp"] != sp + 8 or any(after[r] != before[r] for r in THEIRS):
         sys.exit(f"{name} didn't come back the way it should.")
-    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or (now := rest(pid)) != points and not (name in ANY_POINTS and now[:POINTS] + now[POINTS + 256:] == points[:POINTS] + points[POINTS + 256:]):
+    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or not leaves_rest(name, points):
         sys.exit(f"{name} changed something else.")
-    if name in ANY_POINTS:
-        ptrace(SET_REST, pid, rest_before)
     # What it left on its own part of the stack is anybody's guess, and where the numbers were too. The rest is checked later.
     memory[at_][sp - stack - at_:sp - at_] = os.pread(box, stack, sp - stack)
     memory[at_][sp + 8 - at_:sp + 8 + 8 * len(more) - at_] = os.pread(box, 8 * len(more), sp + 8)

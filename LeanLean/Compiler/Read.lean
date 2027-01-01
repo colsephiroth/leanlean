@@ -13,6 +13,8 @@ import LeanLean.Lint.Rules
 import LeanLean.Compiler.Functions
 import LeanLean.Compiler.Speaks
 import LeanLean.Compiler.Defaults
+import LeanLean.Compiler.PointMath
+import LeanLean.Machine.X86.Target
 import Lean
 
 /-! # Layer 5: reading a Lean function
@@ -233,7 +235,7 @@ structure Question where
   prop : Expr
   flip : Bool
 
-/-- What the claim takes for granted: for each C function that it does what it should, and a real chip if there's any C. `numBits` stands for something else: that a `USize` has 64 bits. -/
+/-- What the claim takes for granted: for each C function that it does what it should, and a real chip if there's any C. Two names stand for something else: `numBits` for a `USize` having 64 bits, and `RealChip.Points` for the chip's usual setting for numbers with a decimal point. -/
 structure Trust where
   real? : Option Expr := none
   that  : Array (Name × Expr)
@@ -245,6 +247,29 @@ def sizeOfUSize : Name := ``System.Platform.numBits
 
 **English:** a `USize` has 64 bits. Lean's logic leaves open if it's that or 32, so a claim says it in front if the answer depends on it. -/
 def usizeIsWide : Expr := mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) (mkConst sizeOfUSize) (mkNatLit 64)
+
+/-- The name for the other condition that isn't about C. What a chip does with a decimal point depends on a setting, so a claim about a function that calculates with those says in front that it's the usual one. -/
+def usualPoints : Name := ``X86.RealChip.Points
+
+/-- Is this one of those two? Nobody has to ask for them: a claim has them if its proof needs them. -/
+def isSetting (c : Name) : Bool := c == sizeOfUSize || c == usualPoints
+
+/-! ## Numbers with a decimal point -/
+
+/-- Lean's own functions that calculate with them. Each one is a little function in machine code, and `PointCode.lean` proves that those are right. -/
+def pointSteps : List Name := [``Float.add, ``Float.sub, ``Float.mul, ``Float.div, ``Float.sqrt, ``Float.lt, ``Float.le, ``Float.beq, ``Point.fromSigned,
+  ``UInt64.toFloat, ``UInt32.toFloat, ``UInt16.toFloat, ``UInt8.toFloat, ``Float.ofNat, ``Float.minimum, ``Float.minimumNumber, ``Float.maximum, ``Float.maximumNumber]
+/-- These are little functions too, but they only look at the bits. So they're the same on every chip. -/
+def pointLooks : List Name := [``Float.toUInt64, ``Float.toUInt32, ``Float.toUInt16, ``Float.toUInt8]
+
+/-- And these are just a comparison of bits. The theorem says which one. -/
+def pointWays : List (Name × Name) := [(``Float.isNaN, ``Point.isNaN_way), (``Float.isFinite, ``Point.isFinite_way), (``Float.isInf, ``Point.isInf_way)]
+
+/-- What Lean can do with them, and nobody has written code for yet. Most of these are C in Lean too, like `Float.sin`. -/
+def notYetPoints : List Name := [``Float.toString, ``Float.toUSize, ``Float.frExp, ``USize.toFloat,
+  ``Float.sin, ``Float.cos, ``Float.tan, ``Float.asin, ``Float.acos, ``Float.atan, ``Float.atan2, ``Float.sinh, ``Float.cosh, ``Float.tanh, ``Float.asinh, ``Float.acosh, ``Float.atanh, ``Float.exp, ``Float.exp2, ``Float.log, ``Float.log2,
+  ``Float.log10, ``Float.pow, ``Float.fma, ``Float.cbrt, ``Float.ceil, ``Float.floor, ``Float.round, ``Float.scaleB, ``Float.toInt64, ``Float.ofInt, ``Float.ofScientific,
+  ``Float.toFloat32]
 
 /-! `for` becomes a function that calls itself. The reader makes one and compiles it, and here it's written down what gets smaller in it, and which theorem says what it does. -/
 
@@ -830,12 +855,29 @@ def literal? (n : Expr) : MetaM (Option Nat) := do
   | .const ``Nat.zero _ => return some 0
   | _ => return none
 
+/-- Is this a number with a decimal point that's written out, like `0.1`, or a few steps with those, like `-2` or `1 / 0`? Then nobody has to wait for the chip to know which one it is. -/
+partial def isPointLiteral (e : Expr) : Bool :=
+  let float (α : Expr) := α.isConstOf ``Float
+  !e.hasFVar && !e.hasMVar && match e.consumeMData.getAppFnArgs with
+  | (``OfScientific.ofScientific, #[α, _, _, _, _]) | (``OfNat.ofNat, #[α, _, _]) | (``Inhabited.default, #[α, _]) => float α
+  | (``Float.ofNat, #[n]) | (``UInt64.toFloat, #[n]) => n.nat?.isSome || n.rawNatLit?.isSome || n.isAppOf ``OfNat.ofNat
+  | (``Neg.neg, #[α, _, x]) => float α && isPointLiteral x
+  | (``HAdd.hAdd, #[α, β, _, _, x, y]) | (``HSub.hSub, #[α, β, _, _, x, y]) | (``HMul.hMul, #[α, β, _, _, x, y]) | (``HDiv.hDiv, #[α, β, _, _, x, y]) => float α && float β && isPointLiteral x && isPointLiteral y
+  | (``Float.neg, #[x]) => isPointLiteral x
+  | (``Float.add, #[x, y]) | (``Float.sub, #[x, y]) | (``Float.mul, #[x, y]) | (``Float.div, #[x, y]) => isPointLiteral x && isPointLiteral y
+  | (``Float.nan, _) | (``Float.inf, _) => true
+  | _ => false
+
 /-- The bits of a `USize` or a `Float` that's written in the program, with the proof. For a `USize` that's only for numbers below 2³², because Lean's logic doesn't say how many bits it has. -/
 partial def alongLiteral? (e : Expr) : MetaM (Option (Nat × Expr)) := do
   if e.hasFVar || e.hasMVar then return none
   let type ← whnfR (← inferType e)
   if type.isConstOf ``Float then
-    let some n ← literal? (mkApp (mkConst ``UInt64.toNat) (← plainOf e)) | return none
+    unless isPointLiteral e do
+      let some e ← unfoldDefinition? e | return none
+      return ← alongLiteral? e.headBeta
+    -- Which bits those are, Lean's proof checker works out.
+    let .lit (.natVal n) ← ofExceptKernelException (Kernel.whnf (← getEnv) {} (mkApp (mkConst ``UInt64.toNat) (← plainOf e))) | return none
     return some (n, rflOf (mkConst ``UInt64) (mkApp (mkConst ``UInt64.ofNat) (mkRawNatLit n)))
   unless type.isConstOf ``USize do return none
   let written? := match e.getAppFnArgs with
@@ -1060,7 +1102,7 @@ def isCalled (f : Name) : ReadM Bool := do
   let env ← getEnv
   -- Lean's own compiler has a reason of its own not to open this one, and here there's none.
   if f == ``Char.ofNat then return false
-  return Lean.Compiler.hasNoInlineAttribute env f || ((← read).backend.callee? env f).any (·.isC) || (← callsItself f)
+  return Lean.Compiler.hasNoInlineAttribute env f || ((← read).backend.callee? env f).any (·.isC) || pointSteps.contains f || pointLooks.contains f || (← callsItself f)
 
 /-- Ways to choose that Lean itself comes with. -/
 def choices : List Name := [``noted, ``twoBytes, ``fourBytes, ``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Nat.shiftRight,
@@ -1068,9 +1110,9 @@ def choices : List Name := [``noted, ``twoBytes, ``fourBytes, ``ite, ``dite, ``c
 
 /-- The compiler knows these itself, so there's nothing to do in them but to work out what goes in. -/
 def basics : List Name := [``HAdd.hAdd, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod, ``HAnd.hAnd, ``HOr.hOr, ``HXor.hXor, ``Neg.neg, ``Complement.complement, ``OfNat.ofNat, ``Nat.add, ``Nat.mul, ``Nat.div, ``Nat.mod, ``Nat.land, ``Nat.lor,
-  ``Nat.xor, ``Nat.shiftLeft, ``Nat.succ, ``Nat.toUInt64, ``Nat.toUInt8, ``Bool.toUInt64, ``Bool.toNat]
+  ``Nat.xor, ``Nat.shiftLeft, ``Nat.succ, ``Nat.toUInt64, ``Nat.toUInt8, ``Bool.toUInt64, ``Bool.toNat, ``Float.neg, ``Float.abs, ``Float.ofBits, ``Point.made]
 /-- And so is everything on these types that goes from numbers to a number of the same kind, or changes the kind. -/
-def basicTypes : List Name := [``BitVec, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Fin, ``Char, ``Float]
+def basicTypes : List Name := [``BitVec, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``USize, ``Fin, ``Char]
 def basicSteps : List String := ["add", "sub", "mul", "div", "mod", "land", "lor", "xor", "and", "or", "complement", "neg", "not", "shiftLeft", "shiftRight", "ushiftRight", "udiv", "umod", "ofNat", "ofNatLT", "toNat", "toBitVec", "toFin",
   "ofBitVec", "ofFin", "val", "setWidth", "zeroExtend", "toUInt8", "toUInt16", "toUInt32", "toUInt64", "toUSize", "ofUInt8", "size"]
 def isBasic (c : Name) : Bool := basics.contains c || match c with | .str t s => if t == ``Char then s == "val" || s == "toNat" else basicTypes.contains t && basicSteps.contains s | _ => false
@@ -1089,6 +1131,7 @@ partial def isBusy (c : Name) : ReadM Bool := do
   if isCasesOnRecursor env c then if let some (.inductInfo info) := env.find? c.getPrefix then if info.ctors.length > 1 then return ← set true
   -- Lean has some that only have C, like `mixHash`.
   if ((← read).backend.callee? env c).any (·.isC) || c == ``Expr.mkData || c == ``Level.mkData then return ← set true
+  if notYetPoints.contains c || pointWays.any (·.1 == c) then return ← set true
   if isBasic c || ofLean env c && !(env.find? c matches some (.defnInfo _)) then return ← set false
   if let .str t "ctorIdx" := c then if ← isChoice t then return ← set false
   if ← isCalled c then return ← set true
@@ -1531,11 +1574,14 @@ def isChoiceType (type : Expr) : MetaM Bool := do
   let some c := (← whnf type).getAppFn.constName? | return false
   isChoice c
 
-/-- The proof that a `USize` has 64 bits. It's a condition of the claim. If that's not there yet, everything starts again with it. -/
-def wide64 : ReadM Expr := do
-  if let some (_, h) := (← read).trust?.bind (·.that.find? (·.1 == sizeOfUSize)) then return h
-  nowTrusts.modify fun cs => if cs.contains sizeOfUSize then cs else cs.push sizeOfUSize
+/-- The proof of one of the conditions that aren't about C. If the claim doesn't have it yet, everything starts again with it. -/
+def setting (c : Name) : ReadM Expr := do
+  if let some (_, h) := (← read).trust?.bind (·.that.find? (·.1 == c)) then return h
+  nowTrusts.modify fun cs => if cs.contains c then cs else cs.push c
   throw (.internal needsTrust)
+
+/-- The proof that a `USize` has 64 bits. -/
+def wide64 : ReadM Expr := setting sizeOfUSize
 
 /-- One step on a `USize`, as the same step on a `UInt64`: the proof that both have the same bits. Most steps give the same for 32 bits and for 64, and then that's all. The others need to know which one it is. -/
 def usizeStep? (v : Expr) : ReadM (Option Expr) := do
@@ -1608,6 +1654,17 @@ partial def along (v : Expr) : ReadM (Num × Expr) := do
   if let some (n, is) ← alongLiteral? v then
     let (a, h) ← small v n
     return (a, ← glue ``along_lit #[toExpr a, u.getArg! 0, u.getArg! 1, v, mkRawNatLit n, is, h])
+  -- One with a decimal point that only takes a look at the bits of another one. If those could be a pattern that isn't a number, then what comes out is the one that Lean has for that.
+  let ofBits (usual : Bool) (rule : Expr → Expr) (x bits : Expr) : ReadM (Num × Expr) := do
+    let (a, h) ← u64 bits
+    return (if usual then usualNum a else a, ← glue (if usual then ``along_usual else ``along_is) #[toExpr a, u.getArg! 0, u.getArg! 1, v, bits, rule x, h])
+  match v.getAppFnArgs with
+  | (``Neg.neg, #[.const ``Float _, _, x]) | (``Float.neg, #[x]) => return ← ofBits true (mkApp (mkConst ``Point.neg_bits)) x (← mkAppM ``HXor.hXor #[← plainOf x, toExpr (0x8000000000000000 : UInt64)])
+  | (``Float.abs, #[x]) => return ← ofBits false (mkApp (mkConst ``Point.abs_bits)) x (← mkAppM ``HAnd.hAnd #[← plainOf x, toExpr (0x7fffffffffffffff : UInt64)])
+  | (``Point.made, #[bits, h]) => return ← ofBits false (fun _ => mkApp2 (mkConst ``Point.made_bits) bits h) bits bits
+  | (``Float.ofBits, #[bits]) => return ← ofBits true (mkApp (mkConst ``Point.ofBits_bits)) bits bits
+  | (``Float.ofModel, #[m]) => if let some bits ← projectCore? (← whnfCore m) 0 then return ← ofBits false (fun b => mkApp2 (mkConst ``rfl [1]) (mkConst ``UInt64) b) bits bits
+  | _ => pure ()
   if let some is ← usizeStep? v then
     let some (_, _, same) := (← instantiateMVars (← inferType is)).eq? | throwError "no equation"
     let (a, h) ← u64 same
@@ -1709,6 +1766,8 @@ partial def u64 (u : Expr) : ReadM (Num × Expr) := do
     let (a, h) ← bool b
     return (a, ← glue ``bool_u64 #[toExpr a, b, h])
   | _ => pure ()
+  -- The bits of a number with a decimal point, the way Lean's own model says it.
+  if let (``Float.Model.toBits, #[m]) := u.getAppFnArgs then if let some x := (match m with | .proj ``Float 0 x => some x | _ => m.app1? ``Float.toModel) then return ← along x
   if let some u ← open? u then return ← u64 u
   oops u onlyKnow
 where two (rule : Name) (op : Op) (a b : Expr) : ReadM (Num × Expr) := do both rule op (← u64 a) (← u64 b) #[toBits64 a, toBits64 b]
@@ -2053,6 +2112,10 @@ partial def compare (same : Bool) (p a b : Expr) : ReadM (Bool × Expr) := do
   if type.isConstOf ``USize then
     let (cond, h) ← rule ``same_u64 ``below_u64 (← along a) (← along b) #[← plainOf a, ← plainOf b]
     return ← ask { cond, prop, flip := false } (← mkAppM ``Iff.trans #[h, mkApp2 (mkConst (if same then ``Along.usize_same else ``Along.usize_below)) a b])
+  -- This is `=`, and not `==`. So it's about the bits.
+  if same && type.isConstOf ``Float then
+    let (cond, h) ← rule ``same_u64 ``below_u64 (← along a) (← along b) #[← plainOf a, ← plainOf b]
+    return ← ask { cond, prop, flip := false } (← mkAppM ``Iff.trans #[h, mkApp2 (mkConst ``Point.same_bits) a b])
   let (cond, is) ← match type.getAppFn.constName? with
     | some ``UInt64 => rule ``same_u64 ``below_u64 (← u64 a) (← u64 b) #[a, b]
     | some ``UInt8 => rule ``same_u8 ``below_u8 (← u8 a) (← u8 b) #[a, b]
@@ -2901,11 +2964,13 @@ Code that this compiler made can stand anywhere in shared code, so then the prom
 def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Expr × Expr) := do
   let r ← read
   let some callee := r.backend.callee? (← getEnv) f |
+    if pointSteps.contains f && !r.backend.names.isAnonymous then throwError "So far I can't calculate with numbers with a decimal point on {r.backend.name}."
+    if pointSteps.contains f || pointLooks.contains f then throwError "The code for '{f}' comes with LeanLean.Compiler.PointCode, so import that, or all of LeanLean."
     if ← callsItself f then throwError "'{f}' calls itself, so I can't put it right where it's used. I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
     throwError "'{f}' is marked @[noinline], so I have to call it, and it has no machine code yet. Compile it first, with compile_def{r.backend.after}."
   for c in callee.trusts do
     unless r.trust?.any (·.that.any (·.1 == c)) do
-      if c == sizeOfUSize then discard wide64
+      if isSetting c then discard <| setting c
       let asked? ← asked.get
       if asked?.any (·.may.contains c) then
         nowTrusts.modify (·.push c)
@@ -3209,7 +3274,7 @@ partial def settle (p : Expr) : ReadM (Bool × Expr) := do
     return (true, ← across ``Iff.mp (← mkAppOptM r' #[some b, some a]) h)
   | (``LT.lt, #[α, _, _, _]) =>
     -- For a type of somebody's own, like a place in a string, it's whatever they say that it means.
-    unless ← isNumberType α do if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
+    if (← whnfR α).isConstOf ``Float || !(← isNumberType α) then if let some p' ← unfoldProjInst? p then return ← settle p'.headBeta
     compared false p
   | (``Eq, #[α, a, b]) =>
     if let some (q, is) ← bySize? p then
@@ -3345,6 +3410,13 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     return ← goThrough e' last
   if let some e' ← default? e then return ← goThrough e' last
   -- `p + c`, for a place in a string and a letter: that's no number yet, but it says what it means.
+  if let some (_, way) := pointWays.find? (·.1 == f) then
+    let r ← argsFirst e
+    let h := mkAppN (mkConst way) r.val.getAppArgs
+    let some (_, _, val) := (← inferType h).eq? | oops e "I can't look into this function."
+    return ← follow e r last (next r.val { val, same? := some h } last)
+  if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv].contains f then if (← whnfR args[0]!).isConstOf ``Float then if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
+  if notYetPoints.contains f then oops e m!"So far I can't do '{f}'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back."
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   -- A number that Lean worked out when the value was made. It's in the cell, and it gets loaded from there.
   if let some v ← asksHidden? e then
@@ -3981,7 +4053,9 @@ partial def makeCall (e : Expr) (parts : Array Expr) (came y : Expr) (c : Callee
   let is (i : Nat) (answer : Option Expr) : Expr :=
     if i < kept then
       let le := mkApp4 (mkConst ``LE.le [0]) (mkConst ``Nat) (mkConst ``instLENat) (mkNatLit (i + 1)) (mkNatLit kept)
-      .lam `h le (rflOf word? (someWord (answer.getD first))) .default
+      let same := rflOf word? (someWord (answer.getD first))
+      -- In two steps, because `full` comes before the number. Lean's proof checker would work out the number first, and for one with a decimal point that takes forever.
+      .lam `h le (if isByte then same else mkAppN (sized ``is_word) #[ys, mkNatLit i, answer.getD first, gotAt (k + i), same, rflOf (mkConst ``Value) (wordValue (answer.getD first))]) .default
     else if kept = 0 then mkApp4 (sized ``none_kept) ys (mkNatLit i) (mkNatLit i) (gotAt (k + i))
     else mkApp2 (sized ``only_one) ys (gotAt (k + i))
   let argsWords := mkApp4 (mkConst ``List.map [0, 0]) (mkConst ``Num) (mkConst ``Word)
