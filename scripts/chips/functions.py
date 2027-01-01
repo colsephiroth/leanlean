@@ -470,6 +470,16 @@ def turned(x, ahead):
     return (-total if quarters > 1 else total) / 2**300
 
 
+def letter_of(v, k):
+    s = in_words(v)
+    return ord(s[k]) if k < len(s) else 2**32 - 1
+
+
+def in_words(v):
+    """A number as Lean writes it."""
+    return "NaN" if point(v) != point(v) else f"{point(v):f}"
+
+
 def wave(x):
     """The C for `Tests.Points.wave` once more, step by step. Every step rounds the same way, so it has to be the same down to the last bit."""
     if not abs(x) < 1e6:
@@ -485,16 +495,6 @@ def wave(x):
 
 ODD = [-0.16666666666666666, 0.008333333333333333, -0.0001984126984126984, 2.7557319223985893e-06, -2.505210838544172e-08, 1.6059043836821613e-10, -7.647163731819816e-13, 2.8114572543455206e-15]
 EVEN = [-0.5, 0.041666666666666664, -0.001388888888888889, 2.48015873015873e-05, -2.755731922398589e-07, 2.08767569878681e-09, -1.1470745597729725e-11, 4.779477332387385e-14]
-
-
-def in_words(v):
-    """A number as Lean writes it."""
-    return "NaN" if point(v) != point(v) else f"{point(v):f}"
-
-
-def letter_of(v, k):
-    s = in_words(v)
-    return ord(s[k]) if k < len(s) else 2**32 - 1
 
 
 def mandelbrot(cx, cy, x, y, left):
@@ -536,6 +536,7 @@ ON_NUMBERS |= on_points("Float.", {
     "minimum": ([P] * 2, one_of(smaller, True)), "maximum": ([P] * 2, one_of(larger, True)), "minimumNumber": ([P] * 2, one_of(smaller, False)), "maximumNumber": ([P] * 2, one_of(larger, False)),
     "toUInt64": ([CROSSING], whole(64)), "toUInt32": ([CROSSING], whole(32)), "toUInt16": ([CROSSING], whole(16)), "toUInt8": ([CROSSING], whole(8))})
 ON_NUMBERS |= {"Point.letterOf": ([CROSSING, lambda: random.choice([random.randrange(12), random.randrange(330), anything()])], letter_of), "Point.fromSigned": ([ANY_WHOLE], lambda n: its_bits(float(n - 2**64 if n >> 63 else n))), "UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
+ON_NUMBERS["Points.letterIn"] = ON_NUMBERS["Point.letterOf"]
 ON_NUMBERS |= on_points("Points.", {
     "down": ([CROSSING], rounded_to(math.floor)), "up": ([CROSSING], rounded_to(math.ceil)), "nearest": ([CROSSING], rounded_to(lambda x: int(abs(x)) + (abs(x) % 1 >= 0.5))), "sine": ([TURN], lambda x: turned(x, 0)), "cosine": ([TURN], lambda x: turned(x, 1)),
     "downTo": ([P, CROSSING], lambda step, x: rounded_to(math.floor)(over(x, step)) * step), "wave": ([TURN], wave), "above": ([TURN], lambda m: 0.5 - 0.5 * wave(m * 0.10471975511965977)), "waveTwice": ([TURN], lambda x: wave(wave(x))),
@@ -568,7 +569,7 @@ DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *
 ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
 # These call C, and C may use every register for such numbers. All but the ones in the second line also have code for Arm.
 C_ON_BOTH = {*("Float." + n for n in "floor ceil round sin cos".split()), "Point.letterOf", *("Points." + n for n in "down up nearest sine cosine wave waveTwice".split()), *("Making." + n for n in ("inWords", "Place.said", "eachDown"))}
-C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "downTo above other others turned turnedTwice".split()}
+C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "downTo letterIn above other others turned turnedTwice".split()}
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {

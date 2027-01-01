@@ -30,7 +30,6 @@ def exact (f : Float.Model → Float.Model → Float.Model) (x y : Float) : Floa
 @[noinline] def nearestBefore := nearest
 @[noinline] def sineBefore := sine
 @[noinline] def cosineBefore := cosine
-@[noinline] def inWordsBefore := Making.inWords
 
 use_compiled sum
 use_compiled minus
@@ -70,7 +69,7 @@ use_compiled up trusting Float.ceil
 use_compiled nearest trusting Float.round
 use_compiled sine trusting Float.sin
 use_compiled cosine trusting Float.cos
-use_compiled Making.inWords trusting LeanLean.Point.letterOf
+use_compiled letterIn trusting LeanLean.Point.letterOf
 
 /-! ## Trying them -/
 
@@ -98,6 +97,15 @@ def alike (x y : Float) : Bool := x.toBits == y.toBits
 
 /-- The same, or the next one to it. Lean asks the C library of the computer for a sine, and that one may be off by one in the last bit. -/
 def close (x y : Float) : Bool := alike x y || x.toBits + 1 == y.toBits || y.toBits + 1 == x.toBits
+
+/-- A number written out, with our code for each letter. Lean's own C for that isn't asked. -/
+def inLetters (x : Float) : String := Id.run do
+  let mut s := ""
+  for k in [0:400] do
+    let c := letterIn x k.toUInt64
+    if c = 0xffffffff then break
+    s := s.push (.ofNat c.toNat)
+  return s
 
 def tryAll (check : String → Bool → IO Unit) : IO Unit := do
   for _ in [0:20000] do
@@ -148,7 +156,8 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "nearest" (alike (nearest z) (nearestBefore z))
     check "sine" (close (sine x) (sineBefore x))
     check "cosine" (close (cosine x) (cosineBefore x))
-    check "inWords" (Making.inWords z == inWordsBefore z)
+    check "letterIn" (inLetters z == z.toString)
+    check "letterIn" (inLetters x == x.toString)
   IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
   IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin and cos: the same, or the next number to it"
 
