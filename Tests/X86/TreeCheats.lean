@@ -13,10 +13,12 @@ theorem hasWord_is : HasWord Trees.hasWord.code := Trees.hasWord.compiled
 /-- Nothing in it, so there's nothing to look at. The constructor for that is the second one, and 2 · 1 + 1 = 3. -/
 def nothingYet : At leanLayout (∅ : TreeMap UInt64 Bool) := ⟨.empty, 3, .bare 1 (by decide) rfl⟩
 
+/-- For this call, the stack that the code may use is the 32 boxes below 300. -/
 theorem on_the_stack (code : List Byte) (a : Word) (h : linux.Free (nothingYet, (5 : UInt64)) (tryValue code 3).1 32 a) : 0 < depth 300 a ∧ depth 300 a ≤ 32 := by
   have h := (onLinux.free (x := (nothingYet, (5 : UInt64))) (show 2 ≤ 6 by decide)).1 h
   have := (row_depth (sp := 300) (a := a) (Nat.le_refl 32) (by decide)).1 h; omega
 
+/-- That's a proper call, if there's room for the code. -/
 theorem is_a_call_with_nothing (code : List Byte) (short : code.length ≤ 100) : Call linux code 0 100 (nothingYet, (5 : UInt64)) (tryValue code 3) 32 := by
   have small := is_a_value_call short nothingYet (fun _ _ h => by cases h) (slip_there short)
   refine ⟨small.1, small.2, small.3, small.4, small.5, small.6, fun a h => ?_, fun _ _ => trivial, small.9⟩

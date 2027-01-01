@@ -1590,8 +1590,8 @@ Tests.Trees.isIn | 95 | 32 | 0
 Tests.Trees.isIn.arm | 112 | 32 | 0
 Tests.Trees.look | 2932 | 240 | Tests.Trees.look.room m k: 0 for each turn of `get?` and 16 at its end
 Tests.Trees.look.arm | 4088 | 400 | Tests.Trees.look.arm.room m k: 0 for each turn of `get?` and 16 at its end
-Tests.Trees.lookDown | 2516 | 240 | Tests.Trees.lookDown.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
-Tests.Trees.lookDown.arm | 3008 | 288 | Tests.Trees.lookDown.arm.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
+Tests.Trees.lookDown | 2932 | 240 | Tests.Trees.lookDown.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.lookDown.arm | 4088 | 400 | Tests.Trees.lookDown.arm.room m k: 0 for each turn of `get?` and 16 at its end
 Tests.Trees.mixed | 164 | 32 + 32 * LeanLean.deep m.1.1 | 0
 Tests.Trees.mixed.arm | 200 | 16 + 32 * LeanLean.deep m.1.1 | 0
 Tests.Trees.mixedList | 95 | 32 | 0
