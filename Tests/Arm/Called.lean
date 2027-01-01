@@ -46,6 +46,8 @@ import Tests.Arm.ActingMore
 import Tests.Arm.ActingInside
 import Tests.Arm.Refs
 import Tests.Arm.Steps
+import Tests.Arm.Maps
+import Tests.Arm.MapsInsert
 import Tests.Arm.Inside
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore

@@ -20,6 +20,7 @@
   ["big-numbers", "Numbers of any size"],
   ["strings", "Strings"],
   ["arrays", "Arrays"],
+  ["hash-maps", "Hash maps"],
   ["make-values", "Lists and trees"],
   ["look-values", "Lean's own expressions"],
   ["closures", "Functions as values"],
@@ -33,7 +34,7 @@
   "More than five arguments",
   "Functions marked partial, and functions that call each other",
   "IO steps inside CoreM and MetaM, and functions as values in code with a state",
-  "Hash maps, bytes, trees, and the small faults",
+  "Bytes, trees, and the small faults",
   "Any main, files, and memory that grows",
   "What only Lean itself needs",
   "Take the place of the C++",
@@ -49,18 +50,6 @@
    "size": "medium",
    "what": "Every day, a review goes through LeanLean and looks for mistakes and gaps in what's there already.",
    "found": "Being right comes before being fast, so these go first."
-  },
-  {
-   "id": "usize",
-   "name": "Hash maps",
-   "full": "Working with USize, and hash maps",
-   "stop": "check",
-   "step": 5,
-   "size": "medium",
-   "what": "A hash map finds the right place with a `USize`, a number as wide as the computer's addresses. Lean doesn't say if that's 32 or 64 bits.",
-   "found": "Lean finds nearly everything about a program in hash maps, and con-leche does too.",
-   "code": "def place (hash : UInt64)\n    (size : Nat) : Nat :=\n  (hash.toUSize &&&\n    (.ofNat size - 1)).toNat",
-   "math": "place(hash, size) = hash mod size, if size is a power of 2"
   },
   {
    "id": "hash",

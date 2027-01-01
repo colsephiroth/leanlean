@@ -109,6 +109,21 @@ ON_NUMBERS |= {
     "natMix": ([A] * 2, lambda a, b: (a ^ b) * a + ((a | b) << 5))}
 
 
+def wide_work(a, b):
+    return ((a + b) * 3 % 2**64 ^ a >> 7) | (b // 5 - (2**64 - 1 - a)) % 2**64 % 9
+
+
+def cut_up(a):
+    return a ^ a % 2**32 ^ a % 2**16 ^ a % 2**8
+
+
+# The ones that work with a `USize`. On this computer, that has 64 bits.
+ON_NUMBERS |= {
+    "mapPlace": ([A, lambda: random.choice([2**random.randrange(64), anything()])], lambda h, size: h & size - 1), "wideWork": ([A] * 2, wide_work),
+    "wideMoves": ([A, FAR], lambda a, b: (a << b % 64) + (-a % 2**64 >> b % 64) + (a << 3)), "eitherWay": ([A] * 2, lambda a, b: a & b if a < b else (a ^ b) >> 4),
+    "cutUp": ([A], cut_up), "fromSmall": ([lambda: random.getrandbits(32), lambda: random.randrange(256)], lambda a, b: a | b)}
+
+
 def steps(n):
     """How many steps it takes to 1: half of it, or three times it and one more."""
     count = 0
@@ -1538,6 +1553,10 @@ TYPES["rule"] = [["nat"], ["nat", *["in answer"] * 12]]
 IO_ERROR, EXCEPTION, MESSAGE, TEXT_AND_MORE, FORMAT, OOPS, THING = [("made", t) for t in ("io error", "exception", "message", "text and more", "format", "oops", "thing")]
 TYPES |= {"io error": [[]] * 18 + [["text"]], "exception": [["any", MESSAGE]], "message": [[TEXT_AND_MORE]], "text and more": [[FORMAT, "any"]], "format": [[]] * 3 + [["text"]],
           "oops": [["nat"], [IO_ERROR]], "thing": [[], ["nat"], [("list", "nat")], []]}
+# Lean's own hash maps: how many keys there are, and a row of lists. Each list has a key and a value at a time. A set is a map where every value is `()`.
+IN_MAP, IN_SET = ("made", "in map"), ("made", "in set")
+TYPES |= {"in map": [[], ["nat", "nat", IN_MAP]], "in set": [[], ["nat", "answer", IN_SET]]}
+MAP, SET = [("pair", "nat", ("array", k)) for k in (IN_MAP, IN_SET)]
 
 
 class Pool:
@@ -2062,11 +2081,113 @@ def weave(n, *xs):
     return out + xs[0]
 
 
+def which_list(k, lists):
+    """Which list of a hash map has this key? This is how Lean mixes up the hash, and the hash of a number is that number."""
+    h = k % 2**64
+    h ^= h >> 32
+    h ^= h >> 16
+    return h & (lists - 1)
+
+
+def things(chain):
+    """All keys with their values in one list of a map."""
+    out = []
+    while chain[0]:
+        out, chain = out + [chain[1:3]], chain[3]
+    return out
+
+
+def chain(xs):
+    return functools.reduce(lambda rest, x: (1, *x, rest), reversed(xs), (0,))
+
+
+def new_map(n):
+    """An empty one with room for `n` keys: a list for every three quarters of a key, and then the next power of two."""
+    return 0, [(0,)] * (1 << max(n * 4 // 3 - 1, 0).bit_length())
+
+
+def in_map(m, k):
+    return next(((v,) for k_, v in things(m[1][which_list(k, len(m[1]))]) if k_ == k), None)
+
+
+def put_in(m, k, v, new=True):
+    """With `v` for the key `k`. If the key wasn't there, it comes first in its list, and then there can be twice as many lists. With `new` off, a key that's there keeps its value."""
+    size, lists = m
+    i = which_list(k, len(lists))
+    if in_map(m, k):
+        return (size, put(lists, i, chain([(k_, v if k_ == k else v_) for k_, v_ in things(lists[i])]))) if new else m
+    size, lists = size + 1, put(lists, i, (1, k, v, lists[i]))
+    if size * 4 // 3 > len(lists):
+        more = [(0,)] * (2 * len(lists))
+        for k, v in itertools.chain(*map(things, lists)):
+            i = which_list(k, len(more))
+            more = put(more, i, (1, k, v, more[i]))
+        lists = more
+    return size, lists
+
+
+def drop_from(m, k):
+    size, lists = m
+    i = which_list(k, len(lists))
+    return (size - 1, put(lists, i, chain([x for x in things(lists[i]) if x[0] != k]))) if in_map(m, k) else m
+
+
+def times_seen(xs):
+    return functools.reduce(lambda m, x: put_in(m, x, (in_map(m, x) or (0,))[0] + 1), xs, new_map(8))
+
+
+def all_new(m, xs, v, first=0, new=True):
+    """How much new memory it takes to put all of these in, one after the other, if nobody else has the map. What gets free on the way can only make it less. A copy of all the lists for every key would be far more than this."""
+    for x in xs:
+        first += put_in_new(m, x, v, new)
+        m = put_in(m, x, v, new)
+    return first
+
+
+def pushed(k):
+    """How much new memory it takes to push `k` things into an empty array, one after the other. Each time it's full, everything moves into a block that's twice as large. The old one is free then, but it's too small for the next one."""
+    return 2 * room_for(k) - 32
+
+
+def map_room(m, more=0):
+    """What it can take to put `more` keys in, one after the other: each time a new cell for the key and one for the map, and maybe a copy of the lists, or twice as many of them."""
+    lists, out = len(m[1]), 0
+    for size in range(m[0] + 1, m[0] + more + 1):
+        out += 64 + room_for(lists)
+        if size * 4 // 3 > lists:
+            lists *= 2
+            out += 2 * room_for(lists) + 32 * size
+    return out
+
+
+def put_in_new(m, k, v, new=True):
+    """How much new memory that takes if nobody else has the map. A key that's there gets its new value in the cell that it's in. But to go past another key on the way there, a cell moves before the old one is free, and that's one more.
+    A new key takes one cell. Only if there are too few lists for it, a row with twice as many gets pushed together. What's in the old lists moves over in the cells that it's in."""
+    lists = m[1]
+    if in_map(m, k):
+        return 32 if new and things(lists[which_list(k, len(lists))])[0][0] != k else 0
+    return 32 + (pushed(2 * len(lists)) if (m[0] + 1) * 4 // 3 > len(lists) else 0)
+
+
 def mixed_bits(a, b, c, d, e, f, g, x):
     return ((a ^ x) & b | c) ^ (d & (e | (f ^ g)))
 
 
 MAKES = {
+    # Lean's own hash maps. Everything that's in them has to be in the same place as in Lean's, so the answer is the whole map with its lists.
+    "emptyMap": (["nat"], MAP, new_map, lambda n: 24 + 2 * room_for(len(new_map(n)[1])), None),
+    "putIn": ([MAP, "nat", "nat"], MAP, put_in, lambda m, k, v: map_room(m, 1) + 32 * (2 * len(things(m[1][which_list(k, len(m[1]))])) + 1), put_in_new),
+    "lookIn": ([MAP, "nat"], ("option", "nat"), in_map, lambda m, k: 16, None),
+    "isIn": ([MAP, "nat"], "answer", lambda m, k: int(in_map(m, k) is not None), lambda m, k: 0, 0),
+    "dropFrom": ([MAP, "nat"], MAP, drop_from, lambda m, k: 24 + room_for(len(m[1])) + 64 * len(things(m[1][which_list(k, len(m[1]))])), lambda m, k: 32 if things(m[1][which_list(k, len(m[1]))]) else 0),
+    "listed": ([MAP], ("list", ("pair", "nat", "nat")), lambda m: [*itertools.chain(*map(things, m[1]))], lambda m: 2 * CONS * m[0], None),
+    "timesSeen": ([NATS], MAP, times_seen, lambda xs: 56 + 2 * room_for(16) + map_room(new_map(8), len(xs)) + 64 * len(xs), lambda xs: all_new(new_map(8), xs, 1, 24 + pushed(16))),
+    "asSet": ([NATS, SET], SET, lambda xs, s: functools.reduce(lambda s, x: put_in(s, x, 0, new=False), xs, s), lambda xs, s: map_room(s, len(xs)), lambda xs, s: all_new(s, xs, 0, new=False)),
+    "atPlace": ([ARRAY, "bare word"], "nat", lambda xs, i: xs[i], lambda xs, i: 0, 0),
+    "putAt": ([ARRAY, "bare word", "nat"], ARRAY, put, lambda xs, i, x: room_for(len(xs)), 0),
+    "keepPlace": (["bare word", NATS], NATS, lambda i, xs: [i] + xs, lambda i, xs: CONS + number_room(i, 1), None),
+    "showPlace": (["bare word"], "text", str, lambda i: NUMBER_TEXT, None),
+    "keepBoth": (["bare word", "bare word", NATS], NATS, lambda a, b, xs: [a ^ b] + xs, lambda a, b, xs: CONS + number_room(a ^ b, 1), None),
     "halve": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "half": ([WORDS], WORDS, lambda xs: [x // 2 for x in xs], lambda xs: (CONS + BOX) * len(xs), 0),
     "add": ([NATS, "nat"], NATS, lambda xs, k: [x + k for x in xs], lambda xs, k: CONS * len(xs) + adds(xs, k), adds),
@@ -2758,6 +2879,13 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     def some(kind):
         if kind in any_:
             return any_[kind]()
+        if kind in (MAP, SET):
+            # Small keys are in lists next to each other, and large ones anywhere.
+            m = new_map(random.choice([0, 1, 3, 8]))
+            for _ in range(random.randrange(12)):
+                k, v = some("nat"), 0 if kind == SET else some("nat")
+                m = put_in(m, k, v) if random.random() < 0.9 else drop_from(m, random.choice([k, *(k for x in m[1] for k, _ in things(x))]))
+            return m
         if kind[0] == "option" and random.random() < 0.3:
             return None
         return [some(kind[1]) for _ in range(few())] if kind[0] in ("list", "array") else tuple(map(some, kind[1:]))
@@ -2770,6 +2898,17 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name == "Making.emptyMap":
+                    xs[0] = random.choice([few(), random.randrange(90)])
+                if name in ("Making.putIn", "Making.lookIn", "Making.isIn", "Making.dropFrom") and random.random() < 0.6:
+                    # A key that's there, or one that would be in the same list.
+                    k = random.choice([k for x in xs[0][1] for k, _ in things(x)] or [xs[1]])
+                    xs[1] = random.choice([k, k, k + len(xs[0][1])])
+                if name in ("Making.timesSeen", "Making.asSet"):
+                    xs[0] = [random.choice([x % 16, x]) for x in xs[0]]
+                if name in ("Making.atPlace", "Making.putAt"):
+                    xs[0] = xs[0] or [some("nat")]
+                    xs[1] = random.randrange(len(xs[0]))
                 if name == "Making.inSteps":
                     # Only a few turns, and it stops right at the end, just before it or just behind it.
                     xs[2] = xs[2] or 1
@@ -2963,8 +3102,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
             if name.startswith(("Partly.", "Mutual.")):
                 m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
-            # This one looks at the note, to see how much of the stack is left.
-            spare = 3584 if name == "Making.build" else 0
+            # These look at the note, to see how much of the stack is left.
+            spare = 3584 if name in ("Making.build", "Making.listed") else 0
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]

@@ -3,7 +3,7 @@ import LeanLean.Machine.Point
 /-! # Layer 5: a `USize` and a `Float`, as 64 bits
 
 Many values in Lean have a `USize` or a `Float` in them that hardly any function works with. It only comes along: a function changes something else, and has to put the same number in the new value. For that, nobody has to know
-how to calculate with it, only which bits stand for it.
+how to calculate with it, only which bits stand for it. What the code does with a `USize` when it works with one is in `Wide.lean`.
 
 There are two things that are special about them:
 
