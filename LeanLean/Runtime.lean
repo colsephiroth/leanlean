@@ -23,6 +23,7 @@ import LeanLean.Runtime.LetterText
 import LeanLean.Runtime.IterWays
 import LeanLean.Runtime.MoreIters
 import LeanLean.Runtime.PieceWays
+import LeanLean.Runtime.TreeWays
 import LeanLean.Runtime.BigMath
 import LeanLean.Runtime.Big
 import LeanLean.Runtime.BigSum

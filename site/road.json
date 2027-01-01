@@ -21,6 +21,7 @@
   ["strings", "Strings"],
   ["arrays", "Arrays"],
   ["hash-maps", "Hash maps"],
+  ["tree-maps", "Tree maps"],
   ["make-values", "Lists and trees"],
   ["look-values", "Lean's own expressions"],
   ["closures", "Functions as values"],
@@ -215,17 +216,6 @@
    "size": "large",
    "what": "Asking if two values sit at the same address, changing one in place, and treating a value of one type as another. Lean takes these on trust.",
    "found": "Comparing addresses only saves time, so the plain version can stand in for it, but on large expressions that would be far too slow. The tables that other people's tactics add to Lean's environment have no plain version."
-  },
-  {
-   "id": "trees",
-   "first": true,
-   "name": "TreeMap",
-   "full": "TreeMap, and other functions for any type that call themselves",
-   "stop": "any",
-   "step": 5,
-   "size": "small",
-   "what": "The compiler wants a number that gets smaller with each call. In a tree it's the tree itself that gets smaller. That works for your own types, but not yet where the type is still open, as in Lean's own library.",
-   "found": "{trees} of {tried} functions of Lean's that miss nothing big stop here."
   },
   {
    "id": "later",

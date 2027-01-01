@@ -836,6 +836,10 @@ class Values:
     def tree(self, t):
         return NIL if t is None else self.cell(1, [self.tree(t[0]), self.number(t[1]), self.tree(t[2])])
 
+    def map(self, t, key, value):
+        """Lean's own tree map. The constructor with something in it comes first there, so an empty one is the second."""
+        return bare(1) if t == LEAF else self.cell(0, [bare(t[1]), key(t[2]), value(t[3]), self.map(t[4], key, value), self.map(t[5], key, value)])
+
     def shape(self, s):
         kind, *parts = s
         return {"dot": lambda: bare(0), "circle": lambda r: self.cell(1, (), [(8, r)]), "box": lambda w, h: self.cell(2, (), [(8, w), (8, h)]),
@@ -888,6 +892,78 @@ def tree(items):
     return tree(items[:i]), items[i], tree(items[i + 1:])
 
 
+# Lean's tree maps: `(0, how many, key, value, left, right)`, or nothing in it. After a change, Lean turns the cells in a way that it says exactly, so there's only one right answer for the shape too.
+LEAF = (1,)
+
+
+def map_size(t):
+    return t[1] if t != LEAF else 0
+
+
+def map_node(k, x, l, r):
+    return 0, map_size(l) + 1 + map_size(r), k, x, l, r
+
+
+def map_evenly(k, x, l, r):
+    """A tree from two, with something between them. If one side has more than three times as much as the other one, a cell from there goes to the top."""
+    a, b = map_size(l), map_size(r)
+    if a + b > 1 and b > 3 * a:
+        _, _, rk, rx, rl, rr = r
+        if map_size(rl) < 2 * map_size(rr):
+            return map_node(rk, rx, map_node(k, x, l, rl), rr)
+        _, _, mk, mx, ml, mr = rl
+        return map_node(mk, mx, map_node(k, x, l, ml), map_node(rk, rx, mr, rr))
+    if a + b > 1 and a > 3 * b:
+        _, _, lk, lx, ll, lr = l
+        if map_size(lr) < 2 * map_size(ll):
+            return map_node(lk, lx, ll, map_node(k, x, lr, r))
+        _, _, mk, mx, ml, mr = lr
+        return map_node(mk, mx, map_node(lk, lx, ll, ml), map_node(k, x, mr, r))
+    return map_node(k, x, l, r)
+
+
+def map_insert(t, k, x, less=lambda a, b: a < b):
+    if t == LEAF:
+        return map_node(k, x, LEAF, LEAF)
+    _, n, other, y, l, r = t
+    if less(k, other):
+        return map_evenly(other, y, map_insert(l, k, x, less), r)
+    return map_evenly(other, y, l, map_insert(r, k, x, less)) if less(other, k) else (0, n, k, x, l, r)
+
+
+def map_without_end(t, last):
+    """The first thing in it or the last one, and a tree with the rest."""
+    _, _, k, x, l, r = t
+    if (r if last else l) == LEAF:
+        return (k, x), l if last else r
+    end, rest = map_without_end(r if last else l, last)
+    return end, map_evenly(k, x, l, rest) if last else map_evenly(k, x, rest, r)
+
+
+def map_erase(t, k):
+    if t == LEAF:
+        return t
+    _, _, other, y, l, r = t
+    if k < other:
+        return map_evenly(other, y, map_erase(l, k), r)
+    if k > other:
+        return map_evenly(other, y, l, map_erase(r, k))
+    if LEAF in (l, r):
+        return r if l == LEAF else l
+    # Something from the larger side goes to the top.
+    last = map_size(l) >= map_size(r)
+    end, rest = map_without_end(l if last else r, last)
+    return map_evenly(*end, *((rest, r) if last else (l, rest)))
+
+
+def map_items(t):
+    return [] if t == LEAF else map_items(t[4]) + [t[2:4]] + map_items(t[5])
+
+
+def map_deep(t):
+    return 0 if t == LEAF else 1 + max(map_deep(t[4]), map_deep(t[5]))
+
+
 def shape(n):
     kind = random.choice(["dot", "circle", "box", "painted", "nothing", "two"] if n else ["dot", "nothing"])
     return kind, *{"circle": lambda: [anything()], "box": lambda: [anything(), anything()], "painted": lambda: [random.randrange(3), shape(n - 1)],
@@ -938,6 +1014,7 @@ VALUES = {
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy Key.sum Key.isStop Key.which Key.less Key.high Marks.count Marks.width Small.orElse roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
+    *("Trees." + n for n in "has hasWord hasKey howMany mixed isIn sameLists mixedList".split()),
     *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
@@ -1045,6 +1122,19 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
             for m in marks:
                 x = x ^ m[1] if len(m) == 2 else (x + m[0]) % 2**64
             return [start, at_], x, 0
+        if name.startswith("Trees."):
+            keys = few() if random.random() < 0.5 else [anything() % 2**63 for _ in word()]
+            k = random.choice([*keys, y])
+            if name in ("Trees.isIn", "Trees.mixedList"):
+                return [v.numbers(keys), *([k] if name == "Trees.isIn" else [])], k in keys if name == "Trees.isIn" else functools.reduce(lambda s, x: 3 * s + x, keys, 7), 0
+            if name == "Trees.sameLists":
+                others = random.choice([keys, keys, keys[:-1], keys + [k], keys[:-1] + [k]])
+                return [v.numbers(keys), v.numbers(others)], keys == others, 0
+            m = functools.reduce(lambda m, k: map_insert(m, k, anything()), keys, LEAF)
+            if name == "Trees.mixed":
+                return [v.map(m, v.number, v.number)], functools.reduce(lambda s, p: 5 * (3 * s + p[0]) + p[1], map_items(m), 7), map_deep(m)
+            at_ = v.map(m, *{"Trees.hasWord": (v.number, lambda x: bare(x % 2)), "Trees.hasKey": (bare, lambda _: bare(0))}.get(name, (bare, lambda x: bare(x % 2**63))))
+            return [at_, *([k] if name != "Trees.howMany" else [])], len(map_items(m)) if name == "Trees.howMany" else k in keys, 0
         if name == "roomOr":
             big, rooms = random.randrange(2), word(4)
             return [v.list(rooms, lambda r: v.mixed(0, x, y, r, x, y)), big], rooms[0] if rooms else 70000 * big, 0
@@ -2875,6 +2965,34 @@ NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Mutual.")}
 INSIDE |= {"everyOther": len, "theOthers": len, "Rose.total": lambda t, n: rose_deep(t), "totals": lambda ts, n: rose_deep(ts), "Rose.turned": rose_deep, "allTurned": lambda ts, out: rose_deep(ts), "Term.text": term_deep, "Args.text": lambda t: term_deep(t, True),
            "read": lambda xs: 2 * len(xs) + 2, "readAll": lambda xs: 2 * len(xs) + 2, "write": lambda t, rest: rose_deep(t) + 1, "writeAll": lambda ts, rest: rose_deep(ts) + 1, "tidy": lambda xs: 2 * len(xs) + 2, "sums": sums_inside,
            "addUp": lambda fuel, xs: len(xs) + 2 + 2 * max((x.bit_length() + 1 for x in xs), default=0)}
+
+# Lean's own tree maps, with room for some new cells on each level.
+TREE_MAP = ("made", "tree map")
+TYPES["tree map"] = [["nat", "nat", "nat", TREE_MAP, TREE_MAP], []]
+MAP_ROOM = lambda m, *_: 800 * (map_deep(m) + 2)
+
+
+def found(m, k):
+    return next(((x,) for other, x in map_items(m) if other == k), None)
+
+
+def map_counted(xs):
+    return functools.reduce(lambda m, x: map_insert(m, x, (found(m, x) or (0,))[0] + 1), xs, LEAF)
+
+
+MAKES |= {
+    "Trees.look": ([TREE_MAP, "nat"], ("option", "nat"), found, lambda m, k: 16, None),
+    "Trees.lookDown": ([TREE_MAP, "nat"], ("option", "nat"), found, lambda m, k: 16, None),
+    "Trees.put": ([TREE_MAP, "nat", "nat"], TREE_MAP, map_insert, MAP_ROOM, None),
+    "Trees.drop": ([TREE_MAP, "nat"], TREE_MAP, map_erase, MAP_ROOM, None),
+    "Trees.total": ([TREE_MAP], "nat", lambda m: sum(k * x for k, x in map_items(m)),
+                    lambda m: 200 * (map_deep(m) + 2) * (len(map_items(m)) + 1) + sum(product_room(k, x) for k, x in map_items(m)) + 2 * adding(sum(k * x for k, x in map_items(m))) * (len(map_items(m)) + 1), None),
+    "Trees.inOrder": ([TREE_MAP], ("list", ("pair", "nat", "nat")), map_items, lambda m: 2 * CONS * len(map_items(m)), None),
+    "Trees.single": (["nat", "nat"], TREE_MAP, lambda k, x: map_insert(LEAF, k, x), lambda k, x: 48, None),
+    "Trees.counted": ([NATS], TREE_MAP, map_counted, lambda xs: 1600 * (len(xs) + 1) * (map_deep(map_counted(xs)) + 2), None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Trees.")}
+# These look at the note, to see how much of the stack is left.
+WITH_NOTE = ("Making.build", "Making.listed", "Trees.drop", "Trees.counted")
 CATCHES = {
     "orNothing": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], []], lambda xs: (CONS + BOX) * len(xs)),
     "orSame": ([WORDS], WORDS, lambda xs: [[x // 2 for x in xs], xs], lambda xs: (CONS + BOX) * len(xs)),
@@ -2912,7 +3030,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ", "in ")}, **{k + "four": FOUR for k in ("", "bare ", "in ")}, **{k + "two": TWO for k in ("", "bare ", "in ")},
             RULE: lambda: random.choice([(0, some("nat")), (1, some("nat"), *random.choices([0, 1], k=12))]),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
-            "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
+            "tree": lambda: tree(sorted({anything() for _ in range(few())})),
+            TREE_MAP: lambda: functools.reduce(lambda m, k: map_insert(m, k, some("nat")), [some("nat") for _ in range(few())], LEAF)}
 
     def some(kind):
         if kind in any_:
@@ -3100,6 +3219,12 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                         xs[0] = random.randrange(8)
                     if name_ == "Mutual.addUp":
                         xs[1] = [x % random.choice([1, 3, 200]) for x in xs[1]][:12]
+                if name == "Trees.lookDown":
+                    xs[0] = functools.reduce(lambda m, p: map_insert(m, *p, lambda a, b: a > b), map_items(xs[0]), LEAF)
+                if name in ("Trees.look", "Trees.lookDown", "Trees.put", "Trees.drop") and xs[0] != LEAF and random.random() < 0.7:
+                    xs[1] = random.choice(map_items(xs[0]))[0]
+                if name == "Trees.counted":
+                    xs[0] = [random.choice([x, x % 8]) for x in xs[0]]
                 if name == "Making.pair":
                     xs = [random.randrange(256), random.randrange(2)]
                 if name == "Making.both":
@@ -3134,14 +3259,13 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     break
                 except MemoryError:
                     pass
-            sizes = [len(x) if isinstance(x, list) else deep(x) if k == "tree" else x for k, x in zip(gets, xs) if k == "tree" or k == "nat" or k[0] == "list"]
+            sizes = [len(x) if isinstance(x, list) else deep(x) if k == "tree" else map_deep(x) if k == TREE_MAP else x for k, x in zip(gets, xs) if k in ("tree", "nat", TREE_MAP) or k[0] == "list"]
             if name == "Making.lettersFrom":
                 sizes = [len(xs[0].encode()), xs[1]]
             m, n = [s if s < 24 else 0 for s in (sizes + [0, 0])[:2]]
             if name.startswith(("Partly.", "Mutual.")):
                 m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
-            # These look at the note, to see how much of the stack is left.
-            spare = 3584 if name in ("Making.build", "Making.listed") else 0
+            spare = 3584 if name in WITH_NOTE else 0
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]
@@ -3167,7 +3291,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             elif w == 0:
                 ran_out += 1
                 # Each level of a tree can take 256 boxes of the stack, and the last one wants 1280.
-                if unused >= most and not (spare and deep(can) > 8):
+                if unused >= most and not (name == "Making.build" and deep(can) > 8):
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")

@@ -5,6 +5,7 @@ import LeanLean.Runtime.RowWays
 import LeanLean.Runtime.TextWays
 import LeanLean.Runtime.MoreIters
 import LeanLean.Runtime.PieceWays
+import LeanLean.Runtime.TreeWays
 import LeanLean.Runtime.BigText
 import LeanLean.Compiler.Compile
 
@@ -115,7 +116,7 @@ def Doer.ran (d : Doer) (t S w : Expr) : Expr := match d.ε? with | none => mkAp
 /-- `real t = e` -/
 def Doer.is (d : Doer) (t e : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) d.type (d.real t) e
 
-/-- Loops that are written another way here, with the proof that it's the same. -/
+/-- Loops that are written another way here, with the proof that it's the same. It's the same for what keeps a tree map in balance. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.mapIdx, ``mapIdx_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
   (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``Std.Legacy.Range.forIn', ``step_way), (``Std.Legacy.Range.forIn', ``step_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
@@ -124,7 +125,9 @@ def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.fol
   (``Std.IteratorLoop.forIn, ``letters_way), (``Std.IteratorLoop.forIn, ``closed_way), (``Std.IteratorLoop.forIn, ``open_way), (``Std.IteratorLoop.forIn, ``pieces_way), (``Std.IteratorLoop.forIn, ``cut_way), (``Std.IteratorLoop.forIn, ``part_way),
   (``Std.IteratorLoop.forIn, ``mapped_way), (``Std.IteratorLoop.forIn, ``filtered_way), (``Std.IteratorLoop.forIn, ``takeWhile_way), (``Std.IteratorLoop.forIn, ``iter_way), (``Std.IterM.toList, ``collect_way),
   (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters), (``String.ofList, ``ofList_way),
-  (``String.Slice.copy, ``copy_way), (``String.Slice.contains, ``contains_way), (``String.Slice.contains, ``contains_letter_way), (``String.Slice.contains, ``contains_ask_way), (``String.Slice.all, ``all_fit_way), (``String.Slice.all, ``all_letter_way), (``String.Slice.all, ``all_ask_way)]
+  (``String.Slice.copy, ``copy_way), (``String.Slice.contains, ``contains_way), (``String.Slice.contains, ``contains_letter_way), (``String.Slice.contains, ``contains_ask_way), (``String.Slice.all, ``all_fit_way), (``String.Slice.all, ``all_letter_way), (``String.Slice.all, ``all_ask_way),
+  (``Std.DTreeMap.Internal.Impl.balance, ``balance_way), (``Std.DTreeMap.Internal.Impl.balanceL, ``balanceL_way), (``Std.DTreeMap.Internal.Impl.balanceR, ``balanceR_way), (``Std.DTreeMap.Internal.Impl.balanceLErase, ``balanceLErase_way), (``Std.DTreeMap.Internal.Impl.balanceRErase, ``balanceRErase_way),
+  (``Std.DTreeMap.Internal.Impl.glue, ``glue_way)]
 
 -- What `overWalk` and the others do in one turn, and what gets smaller.
 run_cmd Lean.Elab.Command.liftTermElabM do

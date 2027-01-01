@@ -270,8 +270,8 @@ Tests.Ending.halfOfEven | 6028 | 32 * k + 496 | Tests.Ending.halfOfEven.room n k
 Tests.Ending.halfOfEven.arm | 8232 | 32 * k + 752 | Tests.Ending.halfOfEven.arm.room n k ends: 16 and 2 blocks for numbers that are too big for a word for each turn of `halfOfEven` and 16 at its end
 Tests.Ending.halve | 6238 | 656 | Tests.Ending.halve.room n a k ends: a block for a number, if it's too big for a word for each turn of `loop` and 24 at its end
 Tests.Ending.halve.arm | 8476 | 1088 | Tests.Ending.halve.arm.room n a k ends: a block for a number, if it's too big for a word for each turn of `loop` and 24 at its end
-Tests.Ending.merge | 4652 | 320 | Tests.Ending.merge.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
-Tests.Ending.merge.arm | 6036 | 384 | Tests.Ending.merge.arm.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Ending.merge | 4658 | 320 | Tests.Ending.merge.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Ending.merge.arm | 6040 | 384 | Tests.Ending.merge.arm.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Ending.nextPrime | 9798 | 704 | Tests.Ending.nextPrime.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
 Tests.Ending.nextPrime.arm | 14480 | 1120 | Tests.Ending.nextPrime.arm.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
 Tests.Ending.outOfBoth | 4197 | 320 | Tests.Ending.outOfBoth.room n k ends: 0 for each turn of `loop` and 16 at its end, 0 for each turn of `loop_2` and 112 at its end
@@ -565,7 +565,7 @@ Tests.Making.add.other | 5679 | 544 | Tests.Making.add.other.room xs k: 32 and a
 Tests.Making.add.otherArm | 7712 | 832 | Tests.Making.add.otherArm.room xs k: 32 and a block for a number, if it's too big for a word for each turn of `loop`, 32 for each turn of `reverseAux`
 Tests.Making.addAll | 5808 | 528 | Tests.Making.addAll.room xs: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `overWalk`
 Tests.Making.addAll.arm | 8068 | 832 | Tests.Making.addAll.arm.room xs: 24 once, 24 and a block for a number, if it's too big for a word for each turn of `overWalk`
-Tests.Making.addUp | 6034 | 80 * xs.length + 512 | Tests.Making.addUp.room xs ys h: 24 and a block for a number, if it's too big for a word for each turn of `addUp`
+Tests.Making.addUp | 6037 | 80 * xs.length + 512 | Tests.Making.addUp.room xs ys h: 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.addUp.arm | 8200 | 80 * xs.length + 784 | Tests.Making.addUp.arm.room xs ys h: 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.after | 4560 | 352 | Tests.Making.after.room xs i: 32 once, a block for an array for each turn of `countOver`
 Tests.Making.after.arm | 5928 | 448 | Tests.Making.after.arm.room xs i: 32 once, a block for an array for each turn of `countOver`
@@ -1053,7 +1053,7 @@ Tests.Making.stroke | 582 | 48 | 32
 Tests.Making.stroke.arm | 488 | 48 | 32
 Tests.Making.sumOf | 4438 | 48 * xs.length + 496 | Tests.Making.sumOf.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
 Tests.Making.sumOf.arm | 5840 | 48 * xs.length + 752 | Tests.Making.sumOf.arm.room xs: a block for a number, if it's too big for a word for each turn of `sumOf`
-Tests.Making.sums | 7119 | max (48 + (80 * xs.length + 512)) 528 | Tests.Making.sums.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
+Tests.Making.sums | 7122 | max (48 + (80 * xs.length + 512)) 528 | Tests.Making.sums.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.sums.arm | 10060 | max (64 + (80 * xs.length + 784)) 816 | Tests.Making.sums.arm.room xs ys: a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 24 and a block for a number, if it's too big for a word for each turn of `addUp`
 Tests.Making.swap | 2107 | 240 | 24
 Tests.Making.swap.arm | 2200 | 256 | 24
@@ -1604,6 +1604,38 @@ Tests.Sizes.fillAll | 47 | 0 | 0
 Tests.Sizes.mark | 20 | 0 | 0
 Tests.Sizes.mark.arm | 12 | 0 | 0
 Tests.Sizes.sevens | 944 | 120 | ?
+Tests.Trees.counted | 24906 | max 192 (BitVec.toNat spare) | Tests.Trees.counted.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Trees.counted.arm | 41308 | max 208 (BitVec.toNat spare) | Tests.Trees.counted.arm.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Trees.drop | 24960 | max 192 (BitVec.toNat spare) | Tests.Trees.drop.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end
+Tests.Trees.drop.arm | 41824 | max 208 (BitVec.toNat spare) | Tests.Trees.drop.arm.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end
+Tests.Trees.has | 126 | 32 | 0
+Tests.Trees.has.arm | 136 | 32 | 0
+Tests.Trees.hasKey | 126 | 32 | 0
+Tests.Trees.hasKey.arm | 136 | 32 | 0
+Tests.Trees.hasWord | 119 | 32 | 0
+Tests.Trees.hasWord.arm | 132 | 32 | 0
+Tests.Trees.howMany | 38 | 0 | 0
+Tests.Trees.howMany.arm | 28 | 0 | 0
+Tests.Trees.inOrder | 2627 | 48 + (80 * LeanLean.deep m.1.1 + 224) | Tests.Trees.inOrder.room m: 48 for each turn of `foldrM`
+Tests.Trees.inOrder.arm | 3420 | 48 + (96 * LeanLean.deep m.1.1 + 336) | Tests.Trees.inOrder.arm.room m: 48 for each turn of `foldrM`
+Tests.Trees.isIn | 95 | 32 | 0
+Tests.Trees.isIn.arm | 112 | 32 | 0
+Tests.Trees.look | 2932 | 240 | Tests.Trees.look.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.look.arm | 4088 | 400 | Tests.Trees.look.arm.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.lookDown | 2932 | 240 | Tests.Trees.lookDown.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.lookDown.arm | 4088 | 400 | Tests.Trees.lookDown.arm.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.mixed | 164 | 32 + 32 * LeanLean.deep m.1.1 | 0
+Tests.Trees.mixed.arm | 200 | 16 + 32 * LeanLean.deep m.1.1 | 0
+Tests.Trees.mixedList | 95 | 32 | 0
+Tests.Trees.mixedList.arm | 108 | 16 | 0
+Tests.Trees.put | 19360 | 72 + (104 * LeanLean.deep m.1.1 + 736) | Tests.Trees.put.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end
+Tests.Trees.put.arm | 33892 | 80 + (112 * LeanLean.deep m.1.1 + 1104) | Tests.Trees.put.arm.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end
+Tests.Trees.sameLists | 188 | 32 | 0
+Tests.Trees.sameLists.arm | 172 | 32 | 0
+Tests.Trees.single | 1731 | 192 | 48
+Tests.Trees.single.arm | 1728 | 208 | 48
+Tests.Trees.total | 8638 | max (48 + (80 * LeanLean.deep m.1.1 + 528)) 272 | Tests.Trees.total.room m: 24 and 2 blocks for numbers that are too big for a word for each turn of `forInStep` and 16 at its end
+Tests.Trees.total.arm | 12504 | max (48 + (96 * LeanLean.deep m.1.1 + 784)) 304 | Tests.Trees.total.arm.room m: 24 and 2 blocks for numbers that are too big for a word for each turn of `forInStep` and 16 at its end
 Tests.Values.Coin.isHeads | 27 | 0 | 0
 Tests.Values.Coin.isHeads.arm | 24 | 0 | 0
 Tests.Values.Coin.twice | 41 | 0 | 0

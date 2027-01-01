@@ -134,6 +134,7 @@
     "look-rows",
     "arrays",
     "hash-maps",
+    "tree-maps",
     "strings",
     "big-numbers",
     "small-types",
@@ -1394,6 +1395,41 @@
    "kids": [
     "usize",
     "arrays",
+    "make-values"
+   ]
+  },
+  {
+   "id": "tree-maps",
+   "name": "Tree maps",
+   "state": "built",
+   "does": "Lean's own `Std.TreeMap` and `Std.TreeSet` compile as they are: `get?`, `contains`, `insert`, `erase`, `alter`, `toList`, and a `for` loop over all of it. The keys can be numbers of any size, in any order that you hand over. The same goes for functions that only look and go through one of Lean's own that works for any type, like `xs.contains x` for a list.",
+   "why": "They're ordinary Lean, and the compiler still couldn't read them: what's under them works for any type and calls itself, and the functions that keep a tree in balance write out more cases than there are registers for.",
+   "goal": "Lean's own compiler keeps the variables of a program in tree maps, with their numbers as keys. And the `NameMap` that most of Lean uses is a tree map too.",
+   "gap": "So far a key can't be a `Name` or a string. `TreeSet.ofList` and the others that put many keys in at once don't compile. The claim for `erase` asks for a note that says how much of the stack is left.",
+   "on": [
+    "LeanLean/Runtime/TreeWays.lean"
+   ],
+   "tried": [
+    "Tests/Trees.lean | def put",
+    "Tests/X86/Trees.lean",
+    "Tests/X86/TreeCheats.lean",
+    "Tests/Arm/Trees.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.evenly",
+     "name": "evenly",
+     "purpose": "Puts a key between two trees. If one of those is much larger, a cell from there goes to the top, so that the new tree is never much deeper on one side.",
+     "goal": "Lean has four functions for this, with every case written out. This one is short enough for the registers, and all four give the same tree as it does."
+    },
+    {
+     "lean": "LeanLean.balanceL_way",
+     "name": "balanceL_way",
+     "purpose": "What Lean's own function does after something new went into the left side is the same as `evenly`. There's one like it for each of the others.",
+     "goal": "With it, the compiler can take `evenly` instead, and the claim is still about Lean's own `insert`. Nobody has to rewrite their program."
+    }
+   ],
+   "kids": [
     "make-values"
    ]
   },

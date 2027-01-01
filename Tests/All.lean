@@ -32,6 +32,7 @@ import Tests.X86.FromLean
 import Tests.X86.Values
 import Tests.X86.ValueCheats
 import Tests.X86.SmallCheats
+import Tests.X86.TreeCheats
 import Tests.X86.Rows
 import Tests.X86.RowCheats
 import Tests.X86.MakingClaims
@@ -89,6 +90,7 @@ import Tests.X86.UnknownClaims
 import Tests.X86.Along
 import Tests.X86.Settings
 import Tests.X86.SmallWords
+import Tests.X86.Trees
 import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.WidthsClaims
@@ -154,6 +156,7 @@ import Tests.Arm.Unknown
 import Tests.Arm.Along
 import Tests.Arm.Settings
 import Tests.Arm.SmallWords
+import Tests.Arm.Trees
 import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing

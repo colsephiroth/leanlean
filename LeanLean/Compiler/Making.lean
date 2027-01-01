@@ -174,6 +174,8 @@ structure Now where
   bits  : Nat := 63
   /-- Is this for a function where registers ran out? Then there are cells in cells, and what's in there keeps its names. -/
   packs : Bool := false
+  /-- What went into one cell together so far, to need fewer registers. -/
+  packed : List (Array Expr) := []
   /-- And an `Int`. -/
   intBits : Nat := 32
   /-- Is the room for the next cell there already, and counted? -/
@@ -968,6 +970,9 @@ partial def runsWith (v e : Expr) : MetaM Bool := do
     let some c := f.constName? | runsWith v f <||> args.anyM (runsWith v)
     -- What a constructor is for is only in the type.
     if let some (.ctorInfo i) := (← getEnv).find? c then return ← args[i.numParams:].toArray.anyM (runsWith v)
+    -- The same goes for a `match`. What comes first there is for the types of what it's about: with `match insert k v l with …`, that's `l`, if the type of the answer says how large `l` was.
+    if let some i ← getMatcherInfo? c then return ← args[i.numParams:].toArray.anyM (runsWith v)
+    if isCasesOnRecursor (← getEnv) c then if let some (.inductInfo i) := (← getEnv).find? c.getPrefix then return ← args[i.numParams:].toArray.anyM (runsWith v)
     let idle ← idleIn c
     -- A function that gets called is made for this one type. If `v` is in that type, it gets `v` too.
     let called ← pure ((← getEnv).find? c matches some (.defnInfo _)) <&&> return !(← opensUp c)
@@ -1103,9 +1108,9 @@ def partsInside (s : Now) (v : Expr) : Array Piece' := Id.run do
   return out
 def inside (s : Now) (v : Expr) : Array Expr := (s.partsInside v).map (·.v)
 
-/-- Is `v` still in a cell, and is there a word for it in there? Where registers ran out, that cell can be in another one. -/
+/-- Is `v` still in a cell, and is there a word for it in there? Where registers ran out, that cell can be in another one. Once it's out of there, it isn't, also if the cell in between is still in the first one. -/
 def isIn (s : Now) (v : Expr) : Bool :=
-  s.closed.any fun (_, p) => p.role == .linked && (p.v == v || s.packs && (s.partsInside p.v).any fun p => p.role == .linked && p.v == v)
+  !s.has.any (fun | .value u .. => u == v | _ => false) && s.closed.any fun (_, p) => p.role == .linked && (p.v == v || s.packs && (s.partsInside p.v).any fun p => p.role == .linked && p.v == v)
 
 /-- Is `v` in `e`, or something that's in a cell in the cell of `v`, and nowhere else? This is only for when registers ran out. With `values`, the small numbers in there don't count. -/
 def leadsTo (s : Now) (v e : Expr) (values : Bool := false) : Bool :=
@@ -1375,13 +1380,20 @@ partial def dropAll (s : Now) (which : Has → Bool) (k : Now → MakeM Expr) : 
   | none => k s
   | some i => dropFirst (← s.front i) fun s => dropAll s which k
 
+/-- What the answer `x` of an ordinary function is made of. The type of an answer can say something about what the function gets, as with Lean's `insert` for a tree, which says how large the tree is afterwards. On the way it turns out what the function
+got, and from then on the type says that. What the answer is made of stays the same. -/
+def madeAnswer (x : Expr) : MakeM Expr := do
+  let m ← read
+  if !m.answer.hasFVar then return mkApp m.made x
+  madeOfValue (← inferType x) x
+
 /-- What's said about `y` and what's left to do: they're the same, or one leads to the other. -/
 def sameFor (cur : Expr) : MakeM Expr := do
   let m ← read
   let y := ghostOut m.yType m.y
   if m.isNew then return mkApp5 (mkConst ``Asks.Toward) (mkNatLit 64) m.answer (← leOf (ghostOut natType m.n) (ghostOut natType m.b)) y cur
   if m.onRefs then return mkApp3 (mkConst ``Doing.Leads) m.answer y cur
-  return eqOf madeType y (mkApp m.made cur)
+  return eqOf madeType y (← madeAnswer cur)
 
 /-- For a function that works with references: what the answer is made of, what's in the references then, and what may be in them if it stops on the way. -/
 def Maker.madeY (m : Maker) : Expr × Expr × Expr :=
@@ -1843,6 +1855,23 @@ def natAsk? (p : Expr) : Option ((Name × Bool) × Expr × Expr) := match p.getA
   | (``GE.ge, #[.const ``Nat _, _, a, b]) => some ((``natLess_le, true), a, b)
   | (``Eq, #[.const ``Nat _, a, b]) | (``Ne, #[.const ``Nat _, a, b]) => some ((``natSame_eq, false), a, b)
   | _ => none
+
+/-- **Math:** f(compare(a, b)) = f(lt) if a < b, f(eq) if a = b, and f(gt) if none of these
+
+**English:** `compare` says which of two numbers is smaller. That's the same as asking one question after the other. -/
+theorem compare_asks.{u} {α : Sort u} (f : Ordering → α) (a b : Nat) : f (Ord.compare a b) = if a < b then f .lt else if a = b then f .eq else f .gt := by
+  by_cases h : a < b
+  · rw [ite_eq_left h, Nat.compare_eq_lt.2 h]
+  · rw [ite_eq_right h]; by_cases h' : a = b
+    · rw [ite_eq_left h', Nat.compare_eq_eq.2 h']
+    · rw [ite_eq_right h', Nat.compare_eq_gt.2 (by omega)]
+
+/-- The two numbers in `compare a b`, if that's the order that numbers have. The order can also be a function that somebody handed over, like `fun a b => compare b a`, and then it's what that one compares. -/
+partial def comparing? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``Ord.compare, #[t, order, a, b]) := e.headBeta.getAppFnArgs | return none
+  unless (← whnfR t).isConstOf ``Nat do return none
+  if let (``Ord.mk, #[_, f]) := order.getAppFnArgs then return ← comparing? (mkApp2 f a b)
+  return if ← isDefEq order (mkConst ``instOrdNat) then some (a, b) else none
 
 /-- A question that compares two `Int`s, and the proof that it's the same to ask a function. -/
 def intAsk? (p : Expr) : Option Expr := match p.getAppFnArgs with
@@ -2609,7 +2638,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       return ← if spot.todo matches .done then ready .row else pure (spot.inside (mkApp f))
     if ownWay.contains info.induct then throwError "So far I can't make this in one go:{indentExpr e}"
     -- It may be the very thing that somebody took apart. Then there's no need for a new one.
-    if let some k := s.known.find? fun k => k.now?.any (·.1 == e) && s.has.any (fun | .value v .. => v == k.v | _ => false) then
+    -- Two of them can be the same by now, like two trees with nothing in them, and the count may not have the same ones in a register then. But that's only for what has nothing in it, and that costs nothing to make.
+    let those := s.known.filter (·.now?.any (·.1 == e))
+    if those.length < 2 || info.numFields != 0 then if let some k := those.find? fun k => s.has.any (fun | .value v .. => v == k.v | _ => false) then
       if let some (_, is, _) := k.now? then return ← ready (.again k.v (some (← mkEqSymm is)))
     -- What Lean keeps in there too comes first. The new cell has a place for each of those.
     let first ← hiddenOf e
@@ -3359,6 +3390,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
     -- A structure with only one thing in it is that thing.
     let (a, whole) ← onlyIn args[i]!
     let put (i : Nat) (z : Expr) := mkAppN f (args.set! i (whole z))
+    -- That becomes two questions, and the numbers in them can stay what they are.
+    if (← comparing? a).isSome then continue
     -- The question speaks of it too, so it changes everywhere.
     let there (i : Nat) (z : Expr) := if q?.isSome then e.replace fun x => if x == a then some z else none else put i z
     match ← mattersFor (← inferType a) with
@@ -3457,6 +3490,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       match k.now? with
       | none => return { todo := .look major, e }
       | some (now, is, _) =>
+        -- If the type of the answer speaks of it, the whole `match` can't be the same as the new one: they'd have two types. So it's only this that changes.
+        if mentions major (← inferType e) then return { todo := .again now (some is) (some major), e := major, fill := swap major }
         let (e', is) ← turned major now is
         return { todo := .again e' is (some major), e }
   let type ← whnfR (← inferType major)
@@ -3478,6 +3513,13 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       if (← whnfR (← inferType name)).isForall then throwError "So far I can't look at a constructor with a proof in it, like '{n}'."
       return name
     let u ← getLevel (← inferType e)
+    -- What `compare` says of two numbers is two questions about them, and those can be too big for a word.
+    if let some (a, b) ← comparing? major then
+      let f ← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (swap major x)
+      let h := mkAppN (mkConst ``compare_asks [u]) #[← inferType e, f, a, b]
+      let some (_, _, out) := (← inferType h).headBeta.eq? | throwError "no equation"
+      let out ← Core.betaReduce out
+      return { e, todo := .again out (some (saying (← mkEq e out) h)) }
     let asked (x : Expr) : MetaM Expr := do
       let mut out := swap major names.back!
       for (n, i) in names.zipIdx.pop.reverse do
@@ -3700,7 +3742,8 @@ end
 /-- `made x`, for the answer. -/
 def answerMade (x : Expr) : MakeM Expr := do
   let m ← read
-  return if m.isNew || m.onRefs then x else mkApp m.made x
+  if m.isNew || m.onRefs then return x
+  madeAnswer x
 
 /-- How the whole of it changes, given `z` and a proof that it's the same as the part that's next. There may be a proof about that part in there, like that an array still has as many items as it should, and it gets to
 know why it's the same. There's nothing if that isn't needed, or not enough. -/
@@ -3803,6 +3846,11 @@ where swapped : MakeM (Now × Option Expr) := do
         let β ← inferType (fill e)
         let some F ← (if known?.isSome then pure known? else Spot.changing { todo := .done, e, fill } type) | throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
         let cur := F.beta #[e', h]
+        if !m.isNew && !m.onRefs && m.answer.hasFVar then
+          -- The type of the answer may change with it, and what it's made of has one type for all of them.
+          let G ← lambdaBoundedTelescope F 2 fun zs new => do mkLambdaFVars zs (← madeAnswer new)
+          let step := mkAppN (mkConst ``same_through [u, 1]) #[type, madeType, e, G, e', h]
+          return ({ s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step) }, some F)
         let step := mkAppN (mkConst ``same_through [u, ← getLevel β]) #[type, β, e, F, e', h]
         let g ← withLocalDeclD `x β fun x => do mkLambdaFVars #[x] (← answerMade x)
         let step ← mkCongrArg g (← mkExpectedTypeHint step (← mkEq (fill e) cur))
@@ -6313,7 +6361,7 @@ def Spot.copies (spot : Spot) : MetaM Bool := do
 
 /-- With hardly any registers left, everything that's needed after a call goes into one cell before it: `let kept := (a, b); …`, with `kept.1` for `a` and `kept.2` for `b` from there on.
 That's one register for all of them. What came in as an argument stays in its register anyway. -/
-def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) := do
+def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option (Expr × Now)) := do
   let .call := spot.todo | return none
   if spot.whole then return none
   withLocalDeclD `z (← inferType spot.e) fun z => do
@@ -6336,6 +6384,8 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
     let cells := later.foldl (init := #[]) fun out v => if out.contains (cell v) then out else out.push (cell v)
     if cells.size < 2 then return none
     unless ← later.allM fun v => return (← getLevel (← inferType v)).isEquiv 1 do return none
+    -- They were in one cell already, and came out again for what the call gets. Then another cell won't help.
+    if s.packed.contains later then return none
     let pair ← later.pop.foldrM (init := later.back!) fun a b => mkAppM ``Prod.mk #[a, b]
     let type ← inferType pair
     withLocalDeclD `kept type fun kept => do
@@ -6346,7 +6396,7 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
         others ← mkAppM ``Prod.snd #[others]
       -- What goes into the call is still as it was.
       let rest := (rest.replaceFVars later (parts.push others)).replaceFVar z spot.e
-      return some (.letE `kept type pair (rest.abstract #[kept]) false)
+      return some (.letE `kept type pair (rest.abstract #[kept]) false, { s with packed := later :: s.packed })
 
 /-- The proofs in `e` that got to know that a number is said in another way by now. -/
 def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
@@ -6376,7 +6426,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   let m ← read
   let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once
-  if m.way.packs then if let some cur ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
+  if m.way.packs then if let some (cur, s) ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
   if let .again e same? _ means? := spot.todo then
     let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
     -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
@@ -6509,8 +6559,9 @@ where
     let n ← m.way.room kinds
     if s.has.any fun h => match h with | .room _ k _ => k == n | _ => false then return none
     for k in s.known do
-      let some (_, _, parts) := k.now? | continue
-      if k.free || k.real?.isNone || mentions k.v s.cur then continue
+      let some (now, _, parts) := k.now? | continue
+      -- If it gets put together again later, as in `| r@(node ..) => … r …`, that's still the same one, so its cell stays as it is.
+      if k.free || k.real?.isNone || mentions k.v s.cur || (s.cur.find? (· == now)).isSome then continue
       unless s.has.any (fun | .value v .. => v == k.v | _ => false) && parts.any (fun p => !p.got && mentions p.v s.cur && !(s.has.any (·.isFor p.v))) do continue
       if (← m.way.room (parts.toList.filterMap (·.role.kind?))) == n then return some k.v
     return none
@@ -6534,7 +6585,7 @@ partial def costing (s : Now) : MakeM Expr := do
     unless ← hasProofAbout spot.e s.cur do return put e s
     let some F ← spot.changing (← inferType spot.e) | return put e s
     return { s with cur := F.beta #[e, h] }
-  if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
+  if m.way.packs then if let some (cur, s) ← packing? s m.args spot then return ← costing { s with cur }
   if let .again e same? _ means? := spot.todo then
     let type ← withoutId (← inferType spot.e)
     let said ← if spot.everywhere then pure s.said else s.renamed type spot.e e same?
@@ -6554,14 +6605,27 @@ partial def costing (s : Now) : MakeM Expr := do
     return (← instantiateMVars (← costing (← turned e (some same) s))).replaceFVar fact h
   let clean (s : Now) (ready : Bool := true) : MetaM Now := do
     return { s with has := ← s.has.filterM fun h => match h with | .value .. => return !(← s.unwanted m.args ready h) | _ => return false }
+  let before := s.has.length
   let s ← if m.way.early then pure s else clean s (← s.inCell? (spot.about s)).isNone
+  -- Is there enough of the stack for this call? That counts for all of the rest.
+  let affording (spare : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
+    let p ← affordable spare
+    let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← k { s with paid? := some h }))
+    return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
   if let some (k, p) ← s.inCell? (spot.about s) then
+    -- `running` asks that before the arguments come out of their cells. With hardly any registers left, they can go into another one after that, and that one counts too.
+    if let (true, .call, false, some spare) := (m.way.packs, spot.todo, s.paid?.isSome, m.spare?) then
+      let (what, args) ← splitCall s spot.e
+      let asks ← if (m.mate? what).isSome then pure !spot.whole else pure (← m.lowFor what args).spare
+      if asks then return ← affording spare costing
     let s := { s with has := s.has.filter (!s.spare k.v (spot.about s) m.args ·) }
     if p.role.isInside then if !(← isOnly k.type) then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
     if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
   let s ← clean s
+  -- With hardly any registers left, `running` looks again once what nobody needs is gone, and then there can be something to pack.
+  if m.way.packs && s.has.length < before then return ← costing s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
       notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do
@@ -6711,9 +6775,7 @@ partial def costing (s : Now) : MakeM Expr := do
     if mine && spot.whole then return ← go s #[spare]
     let left ← spending spare (mkConst ``True.intro)
     if s.paid?.isSome then return ← go s #[left]
-    let p ← affordable spare
-    let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← go { s with paid? := some h } #[left]))
-    return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
+    affording spare fun s => go s #[left]
   | .ask p inst yes no => asked p inst yes no
 where
   /-- The name that the function has for what comes of the next step. -/
@@ -6911,16 +6973,16 @@ partial def matesOf (what : Expr) : MetaM (Array Expr) := do
 
 /-- What gets smaller when one of these functions calls another one, or itself, as a function of the arguments that are there when the program runs. -/
 def measuresIn (whats : Array Expr) : MetaM (Array (Option Expr)) := do
-  let some gs := whats.mapM (·.getLambdaBody.getAppFn.constName?) | return whats.map fun _ => none
-  unless ← gs.allM (callsItself ·) do return whats.map fun _ => none
+  let called? (what : Expr) := match what.getLambdaBody.getAppFn with | .const g us => some (g, us) | _ => none
+  let some gs := whats.mapM called? | return whats.map fun _ => none
+  unless ← gs.allM (callsItself ·.1) do return whats.map fun _ => none
   let _ : Size := ⟨64⟩
   -- The same function can be there twice, for two types.
   let each := gs.foldl (fun l g => if l.contains g then l else l.push g) #[]
   let ms ← measuresFor each
   whats.mapM fun what => lambdaTelescope what fun xs e => onlyOurs do
     let .const g us := e.getAppFn | return none
-    let info ← getConstInfo g
-    let m := (ms[(each.idxOf? g).getD 0]!).instantiateLevelParams info.levelParams us
+    let m := ms[(each.idxOf? (g, us)).getD 0]!
     -- A function in `IO` gets the world too, after everything that its own first line says.
     return some (← mkLambdaFVars xs (← stepsLeft (← Core.betaReduce (m.beta e.getAppArgs[:m.getNumHeadLambdas]))))
 where
