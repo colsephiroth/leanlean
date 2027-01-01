@@ -214,7 +214,7 @@ def namesIn (f : Expr) (type : Expr) : MetaM (Array Name) := do
   all type [] 40
 
 /-- Lean's loop, and the plain ones from `Runtime/Loop.lean` and `Runtime/RowWays.lean`: where the state stands among their arguments. -/
-def loops : List (Name × Nat) := [(``repeatM, 6), (``turns, 4), (``countOver, 5), (``loopOver, 5), (``goOver, 5), (``goBack, 5), (``eachIn, 6), (``eachItem, 7), (``eachNumber, 6)]
+def loops : List (Name × Nat) := [(``repeatM, 6), (``turns, 4), (``turnsBy, 6), (``countOver, 5), (``countBy, 8), (``loopOver, 5), (``goOver, 5), (``goBack, 5), (``eachIn, 6), (``eachItem, 7), (``eachNumber, 6), (``eachBy, 8)]
 
 /-- A loop without its state: what it does in one turn. Two loops with the same one are the same loop, somewhere on the way. -/
 def turnOf (e : Expr) : MetaM (Option Expr) := do

@@ -125,6 +125,19 @@ theorem Stands.inside_byte {i : Nat} {parts : List (Part Made)} (s : Stands L c 
     simp only [linkedTo_kinds, ho, Part.number] at h
     exact one_box (there _ _ h)
 
+/-- A number of any size in a cell, one box after the other. That's how numbers of two or four boxes get loaded, because a chip here only loads one or eight.
+
+**Math:** let w stand for the cell(i, p₁ … pₖ) in the piece c, and pⱼ = inside(s, n). Then for every k < s, the box at partAt(j) + k is in c and says ⌊n / 2⁸ᵏ⌋ mod 256 -/
+theorem Stands.inside_bytes {i : Nat} {parts : List (Part Made)} (s : Stands L c w (.cell i parts)) (j : Nat) {size n o : Nat} (hp : parts[j]? = some (.inside size n))
+    (ho : L.partAt (parts.map Part.kind) j = o) (k : Nat) (hk : k < size) : ((⟨partAt w (o + k)⟩ : Ptr UInt8 bits).holds (.ofNat (n / 2 ^ (8 * k)))).PartOf c := by
+  cases s with
+  | bare => cases hp
+  | cell _ _ _ room words links _ there =>
+    have at_ : (linkedTo words parts)[j]? = some (.inside size n) := by rw [linkedTo_at, hp]; rfl
+    have h := L.part_there (w.setWidth bits) ⟨i, linkedTo words parts⟩ (by simpa only [linkedTo_kinds] using room) at_ hk
+    simp only [linkedTo_kinds, ho, Part.number] at h
+    exact one_box (there _ _ h)
+
 /-- A number that got a cell of its own. -/
 theorem Stands.box_word {n o : Nat} (s : Stands L c w (.number 8 n)) (is : L.alone 8 = none) (ho : L.partAt [.inside 8] 0 = o) :
     ((⟨partAt w o⟩ : Ptr UInt64 bits).holds ⟨BitVec.ofNat 64 n⟩).PartOf c := by
@@ -291,6 +304,23 @@ theorem down_is {shift : Nat} {v : Word} (ha : a.eval xs gs = w) (short : shift 
   unfold down; split <;> rename_i h
   · rw [ha, ← is, h]; simp
   · rw [shr_is ha (n := shift) rfl short, is]
+
+/-! In a cell, such a number is two or four bytes. The code loads them one by one, moves each one to its place and lays them over each other. -/
+
+/-- **Math:** m or n · 2ˢ = m + 2ˢ · n, if m < 2ˢ -/
+theorem laid_over {a b : Num} {m n s : Nat} (ha : a.eval xs gs = BitVec.ofNat 64 m) (hb : b.eval xs gs = BitVec.ofNat 64 n) (hs : s < 64) (h : m < 2 ^ s) :
+    (Num.two .or a (.two .shl b (.lit s))).eval xs gs = BitVec.ofNat 64 (m + 2 ^ s * n) := by
+  rw [or_nat ha (shl_nat hb (lit_is s) hs), Nat.or_comm, ← Nat.shiftLeft_add_eq_or_of_lt h, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_comm]
+theorem two_there {a b : Num} {u v : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64) :
+    (Num.two .or a (.two .shl b (.lit 8))).eval xs gs = BitVec.ofNat 64 (twoBytes u v).toNat := by
+  have hu := u.toNat_lt; have hv := v.toNat_lt
+  rw [laid_over (nat_of_byte ha) (nat_of_byte hb) (by decide) hu, twoBytes, UInt16.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+theorem four_there {a b d₂ d₃ : Num} {u v w x : UInt8} (ha : a.eval xs gs = u.toBitVec.setWidth 64) (hb : b.eval xs gs = v.toBitVec.setWidth 64)
+    (hc : d₂.eval xs gs = w.toBitVec.setWidth 64) (hd : d₃.eval xs gs = x.toBitVec.setWidth 64) :
+    (Num.two .or (.two .or (.two .or a (.two .shl b (.lit 8))) (.two .shl d₂ (.lit 16))) (.two .shl d₃ (.lit 24))).eval xs gs = BitVec.ofNat 64 (fourBytes u v w x).toNat := by
+  have hu := u.toNat_lt; have hv := v.toNat_lt; have hw := w.toNat_lt; have hx := x.toNat_lt
+  rw [laid_over (laid_over (laid_over (nat_of_byte ha) (nat_of_byte hb) (by decide) hu) (nat_of_byte hc) (by decide) (by omega)) (nat_of_byte hd) (by decide) (by omega),
+    fourBytes, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
 /-- What a byte says is a number below 256. -/
 theorem byte_number {k n : Nat} (small : n < 256) (h : (gs[k]?.getD default).value = .byte (UInt8.ofNat n).toBitVec) : (Num.got k).eval xs gs = BitVec.ofNat 64 n := by

@@ -59,14 +59,6 @@ error: So far I can't take this apart, only go through it by number:
 #guard_msgs in
 compile_def only
 
-structure Token where
-  letter : Char
-  line   : Nat
-def token (c : Char) (n : Nat) : Token := ⟨c, n⟩
-/-- error: So far I can't make a cell with a number of 4 boxes in it. -/
-#guard_msgs in
-compile_def token
-
 /-! A new expression has a hash in it, and that comes from Lean's own C. Nobody proved what that does, so the claim has to name it. -/
 
 /--

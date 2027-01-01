@@ -1,5 +1,6 @@
 import Tests.X86.Values
 import Tests.X86.Along
+import Tests.X86.SmallWords
 import LeanLean.Programs.X86.Native
 
 /-! A normal Lean program that hands its own lists, trees and structures to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing: if a part was
@@ -36,6 +37,10 @@ def child := Rose.child
 def mixedSum := Mixed.sum
 def mixedBits := Mixed.bits
 def mixedPick := Mixed.pick
+def keySum := Key.sum
+def keyIsStop := Key.isStop
+def keyLess := Key.less
+def marksWidth := Marks.width
 def roomOr := Values.roomOr
 def firstRoom := Values.firstRoom
 def secondBits := Values.secondBits
@@ -73,6 +78,10 @@ use_compiled Rose.child
 use_compiled Mixed.sum
 use_compiled Mixed.bits
 use_compiled Mixed.pick
+use_compiled Key.sum
+use_compiled Key.isStop
+use_compiled Key.less
+use_compiled Marks.width
 use_compiled roomOr
 use_compiled firstRoom
 use_compiled secondBits
@@ -267,6 +276,13 @@ def main : IO Unit := do
     let m : Mixed := { bright := ← coin, x, weight := ← float, name := toString x, room := x.toUSizeWrapping ^^^ y.toUSizeWrapping, half := y.toUInt32Wrapping, y, more := (← number).toUSizeWrapping }
     check "Mixed" (m.sum == Plain.mixedSum m && m.bits == Plain.mixedBits m && m.pick == Plain.mixedPick m)
     if bitsThere m.weight != m.weight.toBits then others := others + 1
+    let key : IO Key := return {
+      on := ← coin, few := (← number).toUInt16Wrapping, letter := if ← coin then '…' else '🎉', name := toString x, half := (← number).toUInt32Wrapping, big := ← number }
+    let (k, l) := (← key, ← key)
+    let l := if ← coin then { l with few := k.few } else l
+    check "Key" (k.sum == Plain.keySum k && k.isStop == Plain.keyIsStop k && k.less l == Plain.keyLess k l)
+    let marks := (← list 9 key).foldr (fun k ms => if k.on then .letter k.letter k.half ms else .gap k.few ms) Marks.done
+    check "Marks" (marks.width y == Plain.marksWidth y marks)
     let ms ← list 3 (return { m with room := (← number).toUSizeWrapping })
     check "roomOr" (roomOr ms m.bright == Plain.roomOr ms m.bright)
     let rooms ← list 3 (return (← number).toUSizeWrapping)
@@ -293,7 +309,7 @@ def main : IO Unit := do
     unless depth = 0 do check "the wrong place" ((wrongPlace h).toNat == depth + 1)
     let r : Rose := .node x (← list 3 (return .node (← number) []))
     check "Rose" (r.child == Plain.child r)
-  IO.println "Option, Color, Pixel, Mixed, Meters, Shape, Term, Tree, Even, Rose, Hashed, Coin, Unhashed: right for 2000 values of each that Lean made"
+  IO.println "Option, Color, Pixel, Mixed, Key, Marks, Meters, Shape, Term, Tree, Even, Rose, Hashed, Coin, Unhashed: right for 2000 values of each that Lean made"
   check "floats that aren't a number" (others > 200)
   IO.println s!"Mixed: in {others} of them there was a float that isn't a number, with other bits than Lean says, and the answer was the one that Lean says"
   IO.println "Hashed: the code for the same type without a computed field was wrong each time, so it matters that the compiler knows about that field"
