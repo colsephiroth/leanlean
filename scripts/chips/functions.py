@@ -287,6 +287,9 @@ ON_NUMBERS |= {
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
     "RefusedNative.afterFloat": ([lambda: usual(a_float()), A], lambda _, y: y), "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
     "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
+# Loops in bigger steps. The large ones get to any end in a few turns, and often the next number after the last one doesn't fit in a register.
+STEP = lambda: random.choice([2**63, 2**64 - 1, 2**56 + random.getrandbits(56), random.getrandbits(64) | 2**57])
+ON_NUMBERS |= {"everyOther": ([SMALL], lambda n: sum(range(0, n, 2))), "sumInSteps": ([A, A, STEP], lambda a, n, s: sum(range(a, n, s))), "howManySteps": ([A, STEP], lambda n, s: len(range(0, n, s)))}
 # C that gets its numbers in structures.
 SMALL_ONE = lambda: random.randrange(2**8)
 ON_NUMBERS |= {
@@ -415,7 +418,7 @@ LOOKS = {"startOf": (1, nothing, lambda b: b[0]), "byteAt": (1, lambda b: (rando
          "lendsItOn": (2, nothing, lambda b: b[0] + 3 * b[1]), "checksum": (0, nothing, lambda b: sum(b) % 256), "checksumToo": (0, nothing, lambda b: sum(b) % 256),
          "byteOr": (0, lambda b: (random.choice([0, len(b) - 1, len(b), anything()]) % 2**64, *a_byte(b)), lambda b, i, other: b[i] if i < len(b) else other),
          "total": (0, lambda b: (anything(), random.randrange(len(b) + 2)), lambda b, start, i: start + sum(b[i:])),
-         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0])),
+         "twoBytes": (2, nothing, lambda b: b[0] + 256 * b[1]), "fnv": (0, nothing, fnv), "everyThird": (0, nothing, lambda b: sum(b[1::3])), "everySoMany": (0, lambda b: (random.choice([1, 2, 3, random.randrange(1, len(b) + 2), STEP()]),), lambda b, s: sum(b[::s])), "totalFor": (0, nothing, sum), "countFirst": (1, nothing, lambda b: b.count(b[0])),
          "peek": (1, nothing, lambda b: b[0]), "isNothing": (0, nothing, lambda b: not b), "sumFrom": (0, lambda b: (random.randrange(len(b) + 2), *a_byte(b)), lambda b, i, start: (start + sum(b[i:])) % 256)}
 ON_A_BYTE = {"Flag.raise", "Flag.isRaised"}
 ON_TWO_BLOCKS = {"copyByte", "copyInto", "equal", "equalFrom", "dots", "dotted"}
@@ -1510,7 +1513,9 @@ def build(kind, x, known):
         inside = b"".join(x[i].to_bytes(n, "little") for i, n in places_inside(kind[1:]))
         out = Cell(0, [build(k, y, known) for k, y in zip(kind[1:], x) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8))
     elif kind[0] == "made":
-        out = Cell(x[0], [build(k, y, known) for k, y in zip(TYPES[kind[1]][x[0]], x[1:], strict=True)]) if x[1:] else bare(x[0])
+        kinds = TYPES[kind[1]][x[0]]
+        inside = b"".join(x[1 + i].to_bytes(n, "little") for i, n in places_inside(kinds))
+        out = Cell(x[0], [build(k, y, known) for k, y in zip(kinds, x[1:], strict=True) if not is_inside(k)], inside + random.randbytes(-len(inside) % 8)) if x[1:] else bare(x[0])
     elif kind[0] == "option":
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
@@ -1526,6 +1531,9 @@ FORMULA, POWER, PRODUCT, SUM = [("made", t) for t in ("formula", "power", "produ
 TYPES = {"formula": [["int"], ["nat"], ["int"], ["nat"], [FORMULA], [FORMULA] * 2, [FORMULA] * 2, [FORMULA] * 2, [FORMULA, "nat"]],
          "power": [["nat", "nat"]], "product": [[], [POWER, PRODUCT]], "sum": [["int"], ["int", PRODUCT, SUM]]}
 
+# One of our own: a number, and in the second constructor many answers too.
+RULE = ("made", "rule")
+TYPES["rule"] = [["nat"], ["nat", *["in answer"] * 12]]
 # Lean's own types for errors: the ones of `IO`, where only a `userError` comes up here, and the ones of `CoreM`, with the place that Lean is at and a message. Then an error of our own, and something that can be one of four things.
 IO_ERROR, EXCEPTION, MESSAGE, TEXT_AND_MORE, FORMAT, OOPS, THING = [("made", t) for t in ("io error", "exception", "message", "text and more", "format", "oops", "thing")]
 TYPES |= {"io error": [[]] * 18 + [["text"]], "exception": [["any", MESSAGE]], "message": [[TEXT_AND_MORE]], "text and more": [[FORMAT, "any"]], "format": [[]] * 3 + [["text"]],
@@ -1647,7 +1655,11 @@ class Pool:
         if kind[0] == "made":
             # A type of its own. A constructor with nothing in it is only its number.
             tag = w // 2 if w % 2 == 1 else self.word(w + 7, 1)
-            return tag, *(self.read(k, link(i)) for i, k in enumerate(TYPES[kind[1]][tag]))
+            kinds = TYPES[kind[1]][tag]
+            links = [k for k in kinds if k != "in answer"]
+            inside = iter(self.word(w + 8 + 8 * len(links) + i, 1) for i in range(len(kinds) - len(links)))
+            words = iter(map(link, range(len(links))))
+            return tag, *(next(inside) if k == "in answer" else self.read(k, next(words)) for k in kinds)
         if kind[0] == "plain":
             # What comes of an `ST` or a `BaseIO`: that's only the answer, so there's no cell around it.
             return self.read(kind[1], w)
@@ -1988,6 +2000,9 @@ JOB = ("pair", "text", WORDS, NATS)
 DOT, STROKE = ("cell", "in four", "in four", ("list", "nat")), ("cell", "in letter", "in two", "in answer", "nat", "in four")
 READING, READING_SIZE, FLOATS = ("cell", "in float", "nat", "in usize", "in answer", "in word"), 48, ("list", "float")
 SLICE = ("cell", "text", "nat", "nat")
+# Settings with many answers in them, and ones with some of each kind.
+MANY, MANY_SIZE = ("cell", "nat", NATS, *["in answer"] * 17), 48
+SETTINGS, SETTINGS_SIZE = ("cell", "nat", "in day", "in answer", "in answer", "in word", NATS), 40
 OF_NINE, OF_NINE_SIZE = ("cell", *["nat"] * 8, "text"), 80
 # How much memory an error with a text of a few letters takes: the text, the error around it, and what says that it's one.
 FAILS = literal("zero") + 16 + 16
@@ -2247,6 +2262,9 @@ MAKES = {
     "lookUp": ([ARRAY, "nat"], ("option", "nat"), lambda xs, i: (xs[i],) if i < len(xs) else None, lambda xs, i: 16, None),
     "lastOne": ([ARRAY], ("option", "nat"), lambda xs: (xs[-1],) if xs else None, lambda xs: 16, None),
     "halves": ([WORDS_ARRAY], WORDS_ARRAY, lambda xs: [x // 2 for x in xs], lambda xs: room_for(0) + pushes(len(xs)) + BOX * len(xs), None),
+    "numbered": ([ARRAY, "nat"], ("array", ("pair", "nat", "nat")), lambda xs, k: [(x, k + i) for i, x in enumerate(xs)],
+                 lambda xs, k: room_for(0) + pushes(len(xs)) + CONS * len(xs) + sum(sum_room(k, i) for i in range(len(xs))), None),
+    "byPlace": ([ARRAY], ARRAY, lambda xs: [i + x for i, x in enumerate(xs)], lambda xs: room_for(0) + pushes(len(xs)) + sum(sum_room(i, x) for i, x in enumerate(xs)), None),
     "behind": ([ARRAY] * 2, ARRAY, lambda xs, ys: xs + ys, lambda xs, ys: pushes(len(ys), len(xs)), None),
     "turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
     "big": ([ARRAY, "nat"], ARRAY, lambda xs, k: [x for x in xs if x > k], lambda xs, k: room_for(0) + pushes(len(xs)), None),
@@ -2256,6 +2274,12 @@ MAKES = {
     "withSum": ([ARRAY], ARRAY, lambda xs: xs + [sum(xs)], lambda xs: room_for(len(xs) + 1) + sum_room(0, *xs), None),
     "before": ([ARRAY, "nat"], ARRAY, lambda xs, x: xs[:xs.index(x)] if x in xs else xs, lambda xs, x: room_for(0) + pushes(len(xs)), None),
     "whereIs": ([ARRAY, "nat"], ("option", "nat"), lambda xs, x: (xs.index(x),) if x in xs else None, lambda xs, x: CONS * (len(xs) + 1) + 40, None),
+    "evens": (["nat"], NATS, lambda n: list(range(0, n, 2))[::-1], lambda n: CONS * len(range(0, n, 2)), None),
+    "evensInRow": (["nat"], ARRAY, lambda n: list(range(0, n, 2)), lambda n: room_for(0) + pushes(len(range(0, n, 2))), None),
+    # Each turn can need three large numbers: where it is, how far it is to the end, and the one in the array.
+    "inSteps": (["nat", "nat", "nat"], ARRAY, lambda a, n, s: list(range(a, n, s)), lambda a, n, s: room_for(0) + pushes(len(range(a, n, s))) + (len(range(a, n, s)) + 1) * 3 * number_room(a + n + s, words_of(a + n + s) + 1), None),
+    "eachThird": ([ARRAY], ARRAY, lambda xs: xs[::3], lambda xs: room_for(0) + pushes(len(xs[::3])), None),
+    "eachSoMany": ([ARRAY, "nat"], ARRAY, lambda xs, s: list(itertools.takewhile(bool, xs[::s])), lambda xs, s: room_for(0) + pushes(len(xs[::s])), None),
     "doubles": (["nat"], ARRAY, lambda n: [2 * i for i in range(n)], lambda n: room_for(0) + pushes(n), None),
     "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
     "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0) + adds(xs[i:], 1), lambda xs, i: adds(xs[i:], 1)),
@@ -2385,6 +2409,23 @@ MAKES = {
 
 
 NOT_IN_MAKING = {"refund", "Values.noMark", "forget", "leaveIt", "next"}
+
+
+# Copies of settings. With somebody else around, the whole cell is new.
+MAKES |= {
+    "Settings.deeper": ([MANY], MANY, lambda s: (s[0] + 1, *s[1:]), lambda s: MANY_SIZE + adds([s[0]], 1), lambda s: adds([s[0]], 1)),
+    "Settings.noNames": ([MANY], MANY, lambda s: (s[0], [], *s[2:]), lambda s: MANY_SIZE, 0),
+    "Settings.turned": ([MANY], MANY, lambda s: (*s[:2], s[18], *s[3:10], 1 - s[10], *s[11:18], s[2]), lambda s: MANY_SIZE, 0),
+    "Settings.which": ([MANY], NATS, lambda s: s[1] if s[2] else [] if s[18] else [s[0]], lambda s: CONS, None),
+    "Settings.ask": ([SETTINGS], SETTINGS, lambda s: (*s[:2], 1 - s[2], s[2], *s[4:]), lambda s: SETTINGS_SIZE, 0),
+    "Settings.withKey": ([SETTINGS, "bare word", "answer"], SETTINGS, lambda s, k, a: (*s[:2], a, s[3], k, s[5]), lambda s, k, a: SETTINGS_SIZE, 0),
+    "Settings.inMode": ([SETTINGS, "bare day"], SETTINGS, lambda s, m: (s[0], m, *s[2:]), lambda s, m: SETTINGS_SIZE, 0),
+    "Settings.switchOff": ([SETTINGS], SETTINGS, lambda s: (s[0], 0, *s[2:]), lambda s: SETTINGS_SIZE, 0),
+    "Settings.swapped": ([("cell", "in answer", "in answer")], ("cell", "in answer", "in answer"), lambda b: b[::-1], lambda b: 16, 0),
+    "Settings.later": ([RULE], RULE, lambda r: (r[0], r[1] + r[0], *r[2:]), lambda r: 32 + adds([r[1]], 1), lambda r: adds([r[1]], 1) if r[0] else 0),
+    "Settings.fresh": (["answer", "bare answer", NATS], SETTINGS, lambda a, b, ns: (1, 7 - 1, a, b, 7, ns), lambda a, b, ns: SETTINGS_SIZE, None),
+    "Settings.answers": ([SETTINGS], ANSWERS, lambda s: [s[2], s[3], s[2] & s[3]], lambda s: 3 * CONS, None)}
+NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Settings.")}
 
 
 # Functions to hand over: what each one remembers, what it does, and how much new memory a call can take. While a test runs, `ADDRESSES` says where the code of each one is.
@@ -2710,6 +2751,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "in word": anything, "in usize": anything, "float": a_float, "in float": a_float, "bare float": lambda: usual(a_float()), "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ", "in ")}, **{k + "four": FOUR for k in ("", "bare ", "in ")}, **{k + "two": TWO for k in ("", "bare ", "in ")},
+            RULE: lambda: random.choice([(0, some("nat")), (1, some("nat"), *random.choices([0, 1], k=12))]),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
@@ -2726,8 +2768,14 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
+                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name == "Making.inSteps":
+                    # Only a few turns, and it stops right at the end, just before it or just behind it.
+                    xs[2] = xs[2] or 1
+                    xs[1] = max(xs[0] + few() * xs[2] + random.randrange(-2, 3), 0) if random.random() < 0.8 else random.randrange(xs[0] + 1)
+                if name == "Making.eachSoMany":
+                    xs[1] = random.choice([1, 2, 3, xs[1] or 1])
                 if name == "Making.stepsFrom":
                     # It gives up on a start that's too big for a word.
                     xs[2] = random.choice([few(), random.getrandbits(62)])
@@ -3094,6 +3142,18 @@ def add_all(r, xs):
     return 0
 
 
+def push_steps(r, xs, k):
+    for i in range(0, len(xs), k + 1):
+        push(r, i)
+    return 0
+
+
+def push_items(r, xs):
+    for x in xs:
+        push(r, x)
+    return 0
+
+
 def keep_last(r, xs):
     for x in xs:
         if x == 0:
@@ -3199,6 +3259,10 @@ REFS = {
     "pushBoth": ([LISTED, LISTED, "nat"], ("plain", NATS), push_both, lambda r, s, x: 2 * CONS + adds([x], 1)),
     "exchange": ([LISTED, LISTED], ("plain", "nat"), exchange_refs, lambda r, s: 0),
     "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all, lambda r, xs: sum_room(r.it, *xs)),
+    "pushEvens": ([LISTED, NATS], ("plain", "nat"), lambda r, xs: push_steps(r, xs, 1), lambda r, xs: CONS * len(xs[::2])),
+    "pushSteps": ([LISTED, NATS, "nat"], ("plain", "nat"), push_steps, lambda r, xs, k: CONS * len(xs[::k + 1]) + adds([k], 1)),
+    "pushEach": ([LISTED, NATS], ("plain", "nat"), lambda r, xs: push_steps(r, xs, 0), lambda r, xs: CONS * len(xs)),
+    "pushItems": ([LISTED, ARRAY], ("plain", "nat"), push_items, lambda r, xs: CONS * len(xs)),
     "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last, lambda r, xs: 72 if 0 in xs else 16),
     "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing, lambda r, x: 104 if x == 0 else 40),
     "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs, lambda xs: BOX + 2 * CONS),
@@ -3461,6 +3525,17 @@ def in_meta(r, x, *_settings_and_states):
     return xs
 
 
+# Which part of the settings of `MetaM` says that Lean is looking for an instance.
+IN_CLASSES = 9
+
+
+def if_in_classes(r, x, settings, *_more):
+    took(48)
+    xs = r.it
+    r.it = [x] + xs if settings[IN_CLASSES] else xs
+    return xs
+
+
 def act(f, *xs):
     """Call one of those. If it wants several things, it gets a new cell with all of them, and an error comes in one too."""
     CALLED[f[0]] += 1
@@ -3469,7 +3544,7 @@ def act(f, *xs):
 
 
 # Functions to hand over that change a reference: which one they remember, if any, and what they do.
-ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta)}
+ACTS = {"bump": (NUMBERED, bump), "addTo": (NUMBERED, add_to), "tally": (NUMBERED, tally), "double": (None, doubles), "once": (LISTED, once), "keep": (LISTED, keep), "inCore": (LISTED, in_core), "inMeta": (LISTED, in_meta), "ifInClasses": (LISTED, if_in_classes)}
 
 
 def between(f, r):
@@ -3532,6 +3607,11 @@ def one_after_the_other(a, b, x, *meta):
     return xs + act(b, x + 1, *meta)
 
 
+def in_classes(f, x, settings, *more):
+    took(72 + 64)
+    return act(f, x, (*settings[:IN_CLASSES], 1, *settings[IN_CLASSES + 1:]), *more)
+
+
 # What gets one of those, or makes a new one: what it gets, with the name of what fits for each function that it wants, what the answer is, and what it does.
 ACTING = {
     "feed": (["bump", NUMBERED], ("plain", "nat"), lambda f, r: act(f, r.it)),
@@ -3546,7 +3626,8 @@ ACTING = {
     "nested": (["addTo", NUMBERED, "few"], ("plain", "nat"), lambda f, r, n: nested_acts(lambda x: act(f, x), r, n) or 0),
     "nest": ([NUMBERED, "few"], ("plain", "nat"), lambda r, n: nested_acts(lambda x: set_to(r, x + n), r, n) or took(96) or 0),
     "onEach": (["inCore", NATS, *CORE], ("out", EXCEPTION, "nat"), on_each),
-    "oneAfterTheOther": (["inMeta", "inMeta", "nat", *META], ("out", EXCEPTION, NATS), one_after_the_other)}
+    "oneAfterTheOther": (["inMeta", "inMeta", "nat", *META], ("out", EXCEPTION, NATS), one_after_the_other),
+    "inClasses": (["ifInClasses", "nat", *META], ("out", EXCEPTION, NATS), in_classes)}
 
 
 def check_acting(codes, without, call, beside, blocks_memory, now, same_memory, on):

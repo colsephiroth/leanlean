@@ -195,6 +195,8 @@ structure Way where
   early  : Bool := true
   /-- Does the function put everything that it needs after a call into one cell? That takes the fewest registers, and some memory. -/
   packs  : Bool := false
+  /-- Does the function have a part of the stack for itself, because the registers aren't enough? -/
+  framed : Bool := false
   /-- The computer that it's for. Only functions that get handed around need to know. -/
   target : Expr := default
   /-- How many registers there are to work in, for a function that gets so many numbers. If it gets more than there are registers for them, it has a part of the stack for itself anyway. -/

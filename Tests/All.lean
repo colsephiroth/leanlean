@@ -52,6 +52,8 @@ import Tests.X86.Days
 import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Refs
+import Tests.X86.Steps
+import Tests.X86.StepsClaims
 import Tests.X86.Inside
 import Tests.X86.Letters
 import Tests.X86.LettersLook
@@ -82,6 +84,7 @@ import Tests.X86.Circles
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
 import Tests.X86.Along
+import Tests.X86.Settings
 import Tests.X86.SmallWords
 import Tests.X86.Many
 import Tests.X86.Widths
@@ -135,6 +138,7 @@ import Tests.Arm.Days
 import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
 import Tests.Arm.Refs
+import Tests.Arm.Steps
 import Tests.Arm.Inside
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook
@@ -143,6 +147,7 @@ import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Along
+import Tests.Arm.Settings
 import Tests.Arm.SmallWords
 import Tests.Arm.Many
 import Tests.Arm.Widths

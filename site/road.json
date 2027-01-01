@@ -131,33 +131,15 @@
    "stop": "any",
    "step": 5,
    "size": "small",
-   "what": "Ordinary things that the compiler says no to, each one a small piece by itself: loops that count in bigger steps, and a few of Lean's array functions.",
+   "what": "Ordinary things that the compiler says no to, each one a small piece by itself. A few of Lean's array functions are left.",
    "parts": [
-    {
-     "id": "small-steps",
-     "name": "Loops that count in bigger steps",
-     "first": true,
-     "what": "`for i in [0:n:2]` doesn't compile yet. Only loops that go up by one do."
-    },
     {
      "id": "small-arrays",
      "name": "More of Lean's array functions",
      "first": true,
-     "what": "`zipIdx`, `insertIdx` and `qsort` don't compile yet."
+     "what": "`insertIdx` and `qsort` don't compile yet."
     }
    ]
-  },
-  {
-   "id": "bools",
-   "name": "Values with many Bools",
-   "full": "Copying values with many Bools",
-   "stop": "check",
-   "step": 5,
-   "size": "small",
-   "what": "When code copies a value, it asks for each `Bool` in it if it's true, and then goes on in two ways. So with each `Bool`, compiling takes about twice as long.",
-   "found": "The settings of Lean's `MetaM` have 17 of them. So `Meta.withReducible k` doesn't finish compiling if `k` was handed over.",
-   "code": "structure Flags where\n  depth : Nat\n  zeta  : Bool\n  beta  : Bool\n\ndef deeper (k : Flags → Nat)\n    (c : Flags) : Nat :=\n  k { c with depth := 5 }",
-   "math": "deeper(k, (depth, zeta, beta)) = k(5, zeta, beta)"
   },
   {
    "id": "speed",

@@ -116,11 +116,11 @@ def Doer.ran (d : Doer) (t S w : Expr) : Expr := match d.ε? with | none => mkAp
 def Doer.is (d : Doer) (t e : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) d.type (d.real t) e
 
 /-- Loops that are written another way here, with the proof that it's the same. -/
-def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
+def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.mapIdx, ``mapIdx_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
-  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
+  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``Std.Legacy.Range.forIn', ``step_way), (``Std.Legacy.Range.forIn', ``step_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
   (``ForIn'.forIn', ``closed_dots), (``ForIn'.forIn', ``over_dots), (``ForIn'.forIn', ``over_closed_dots), (``ForIn'.forIn', ``up_dots), (``ForIn'.forIn', ``up_closed_dots),
-  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``ForIn'.forIn', ``between_way),
+  (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``Std.Legacy.Range.forIn', ``number_step_way), (``ForIn'.forIn', ``between_way),
   (``Std.IteratorLoop.forIn, ``letters_way), (``Std.IteratorLoop.forIn, ``closed_way), (``Std.IteratorLoop.forIn, ``open_way), (``Std.IteratorLoop.forIn, ``pieces_way), (``Std.IteratorLoop.forIn, ``cut_way), (``Std.IteratorLoop.forIn, ``part_way),
   (``Std.IteratorLoop.forIn, ``mapped_way), (``Std.IteratorLoop.forIn, ``filtered_way), (``Std.IteratorLoop.forIn, ``takeWhile_way), (``Std.IteratorLoop.forIn, ``iter_way), (``Std.IterM.toList, ``collect_way),
   (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters), (``String.ofList, ``ofList_way),
@@ -151,7 +151,7 @@ def otherWay? (e : Expr) : MetaM (Option (Expr × Expr)) := do
       unless known do continue
       let same ← args[many:].foldlM (fun h x => mkCongrFun h x) (← instantiateMVars (mkAppN h xs))
       return some ((← Core.betaReduce (← plainly (← instantiateMVars b))).beta args[many:], same)
-  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop can only count up by one."
+  if c == ``Std.Legacy.Range.forIn' then throwError "So far a loop in `IO`, or in anything else than a plain `Id.run do`, can't use that `i` is in the range. Ask for it inside of the loop, with `if h : i < n`."
   return none
 where
   /-- Nobody has to say that steps in this monad can be put together in any way, if that's known. -/

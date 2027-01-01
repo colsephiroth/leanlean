@@ -28,6 +28,7 @@ import Tests.X86.Proofs
 import Tests.X86.Decided
 import Tests.X86.Unknown
 import Tests.X86.Along
+import Tests.X86.Settings
 import Tests.X86.SmallWords
 import Tests.X86.Many
 import Tests.X86.Widths
@@ -43,6 +44,7 @@ import Tests.X86.Acting
 import Tests.X86.ActingMore
 import Tests.X86.ActingInside
 import Tests.X86.Refs
+import Tests.X86.Steps
 import Tests.X86.Inside
 import Tests.X86.Fresh
 import Tests.X86.FreshMore

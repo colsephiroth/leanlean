@@ -29,6 +29,7 @@ import Tests.Arm.Proofs
 import Tests.Arm.Decided
 import Tests.Arm.Unknown
 import Tests.Arm.Along
+import Tests.Arm.Settings
 import Tests.Arm.SmallWords
 import Tests.Arm.Many
 import Tests.Arm.Widths
@@ -44,6 +45,7 @@ import Tests.Arm.Acting
 import Tests.Arm.ActingMore
 import Tests.Arm.ActingInside
 import Tests.Arm.Refs
+import Tests.Arm.Steps
 import Tests.Arm.Inside
 import Tests.Arm.Fresh
 import Tests.Arm.FreshMore

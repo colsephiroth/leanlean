@@ -1,5 +1,6 @@
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
+import Tests.Arm.ArrayLoops
 
 /-! What the claims about functions that make and change arrays look like, how much memory they need, and what `compile_def` says no to. -/
 
@@ -10,6 +11,20 @@ open LeanLean Compile LeanLean.X86
 theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: others)) :
     Makes linux sort.code leanCounts desk (desk, w, P) (sort xs) others P (sort.room xs) 528 := sort.compiled xs desk w others P h
+
+/-- **Math:** the code gives back ((x₁, k), (x₂, k + 1), …, (xₙ, k + n − 1))
+
+**English:** that's Lean's own `zipIdx`, and not only our loop. -/
+theorem numbered_compiled (xs : Array Nat) (k : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made k) :: others)) :
+    Makes linux numbered.code leanCounts desk (desk, w, v, P) (xs.zipIdx k) others P (numbered.room xs k) 560 := numbered.compiled xs k desk w v others P h
+/-- The same on Arm. -/
+theorem numbered_compiled_arm (xs : Array Nat) (k : Nat) (desk w v : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made k) :: others)) :
+    Makes Arm.bare numbered.arm.code leanCounts desk (desk, w, v, P) (xs.zipIdx k) others P (numbered.arm.room xs k) 848 := numbered.arm.compiled xs k desk w v others P h
+
+/-- The number comes second, it starts at `k`, and nothing gets lost at either end. -/
+example : numbered #[5, 6, 7] 3 = #[(5, 3), (6, 4), (7, 5)] ∧ numbered #[] 3 = #[] ∧ byPlace #[5, 6, 7] = #[5, 7, 9] := by decide +kernel
 
 /-! ## How much memory -/
 
@@ -40,17 +55,5 @@ theorem sort_same (xs : Array Nat) : (sort xs).Perm xs := by
   fun_induction sortFrom ys n i with
   | case1 ys i h ih => exact ih.trans (sink_same ..)
   | case2 => exact .refl _
-
-/-! ## What it says no to -/
-
-def bySteps (n : Nat) : Array Nat := Id.run do
-  let mut ys := #[]
-  for i in [0:n:2] do ys := ys.push i
-  return ys
-/--
-error: So far a loop can only count up by one.
--/
-#guard_msgs in
-compile_def bySteps
 
 end Tests.Making
