@@ -6525,16 +6525,26 @@ partial def costing (s : Now) : MakeM Expr := do
     return (← instantiateMVars (← costing (← turned e (some same) s))).replaceFVar fact h
   let clean (s : Now) (ready : Bool := true) : MetaM Now := do
     return { s with has := ← s.has.filterM fun h => match h with | .value .. => return !(← s.unwanted m.args ready h) | _ => return false }
+  let before := s.has.length
   let s ← if m.way.early then pure s else clean s (← s.inCell? (spot.about s)).isNone
+  -- Is there enough of the stack for this call? That counts for all of the rest.
+  let affording (spare : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
+    let p ← affordable spare
+    let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← k { s with paid? := some h }))
+    return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
   if let some (k, p) ← s.inCell? (spot.about s) then
+    -- `running` asks that before the arguments come out of their cells. With hardly any registers left, they can go into another one after that, and that one counts too.
+    if let (true, .call, false, some spare) := (m.way.packs, spot.todo, s.paid?.isSome, m.spare?) then
+      let (what, args) ← splitCall s spot.e
+      let asks ← if (m.mate? what).isSome then pure !spot.whole else pure (← m.lowFor what args).spare
+      if asks then return ← affording spare costing
     let s := { s with has := s.has.filter (!s.spare k.v (spot.about s) m.args ·) }
     if p.role.isInside then if !(← isOnly k.type) then return ← costing (got s k.v p.v)
     if (← neverAddress (← inferType p.v)) && spot.looks then return ← costing (← have_ s p.v true)
     if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
-  let before := s.has.length
   let s ← clean s
-  -- With hardly any registers left, `running` looks again once nobody's values are gone, and then there can be something to pack.
+  -- With hardly any registers left, `running` looks again once what nobody needs is gone, and then there can be something to pack.
   if m.way.packs && s.has.length < before then return ← costing s
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
@@ -6685,9 +6695,7 @@ partial def costing (s : Now) : MakeM Expr := do
     if mine && spot.whole then return ← go s #[spare]
     let left ← spending spare (mkConst ``True.intro)
     if s.paid?.isSome then return ← go s #[left]
-    let p ← affordable spare
-    let rest ← withLocalDeclD `h p fun h => do mkLambdaFVars #[h] (← instantiateMVars (← go { s with paid? := some h } #[left]))
-    return mkApp5 (mkConst ``dite [1]) natType p (← synthInstance (mkApp (mkConst ``Decidable) p)) rest (.lam `h (mkNot p) (mkNatLit tooMuch) .default)
+    affording spare fun s => go s #[left]
   | .ask p inst yes no => asked p inst yes no
 where
   /-- The name that the function has for what comes of the next step. -/

@@ -3746,7 +3746,7 @@ partial def onlyHere? (e : Expr) (f : Name) (args : Array Expr) : ReadM (Option 
   let r ← read
   let .const _ us := e.getAppFn | return none
   if (← anySize f) || !(← callsItself f) then return none
-  let args ← args.mapM fun x => instantiateMVars x
+  let args ← args.mapM fun x => do Core.betaReduce (← instantiateMVars x)
   let clear ← args.mapM fun x => do
     let type ← whnf (← inferType x)
     return type matches .sort .. || type matches .forallE .. || (← isClass? type).isSome
@@ -3761,6 +3761,8 @@ partial def onlyHere? (e : Expr) (f : Name) (args : Array Expr) : ReadM (Option 
     else k all (← Core.betaReduce type)
   let made? ← telescope 0 (info.type.instantiateLevelParams info.levelParams us) #[] fun all answer => do
     let own := apart all
+    -- With the monad `Id`, the answer is what's in there.
+    let answer := if answer.isAppOfArity ``Id 1 then answer.appArg! else answer
     let value ← mkLambdaFVars own (mkAppN e.getAppFn all)
     if let some (_, made) := (← get).made.find? (·.1 == value) then return some made
     let some thm ← getUnfoldEqnFor? f (nonRec := true) | return none
@@ -3777,6 +3779,11 @@ partial def onlyHere? (e : Expr) (f : Name) (args : Array Expr) : ReadM (Option 
       if (its.zip (args.zip clear)).any fun (x, y, c) => c && x != y then return .done x
       return .done (mkAppN self (apart its)))
     if (rhs.find? (·.isConstOf f)).isSome then return none
+    let rhs ← Core.transform rhs (post := fun x => return .done <| match x.getAppFnArgs with
+      | (``Id, #[α]) => α
+      | (``Pure.pure, #[.const ``Id _, _, _, a]) => a
+      | (``Bind.bind, #[.const ``Id _, _, _, _, a, .lam n α b _]) => .letE n α a b false
+      | _ => x)
     let mut type := answer
     for x in own.reverse do
       let t ← inferType x
