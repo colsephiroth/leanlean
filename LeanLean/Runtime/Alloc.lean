@@ -9,6 +9,7 @@ import LeanLean.Runtime.Alloc.RowCopy
 import LeanLean.Runtime.Alloc.RowOwn
 import LeanLean.Runtime.Alloc.RowOps
 import LeanLean.Runtime.Alloc.RowFill
+import LeanLean.Runtime.Alloc.RowSort
 import LeanLean.Runtime.Alloc.IterFill
 import LeanLean.Runtime.Alloc.Text
 import LeanLean.Runtime.Alloc.TextMore

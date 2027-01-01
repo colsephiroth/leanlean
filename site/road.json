@@ -115,22 +115,6 @@
    ]
   },
   {
-   "id": "small",
-   "name": "Small things that are missing",
-   "stop": "any",
-   "step": 5,
-   "size": "small",
-   "what": "Ordinary things that the compiler says no to, each one a small piece by itself. A few of Lean's array functions are left.",
-   "parts": [
-    {
-     "id": "small-arrays",
-     "name": "More of Lean's array functions",
-     "first": true,
-     "what": "`insertIdx` and `qsort` don't compile yet."
-    }
-   ]
-  },
-  {
    "id": "speed",
    "name": "Compiling faster",
    "state": "held",

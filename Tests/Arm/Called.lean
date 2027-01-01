@@ -39,6 +39,7 @@ import Tests.Arm.Answers
 import Tests.Arm.WhichWay
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
+import Tests.Arm.Sorting
 import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Arm.Handed

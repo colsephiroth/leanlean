@@ -21,6 +21,8 @@ def halves (xs : Array UInt64) : Array UInt64 := xs.map (· / 2)
 def numbered (xs : Array Nat) (k : Nat) : Array (Nat × Nat) := xs.zipIdx k
 /-- What comes out can go by the place too. -/
 def byPlace (xs : Array Nat) : Array Nat := xs.mapIdx fun i x => i + x
+/-- One more in the middle. What's behind it goes up by one place, and if there's no place `i`, nothing changes. -/
+def squeezeIn (xs : Array Nat) (i x : Nat) : Array Nat := xs.insertIdxIfInBounds i x
 def behind (xs ys : Array Nat) : Array Nat := xs ++ ys
 def turned (xs : Array Nat) : Array Nat := xs.reverse
 def big (xs : Array Nat) (k : Nat) : Array Nat := xs.filter (· > k)
@@ -67,6 +69,11 @@ def sink (xs : Array Nat) (i : Nat) : Array Nat :=
   if _ : 0 < i ∧ i < xs.size then if xs[i] < xs[i - 1] then sink (xs.swap i (i - 1)) (i - 1) else xs else xs
 def sortFrom (xs : Array Nat) (n i : Nat) : Array Nat := if i < n then sortFrom (sink xs i) n (i + 1) else xs
 def sort (xs : Array Nat) : Array Nat := sortFrom xs xs.size 1
+
+/-- Lean's own `qsort`. -/
+def ranked (xs : Array Nat) : Array Nat := xs.qsort (· < ·)
+/-- Only from place `i` up to `j`, and the largest one first. -/
+def rankedPart (xs : Array UInt64) (i j : Nat) : Array UInt64 := xs.qsort (· > ·) i j
 
 /-! ## Arrays in other values, and the other way around -/
 

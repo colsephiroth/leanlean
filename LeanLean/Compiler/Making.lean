@@ -81,6 +81,8 @@ structure Placed where
 initialize needsSpare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsSpare
 /-- And it can turn out that it calls itself, and also calls one that can need any amount of the stack. Nobody can say how much that is together. So it starts again, and then all of them look how much is left. -/
 initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCare
+/-- The same, and it only turned out after what it calls was finished without looking. So that isn't any use, and the next try starts from the beginning. -/
+initialize needsCareFirst : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsCareFirst
 /-- Or that it has to remember more at once than there are registers. Then it starts again, and opens the cells as late as it can. -/
 initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsFewer
 /-- Or that a new cell needs more numbers at once than there are registers. None of the other ways helps with that, so it goes on with a part of the stack right away. -/
@@ -254,6 +256,8 @@ structure Maker where
   /-- How much of the stack is left for functions that somebody handed over, and the proof that it's below 2³¹. -/
   spare? : Option Expr := none
   small? : Option Expr := none
+  /-- Does everything that it calls look how much is left? -/
+  careful : Bool := false
   /-- Where the code of the new functions ends, what has to be there, and the proof of that. -/
   home?  : Option Expr := none
   placed : Array Placed := #[]
@@ -1178,7 +1182,10 @@ def fewWith (has : List Has) (rest : Expr) (n : Expr) (less? : Option (Expr × E
           let all := all.replaceFVars m.args xs
           let all := match m.spare?, spare[0]? with | some a, some b => all.replace fun e => if e == a then some b else none | _, _ => all
           let all' ← mkLambdaFVars (xs ++ spare) all
-          if all'.hasFVar && (collectFVars {} all').fvarIds.any (· != libVar.fvarId!) then throwError "How much of the stack this needs depends on something that the function only finds out on the way:{indentExpr n}"
+          if all'.hasFVar && (collectFVars {} all').fvarIds.any (· != libVar.fvarId!) then
+            -- Nobody can say that in front, but everyone can look on the way how much is left.
+            unless m.careful do throw (.internal needsCareFirst)
+            throwError "How much of the stack this needs depends on something that the function only finds out on the way:{indentExpr n}"
           return all'))
   let i := (← sites.get).size
   sites.modify (·.push site)
@@ -1902,6 +1909,8 @@ def forgetsProof? (side : Expr) : MetaM (Option Expr) := do
       if !e.hasFVar || !e.getAppArgs.contains h then return .continue
       let .const f _ := e.getAppFn | return .continue
       if ← isRowStep f e.getAppArgs then return .continue
+      -- Opened up, its plain way wouldn't fit anymore.
+      if rowWays.any (·.1 == f) then return .continue
       if (← getsCalled f) || !(env.find? f matches some (.defnInfo _)) then return .continue
       let some e' ← unfoldDefinition? e | return .continue
       return .visit e'.headBeta
@@ -7038,11 +7047,12 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
     | more + 1 => do
       try written how catch e =>
         let .internal id _ := e | throw e
-        let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
+        let how ← if (id == needsCare || id == needsCareFirst) && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
           else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs && !how.frames then pure { how with packs := true }
           else if (id == needsFewer || id == needsStack) && !how.frames then pure { how with early := true, packs := false, frames := true, surely := id == needsStack }
           else if id == needsShorter && !how.shorter then pure { how with shorter := true } else throw e
         before.restore
+        if id == needsCareFirst then done.set none
         if let some env := ← done.get then setEnv env
         go how more
   go { careful, done } 6
@@ -7461,7 +7471,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
   let plans := (whats.zip names).mapIdx fun i (what, name) => ({ what, name, need := needs[i]!, measure? := (measures[i]?).join } : Plan)
-  let base : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := default, made := default, what, self := default, lowFor, placed, lifted, root }
+  let base : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := default, made := default, what, self := default, lowFor, placed, lifted, root, careful }
   let kept := if homed then some (name ++ `kept) else none
   let mosts ← if plans.size == 1 then
       match plans[0]? with

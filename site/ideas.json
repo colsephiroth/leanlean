@@ -1630,7 +1630,8 @@
     "LeanLean/Runtime/Alloc/RowOps.lean",
     "LeanLean/Compiler/RowMade.lean",
     "LeanLean/Runtime/Core/RowWays.lean",
-    "LeanLean/Runtime/Alloc/RowFill.lean"
+    "LeanLean/Runtime/Alloc/RowFill.lean",
+    "LeanLean/Runtime/Alloc/RowSort.lean"
    ],
    "tried": [
     "Tests/Arrays.lean",
@@ -1638,7 +1639,10 @@
     "Tests/X86/ArrayLoops.lean",
     "Tests/X86/ArrayClaims.lean",
     "Tests/Arm/Arrays.lean",
-    "Tests/Arm/ArrayLoops.lean"
+    "Tests/Arm/ArrayLoops.lean",
+    "Tests/X86/Sorting.lean",
+    "Tests/X86/SortingClaims.lean",
+    "Tests/Arm/Sorting.lean"
    ],
    "defs": [
     {

@@ -109,6 +109,8 @@ import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
 import Tests.X86.Texts
 import Tests.X86.ArrayClaims
+import Tests.X86.Sorting
+import Tests.X86.SortingClaims
 import Tests.X86.TextClaims
 import Tests.X86.Catching
 import Tests.X86.PoolCheats
@@ -183,6 +185,7 @@ import Tests.Arm.Joins
 import Tests.Arm.Circles
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops
+import Tests.Arm.Sorting
 import Tests.Arm.Texts
 import Tests.Arm.Catching
 import Tests.Once
