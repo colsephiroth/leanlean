@@ -42,4 +42,10 @@ def asSet (xs : List Nat) (s : Std.HashSet Nat) : Std.HashSet Nat := xs.foldl (f
 def atPlace (xs : Array Nat) (i : USize) (h : i.toNat < xs.size) : Nat := xs[i]
 def putAt (xs : Array Nat) (i : USize) (x : Nat) (h : i.toNat < xs.size) : Array Nat := xs.uset i x h
 
+/-! And a `USize` can become a value, or a text. Any 64 bits can be in there, and for most of those a word that somebody links to is too small. -/
+
+def keepPlace (i : USize) (xs : List Nat) : List Nat := i.toNat :: xs
+def showPlace (i : USize) : String := toString i
+def keepBoth (a b : UInt64) (xs : List Nat) : List Nat := (a ^^^ b).toNat :: xs
+
 end Tests.Making

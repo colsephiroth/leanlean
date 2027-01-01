@@ -2291,6 +2291,11 @@ def fieldIn? (s : Now) (e : Expr) : MetaM (Option Expr) := do
   return none
 
 
+/-- The number that the 64 bits of a `USize` say. -/
+def bitsSay (x : Expr) : Expr := mkApp (mkConst ``UInt64.toNat) (mkApp (mkConst ``USize.toUInt64) x)
+/-- It's the same number. -/
+def bitsSay_is (x : Expr) : MetaM Expr := mkExpectedTypeHint (mkApp (mkConst ``Along.usize_nat) x) (eqOf natType (mkApp (mkConst ``USize.toNat) x) (bitsSay x))
+
 mutual
 
 /-- Find the first thing that isn't worked out yet. `linked` says that somebody links to it, so a number has to go in a word that isn't an address, or in a box. -/
@@ -2832,6 +2837,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     let n := 2 ^ 62
     let parts ← addOf (← mkAppM ``HMul.hMul #[mkNatLit (k / n), mkNatLit n]) (mkNatLit (k % n))
     return ← ready (.again parts (some (mkApp3 (mkConst ``Nat.eq_of_beq_eq_true) e parts rflTrue)))
+  -- As a value, a `USize` is the number that its 64 bits say. Those can be too many for a word.
+  if linked then if let (``USize.toNat, #[x]) := e.getAppFnArgs then unless ← isBelow e s.bits do return ← ready (.again (bitsSay x) (some (← bitsSay_is x)))
   let pure_ := isPure s e
   let bits := if linked || !pure_ then s.bits else 64
   if let some e' ← (match e.getAppFnArgs with
@@ -2881,6 +2888,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     let same := mkApp2 (mkConst thm) args[2]! args[3]!
     let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
     return ← ready (.again e' (some same))
+  -- If it still has to be worked out, like for a `USize`, then it gets a register first.
+  if linked && pure_ then if let (``UInt64.toNat, #[x]) := e.getAppFnArgs then unless isSmall x || (← isBelow e s.bits) do return some { todo := .bind, e := x, fill := put 0, whole := false }
   -- Any number that's in a register, and it may be too big for a word.
   if linked && pure_ && isSmall e then unless ← isBelow e s.bits do return ← ready .row
   return none
@@ -3010,6 +3019,7 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     match spot.todo with
     | .done => if isSmall x then ready .row else return some { todo := .bind, e := x, fill := put, whole := false }
     | _ => return some (spot.inside put)
+  | ``Nat.repr, #[.app (.const ``USize.toNat _) x] => ready (.again (mkApp f (bitsSay x)) (some (← mkCongrArg f (← bitsSay_is x))))
   | ``Nat.repr, #[n] =>
     if (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return ← generic
     ready (.again (mkApp (mkConst ``bigText) n) (some (mkApp (mkConst ``nat_repr) n)))

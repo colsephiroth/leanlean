@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Lean
+import LeanLean.Lint.PanicMath
 /-! # Hash maps without deep recursion
 
 A hash map has a row of lists, and each thing in the map is in one of them. `AssocList.erase` and `AssocList.replace` go down such a list and call themselves for what comes after, so they need more stack for a
@@ -92,6 +92,8 @@ it is. To look at the row again in between would give it two owners, and then ev
 @[noinline, irreducible] def insertIfNewAt [BEq α] [Hashable α] (a : α) (b : β a) (size : Nat) (buckets : Array (AssocList α β)) (i : USize) (there : i.toNat < buckets.size) (list : AssocList α β) : DHashMap.Raw α β :=
   if list.contains a then ⟨size, buckets⟩
   else (Raw₀.expandIfNecessary ⟨⟨size + 1, buckets.uset i (.cons a b list) there⟩, by simpa using Nat.zero_lt_of_lt there⟩).1
+-- Lean's own `erase` says `size - 1` too. This only happens if the key is in one of the lists, and then the size isn't 0.
+set_option linter.panic false in
 /-- Take something out, if it's there. -/
 @[noinline, irreducible] def removeAt [BEq α] [Hashable α] (a : α) (size : Nat) (buckets : Array (AssocList α β)) (i : USize) (there : i.toNat < buckets.size) (list : AssocList α β) : DHashMap.Raw α β :=
   if list.contains a then ⟨size - 1, (buckets.uset i .nil there).uset i (list.erase a) (by simpa using there)⟩ else ⟨size, buckets⟩

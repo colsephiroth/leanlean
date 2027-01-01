@@ -20,4 +20,7 @@ compile_def dropFrom for arm
 compile_def listed for arm
 compile_def atPlace for arm
 compile_def putAt for arm
+compile_def keepPlace for arm
+compile_def showPlace for arm
+compile_def keepBoth for arm
 end Tests.Making

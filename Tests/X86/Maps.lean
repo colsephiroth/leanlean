@@ -20,4 +20,7 @@ compile_def dropFrom
 compile_def listed
 compile_def atPlace
 compile_def putAt
+compile_def keepPlace
+compile_def showPlace
+compile_def keepBoth
 end Tests.Making

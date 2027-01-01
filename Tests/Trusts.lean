@@ -342,7 +342,7 @@ The proof is about calls where this holds:
 info: 'Tests.Trusts.askers' trusts no other code.
 The proof is about calls where this holds:
 - the pool at `desk` is in order, the way `leanCounts` says: `ms_word` stands for `ms`, and everybody else in `others` has what they should
-- `Trusts.askers.making.kept lib home`: the code of the functions that it makes is in memory, and ends at `home`. The proofs about that code are for a `USize` with 64 bits, and Lean's logic leaves open if it's 32 or 64
+- `askers.making.kept lib home`: the code of the functions that it makes is in memory, and ends at `home`. The proofs about that code are for a `USize` with 64 bits, and Lean's logic leaves open if it's 32 or 64
 -/
 #guard_msgs in
 and_forget
