@@ -1579,6 +1579,11 @@ def usizeStep? (v : Expr) : ReadM (Option Expr) := do
   | (``UInt8.toUSize, #[x]) => return some (mkApp (mkConst ``Along.usize_of8) x)
   | _ => return none
 
+/-- `x`, for `x.1.2`. -/
+def fieldOfWhat : Expr → Expr
+  | .proj _ _ e => fieldOfWhat e
+  | e => e
+
 mutual
 
 /-- The machine's number for a value that's only a choice between names, with the proof. -/
@@ -1652,7 +1657,15 @@ partial def word (e : Expr) : ReadM (Num × Expr) := do
   if let some e ← inside? e then return ← word e
   -- There's nothing to see, so it's a field of the argument itself, like `b.ptr.addr`. That could be one of its numbers, like `b.address`.
   let e' ← whnf e
-  if let some n ← find? e fun x => return !x.isAppOf ``BitVec.ofNat && !x.isAppOf ``BitVec.setWidth && !x.isAppOf ``ite && (← isDefEq (← whnf x) e') then return n
+  -- A number that somebody worked out isn't a field. And the answers of two calls are only the same if the calls are, and that's easy to see. To compare those in depth could take forever, like with two states of a whole pool.
+  let env ← getEnv
+  let called (e : Expr) := (fieldOfWhat e).getAppFn.isConst
+  if let some n ← find? e fun x => do
+      if x.isAppOf ``BitVec.ofNat || x.isAppOf ``BitVec.setWidth || x.isAppOf ``ite then return false
+      let x' ← whnf x
+      if (x'.getAppFn.constName?.bind env.find?) matches some (.ctorInfo _) then return false
+      if called x' && called e' then withReducibleAndInstances (isDefEq x' e') else isDefEq x' e'
+    then return n
   if let some e ← open? e then return ← word e
   oops e onlyKnow
 where
