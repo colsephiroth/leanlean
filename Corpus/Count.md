@@ -2,27 +2,27 @@
 
 `python3 -I scripts/corpus/corpus.py page Corpus/count.jsonl` makes this page. [README.md](README.md) says what the numbers mean.
 
-**34 of 181 programs compile whole, and 217 of their 527 functions. 1225 of 1225 calls give the same answer as Lean's own code.**
+**35 of 181 programs compile whole, and 224 of their 527 functions. 1265 of 1265 calls give the same answer as Lean's own code.**
 
 ## What stops the rest
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 59 | 42 | 125 | Compiling takes too long, or too much memory |
-| 31 | 13 | 61 | Something else |
+| 64 | 44 | 137 | Compiling takes too long, or too much memory |
+| 32 | 14 | 56 | Something else |
 | 23 | 9 | 38 | The compiler's own proof doesn't check |
-| 16 | 9 | 24 | Pieces of strings, and their bytes |
 | 14 | 3 | 20 | Types that it can't describe yet |
+| 13 | 6 | 15 | Pieces of strings, and their bytes |
 | 11 | 5 | 16 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
-| 8 | 3 | 25 | A `match` where it can't rule out a case, or a condition that it can't prove |
-| 6 | 4 | 16 | Making a `ByteArray` or a `FloatArray` |
+| 9 | 3 | 28 | A `match` where it can't rule out a case, or a condition that it can't prove |
+| 6 | 2 | 7 | A number that may not fit in a register, from another function |
 | 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 5 | 3 | 6 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
-| 4 | 1 | 5 | A number that may not fit in a register, from another function |
 | 4 | 2 | 8 | `TreeMap` and `TreeSet` |
 | 3 | 2 | 4 | Fractions, `Rat` |
 | 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
+| 2 | 0 | 5 | Making a `ByteArray` or a `FloatArray` |
 | 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
 | 2 | 2 | 4 | Hash maps and hash sets, which need `USize` and a hash |
 | 1 | 0 | 1 | `USize` |
@@ -34,7 +34,7 @@
 | Folder | Programs that compile whole | Functions that compile |
 | --- | --- | --- |
 | `HumanEval` | 26 of 93 | 81 of 186 |
-| `compile` | 8 of 75 | 86 of 222 |
+| `compile` | 9 of 75 | 93 of 222 |
 | `compile_bench` | 0 of 13 | 50 of 119 |
 
 ## What compiles whole
@@ -70,6 +70,7 @@
 - compile/escape
 - compile/link_lake
 - compile/module
+- compile/string_mark_linear_copy
 - compile/t1
 - compile/tuple
 - compile/unreachable
@@ -137,12 +138,17 @@
 - compile/bitvec_zero_counts, `check`: too slow
 - compile/bitvec_zero_counts, `main`: too slow
 - compile/bytearray_order, `random`: too slow
+- compile/bytearray_order, `capacities`: too slow
+- compile/bytearray_order, `checkBoth`: too slow
 - compile/bytearray_order, `boundaries`: too slow
 - compile/bytearray_order, `instBEqResults.beq`: too slow
-- compile/bytearray_order, `viaArray`: too slow
+- compile/bytearray_order, `viaReference`: too slow
+- compile/bytearray_order, `check`: too slow
+- compile/bytearray_order, `checkAll`: too slow
 - compile/bytearray_order, `report`: too slow
 - compile/bytearray_order, `main`: too slow
 - compile/bytearray_order, `exhaustive`: too much memory
+- compile/char_escape, `main`: too slow
 - compile/closure_bug1, `main`: too slow
 - compile/closure_bug1, `f`: too slow
 - compile/closure_bug2, `main`: too slow
@@ -163,21 +169,28 @@
 - compile/nat_extended_gcd, `values`: too slow
 - compile/nat_extended_gcd, `main`: too slow
 - compile/nat_shiftl, `main`: too much memory
-- compile/nat_shiftr, `main`: too much memory
+- compile/nat_shiftr, `main`: too slow
 - compile/partial, `main`: too slow
 - compile/phashmap, `delLess`: too slow
 - compile/phashmap, `delOdd`: too slow
 - compile/phashmap, `mkMap`: too slow
 - compile/phashmap, `main`: too slow
+- compile/sarray_mark_linear, `main`: too slow
+- compile/sarray_mark_linear_copy, `main`: too slow
 - compile/slice_order, `embed`: too slow
+- compile/slice_order, `checkBoth`: too slow
 - compile/slice_order, `boundaries`: too slow
-- compile/slice_order, `instBEqResults.beq`: too slow
+- compile/slice_order, `describe`: too slow
+- compile/slice_order, `viaReference`: too slow
+- compile/slice_order, `check`: too slow
 - compile/slice_order, `slicesOf`: too slow
 - compile/slice_order, `report`: too slow
 - compile/slice_order, `main`: too slow
 - compile/static_scalar_fields, `main`: too slow
 - compile/str, `main`: too slow
 - compile/strictAndOr, `main`: too slow
+- compile/string_fromUTF8Lossy, `randomInputs`: too slow
+- compile/string_push, `check`: too slow
 - compile/trailingZeros, `check`: too slow
 - compile/trailingZeros, `main`: too slow
 - compile/trigraphs, `main`: too slow
@@ -231,10 +244,9 @@
 - HumanEval/HumanEval7, `filterBySubstring`: [function] I can't look into 'ForInStep.rec'.
 - HumanEval/HumanEval72, `decideBallLTImpl`: So far a function that answers with a number can't get another function, unless it's clear from the start which one: Nat → Prop
 - HumanEval/HumanEval80, `isHappy`: 's' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s : @& String)
-- compile/bytearray_order, `checkBoth`: So far I can't take this apart, only go through it by number: x✝²
-- compile/bytearray_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
-- compile/bytearray_order, `check`: So far I can't take this apart, only go through it by number: x✝²
-- compile/bytearray_order, `checkAll`: So far I can't take this apart, only go through it by number: x✝²
+- compile/bytearray_bug, `main`: So far I can't take this apart, only go through it by number: v✝
+- compile/bytearray_order, `randomBytes`: I can't turn this into x86-64 code yet: alphabet.get!Internal ({ toBitVec := ({ toBitVec := ({ toBitVec := ({ toBitVec := ({ addr := ({ addr := BitVec.setWidth 64 x_3_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.
+- compile/bytearray_order, `viaArray`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/expr, `main`: 'LeanLean.levelData' is C, and nobody has proved what it does. To use it anyway, say so: compile_def said trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
 - compile/extractClosedMutualBlock, `even`: [function] I can't look into 'Foo.mk'.
 - compile/extractClosedMutualBlock, `odd`: [function] I can't look into 'Foo.mk'.
@@ -264,18 +276,14 @@
 - compile/qsortBadLt, `main`: I didn't expect this question: x✝¹ < 2 ^ 63 The rest needs LeanLean.rowNeed 24 toArray✝.size + 24
 - compile/reduceArity_overapp, `main`: [function] I can't look into 'Int'.
 - compile/reusebug, `main`: I can't see that it doesn't hold more values at once than its stack is long: max (1 * limit.calls + 3 + 0) (max (2 * LeanLean.deep (Expr.addAux.run (Expr.Val (Int.ofNat 1)) (((Expr.Val (Int.ofNat 2)).Mul (Expr.Var "x")).Add (Expr.
-- compile/slice_order, `checkBoth`: So far I can't take this apart, only go through it by number: x✝²
-- compile/slice_order, `describe`: So far I can't take this apart, only go through it by number: x✝²
-- compile/slice_order, `viaReference`: So far I can't take this apart, only go through it by number: x✝²
-- compile/slice_order, `check`: So far I can't take this apart, only go through it by number: x✝²
+- compile/slice_order, `viaCopy`: So far I can't take this apart, only go through it by number: v✝
 - compile/static_scalar_fields, `instBEqWithUSize.beq`: I can't turn this into x86-64 code yet: LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 x_word✝ + 16#64 }.readIn (Erased.mk { toBitVec := ({ bytes := (LeanLean.leanCounts.letGo desk ({ addr := BitVec.setWidth 64 x
-- compile/string_fromUTF8Lossy, `findMismatch`: So far I can't take this apart, only go through it by number: x✝¹
-- compile/string_fromUTF8Lossy, `report`: So far I can't take this apart, only go through it by number: x✝¹
 - compile/string_mark_linear, `setUnicode`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/string_mark_linear, `setAscii`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/string_mark_linear, `main`: I expected another question here: head✝.val ≤ UInt32.ofNatLT 127 Char.utf8Size._proof_1 and it's { toBitVec := link✝ >>> { shift := 1, plus := 1, fits := LeanLean.leanLayout._proof_1, short := LeanLean.leanLayout._proof_3 }.shift 
 - compile/thunk, `compute`: So far I can't make this in one go: { fn := fun x => have xs := List.replicate 100000 v; List.foldl Nat.add 0 xs }
 - compile/thunk, `test`: So far I can't take this apart, only go through it by number: x✝²
+- compile/trie, `Array.sorted`: So far I can't take this apart, only go through it by number: v✝
 - compile_bench/binarytrees.st, `sumT`: 'sumT.make'.run' gives back a value in memory, of type Tree So far I can only make values in an ordinary function, and not in one that asks for memory with New.
 - compile_bench/iterators, `primes`: [function] I can't look into 'PSigma.mk'.
 - compile_bench/iterators, `main`: [function] I can't look into 'PSigma.mk'.
@@ -329,33 +337,6 @@
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatchScoreWithThreshold?`: I counted this another way before: _root_.fuzzyMatchScoreWithThreshold?.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and _root_.fuzzyMatchScoreWithThreshold?.run.making_
 - compile_bench/workspaceSymbolsNewRanges, `fuzzyMatch`: I counted this another way before: _root_.fuzzyMatch.run.making_go.room x✝⁴ x✝³ x✝² { byteIdx := LeanLean.afterAt x✝³ byteIdx✝ } { calls := x✝.calls - 1 } ⋯ ⋯ and _root_.fuzzyMatch.run.making_go.room x✝⁴ x✝³ { byteIdx := byteIdx✝¹
 
-## Pieces of strings, and their bytes
-
-- HumanEval/HumanEval101, `wordsString`: I counted this another way before: 40 and then String.Pos.casesOn (motive := fun z => { offset := { byteIdx := x✝¹ + (LeanLean.nextFit (fun x => decide (x = ',' ∨ x = ' ')) x✝³ x✝² x✝¹ - x✝¹) }, isValid := ⋯ } = z → Nat) { offset 
-- HumanEval/HumanEval15, `stringSequence`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachNumber (fun x c => ForInStep.yield (match c, toString ((String.toSlice ∘ Nat.repr) x) with | none, sl => some sl | some str, sl =>
-- HumanEval/HumanEval161, `solve`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval18, `howManyTimes`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.overWalk (fun x c => match if (string.sliceFrom (String.Internal.ofToSliceWithProof x).val).startsWith substring = true then some (Str
-- HumanEval/HumanEval27, `flipCase`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval29, `filterByPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval50, `encodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval50, `decodeShift`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- HumanEval/HumanEval89, `encrypt`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/char_escape, `main`: So far I can't look at the bytes of a string one by one, only at its letters: v✝.1
-- compile/nat_shiftl, `testBig`: [C with no meaning] I can't look into 'String.Internal.append'.
-- compile/nat_shiftl, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
-- compile/nat_shiftr, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
-- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
-- compile/slice_order, `viaCopy`: So far I can't look at the bytes of a string one by one, only at its letters: s.str.1
-- compile/string_push, `check`: So far I can't look at the bytes of a string one by one, only at its letters: s.1
-- compile/trie, `T.insert`: So far I can't look at the bytes of a string one by one, only at its letters: x_2.1
-- compile/trie, `Array.matchPrefix`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.loopOver (fun x a => (if (x == LeanLean.eachLetter (fun c t => pure (ForInStep.yield (t.push c))) x_1 (v✝⁷ + (x_1.toSlice.startPos.nex
-- compile/trie, `Array.findPrefix`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/trie, `Array.sorted`: So far I can't look at the bytes of a string one by one, only at its letters: v✝¹.1
-- compile/trie, `T.check`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/trie, `main`: So far I can't look at the bytes of a string one by one, only at its letters: x_1.1
-- compile/typeFormerPolymorphism, `main`: [C with no meaning] I can't look into 'String.Internal.append'.
-
 ## Types that it can't describe yet
 
 - HumanEval/HumanEval1, `parens`: How much of the stack this needs depends on something that the function only finds out on the way: 1 * v✝.length + 3
@@ -378,6 +359,24 @@
 - compile_bench/sigmaIterator, `Std.Iter.sigma`: no one type
 - compile_bench/sigmaIterator, `Std.Iterators.Types.SigmaIterator.Monadic.modifyStep`: no one type
 - compile_bench/sigmaIterator, `f`: no one type
+
+## Pieces of strings, and their bytes
+
+- HumanEval/HumanEval101, `wordsString`: I counted this another way before: 40 and then String.Pos.casesOn (motive := fun z => { offset := { byteIdx := x✝¹ + (LeanLean.nextFit (fun x => decide (x = ',' ∨ x = ' ')) x✝³ x✝² x✝¹ - x✝¹) }, isValid := ⋯ } = z → Nat) { offset 
+- HumanEval/HumanEval15, `stringSequence`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.eachNumber (fun x c => ForInStep.yield (match c, toString ((String.toSlice ∘ Nat.repr) x) with | none, sl => some sl | some str, sl =>
+- HumanEval/HumanEval161, `solve`: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place: { offset := { byteIdx := byteIdx }, isValid := h✝ }.set (swapCase ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯)) ⋯
+- HumanEval/HumanEval18, `howManyTimes`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.overWalk (fun x c => match if (string.sliceFrom (String.Internal.ofToSliceWithProof x).val).startsWith substring = true then some (Str
+- HumanEval/HumanEval27, `flipCase`: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place: { offset := { byteIdx := byteIdx }, isValid := h✝ }.set ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯).flipCase ⋯
+- HumanEval/HumanEval50, `encodeShift`: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place: { offset := { byteIdx := byteIdx }, isValid := h✝ }.set ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯).shiftByFive ⋯
+- HumanEval/HumanEval50, `decodeShift`: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place: { offset := { byteIdx := byteIdx }, isValid := h✝ }.set ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯).unshiftByFive ⋯
+- HumanEval/HumanEval89, `encrypt`: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place: { offset := { byteIdx := byteIdx }, isValid := h✝ }.set ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯).shiftByFour ⋯
+- compile/bytearray_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/nat_shiftl, `testBig`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/nat_shiftl, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/nat_shiftr, `test`: [C with no meaning] I can't look into 'String.Internal.append'.
+- compile/slice_order, `instReprResults.repr`: [C with no meaning] I can't look into 'String.Internal.length'.
+- compile/trie, `Array.matchPrefix`: So far I can't call a function when the type of what it gets depends on another value: LeanLean.loopOver (fun x a => (if (x == LeanLean.eachLetter (fun c t => pure (ForInStep.yield (t.push c))) x_1 (v✝⁷ + (x_1.toSlice.startPos.nex
+- compile/typeFormerPolymorphism, `main`: [C with no meaning] I can't look into 'String.Internal.append'.
 
 ## Ranges like `1...=n`, and iterators like `xs.iter`
 
@@ -428,6 +427,9 @@
 - compile/t4, `Expr.addAux`: I can't see that this holds: a✝² = 0
 - compile/t4, `Expr.add`: I can't see that this holds: a✝² = 0
 - compile/t4, `main`: I can't see that this holds: a✝² = 0
+- compile/trie, `T.insert`: I can't see that this holds: BitVec.toNat u✝ < x✝⁴.utf8ByteSize
+- compile/trie, `T.check`: I can't see that this holds: BitVec.toNat u✝ < x✝⁴.utf8ByteSize
+- compile/trie, `main`: I can't see that this holds: BitVec.toNat u✝ < x✝⁴.utf8ByteSize
 - compile/vector_modify, `main`: I can't see that this holds: b.out ≤ (P✝.bytes 64).out.left desk + n.out
 - compile_bench/nat_repr, `main`: I can't see that this holds: (LeanLean.eachLetter (fun c __s => have lastWasDigit := __s.snd; if c = '_' then if (!lastWasDigit) = true then pure (ForInStep.done (some false, lastWasDigit)) else have lastWasDigit := false; pure (F
 - compile_bench/qsort, `partitionAux`: I can't see that this holds: x_1 x_4[UInt32.toNat x_6]! x_3 = true
@@ -441,24 +443,15 @@
 - compile_bench/unionfind, `mergePackAux`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 - compile_bench/unionfind, `mergePack`: I can't see that this holds: BitVec.toNat u✝ < 2 ^ 63
 
-## Making a `ByteArray` or a `FloatArray`
+## A number that may not fit in a register, from another function
 
-- compile/bytearray_bug, `main`: So far I can't make this in one go: { data := #[] }
-- compile/bytearray_order, `randomBytes`: So far I can't make this in one go: { data := #[] }
-- compile/bytearray_order, `capacities`: So far I can't make this in one go: { data := #[] }
-- compile/bytearray_order, `pattern`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `fillFloats`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `growFloats`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `fillBytes`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `growBytes`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear, `main`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear_copy, `bad`: So far I can't make this in one go: { data := #[] }
-- compile/sarray_mark_linear_copy, `main`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `randomInputs`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `words`: So far I can't make this in one go: { data := #[] }
-- compile/string_fromUTF8Lossy, `reference`: So far I can't make this in one go: { data := #[] }
-- compile/string_mark_linear_copy, `bad`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
-- compile/string_mark_linear_copy, `main`: So far I can't make this in one go: { toByteArray := v✝.utf8Encode, isValidUTF8 := ⋯ }
+- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
+- HumanEval/HumanEval29, `filterByPrefix`: I can't see that this fits in a register: { }.byteDistance { byteIdx := BitVec.toNat n✝ }
+- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+- compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
+- compile/trie, `Array.findPrefix`: I can't see that this fits in a register: { }.byteDistance { byteIdx := BitVec.toNat n✝ }
+- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
 
 ## Seeing that a function ends, when it isn't one plain number that gets smaller
 
@@ -481,14 +474,6 @@
 - HumanEval/HumanEval67, `fruitDistribution`: [function] I can't look into 'Std.Iter.mk'.
 - HumanEval/HumanEval86, `antiShuffle`: [function] I can't look into 'Std.Iter.mk'.
 - compile_bench/binarytrees.st, `main`: So far I can't follow this: (Classical.choice ⋯).1 s
-
-## A number that may not fit in a register, from another function
-
-- HumanEval/HumanEval24, `largestDivisor.go`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- HumanEval/HumanEval24, `largestDivisor`: I can't turn this into x86-64 code yet: i * i I can't see that this number is below 2⁶⁴, and a register can't hold more.
-- compile/apply_m_overapp, `main`: I can't see that this fits in a register: mk 20 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-- compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
-- compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
 
 ## `TreeMap` and `TreeSet`
 
@@ -513,6 +498,14 @@
 - HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
 - HumanEval/HumanEval51, `removeVowels`: I can't turn this into x86-64 code yet: List.elem { val := { toBitVec := ({ addr := BitVec.setWidth 64 x_1_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_1_word + 8) }) { } ⋯).toBitVec >>> { shi
+
+## Making a `ByteArray` or a `FloatArray`
+
+- compile/sarray_mark_linear, `fillFloats`: So far I can't make this in one go: { data := #[] }
+- compile/sarray_mark_linear, `growFloats`: So far I can't make this in one go: { data := #[] }
+- compile/string_fromUTF8Lossy, `reference`: I can't see that this gets smaller: x_1.size - v✝ lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat x_3 : x_2 ≤ x_1.size reference.run.making_go.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → (x_3_1
+- compile/string_fromUTF8Lossy, `findMismatch`: I can't see that this gets smaller: x_1.size - v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat x_3 : String findMismatch.run.making_go.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → (x_3_1 : S
+- compile/string_fromUTF8Lossy, `report`: I can't see that this gets smaller: x_1.size - v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : ByteArray x_2 : Nat x_3 : String report.run.making_go.room : (x_1_1 : ByteArray) → (x_2_1 : Nat) → (x_3_1 : String)
 
 ## Functions that call each other, in a way that the compiler can't do yet
 
