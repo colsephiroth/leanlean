@@ -1027,7 +1027,7 @@ def onEveryCommand : Linter where
         unless info matches .defnInfo _ | .opaqueInfo _ do continue
         if ← liftCoreM (isProjectionFn n) then continue
         -- Two names that only the proofs about asking for memory use, and two for calling a function that somebody handed over. They stand for an answer that other code gives, and Lean makes no code for them.
-        if (← getMainModule) matches `LeanLean.Runtime.New | `LeanLean.Compiler.Functions | `LeanLean.Compiler.FunctionsOn && isNoncomputable (← getEnv) n then continue
+        if (← getMainModule) matches `LeanLean.Runtime.Alloc.New | `LeanLean.Compiler.Functions | `LeanLean.Compiler.FunctionsOn && isNoncomputable (← getEnv) n then continue
         let found ← match found? with | some f => pure f | none => places none tree
         found? := some found
         check n stx found

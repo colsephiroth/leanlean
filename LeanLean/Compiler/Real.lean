@@ -1,5 +1,5 @@
 import LeanLean.Compiler.Chip
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Alloc.New
 
 /-! # Layer 5: what's proved for our description of a chip holds on every real one
 

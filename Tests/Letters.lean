@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Letters
+import LeanLean.Runtime.Core.Letters
 
 /-! Functions that work with the letters of a string. `Tests/X86/Letters.lean` and `Tests/Arm/Letters.lean` compile them. -/
 

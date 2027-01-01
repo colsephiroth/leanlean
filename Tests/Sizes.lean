@@ -294,7 +294,7 @@ open Lean in
 /-- The files that know nothing about any particular computer. -/
 def shared : List Name :=
   [`Memory, `Hardware, `Safe, `Together, `Permission, `Buf, `Call, `Account, `Run, `Layout, `LeanLayout].map (`LeanLean.Machine ++ ·) ++
-  [`Loop, `Heap, `New].map (`LeanLean.Runtime ++ ·) ++ [`Middle, `Glue, `Look].map (`LeanLean.Compiler ++ ·)
+  [`Core.Loop, `Alloc.Heap, `Alloc.New].map (`LeanLean.Runtime ++ ·) ++ [`Middle, `Glue, `Look].map (`LeanLean.Compiler ++ ·)
 
 open Lean Meta in
 /-- The constants in `e` that get a plain number for `bits`. -/

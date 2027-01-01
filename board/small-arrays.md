@@ -10,7 +10,7 @@ A few of Lean's array functions still don't compile, and each one stops for a re
   ```
 
 - **What they say:** `insertIdx` goes through `Array.insertIdx.loop`, and there it's "I can't put something else in the place of this". For `qsort` it's "I didn't expect this question", about `x < 2 ^ 63`.
-- **The pattern:** `LeanLean/Runtime/RowWays.lean` has Lean's own loops over arrays as plain ones, with proofs that they're the same. Look for `forIn_way` in `LeanLean/Compiler` to see how the compiler finds them. `mapIdxOver` and `mapIdx_way` are the newest ones, and with them `zipIdx` and `mapIdx` compile.
+- **The pattern:** `LeanLean/Runtime/Core/RowWays.lean` and `LeanLean/Runtime/Alloc/RowFill.lean` have Lean's own loops over arrays as plain ones, with proofs that they're the same. Look for `forIn_way` in `LeanLean/Compiler` to see how the compiler finds them. `mapIdxOver` and `mapIdx_way` are the newest ones, and with them `zipIdx` and `mapIdx` compile.
 
 ## Done when
 

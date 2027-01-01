@@ -4,7 +4,7 @@ import LeanLean.Machine.Arm.Target
 
 /-! # Layer 5: comparing strings and reading a letter, as machine code
 
-The functions of `Runtime/Same.lean` and `Runtime/Letters.lean`. They are ordinary Lean, and they're compiled like anybody else's, so nothing here has to be trusted. Every function that asks if two strings are the same calls one of these, and so does every one that asks for a letter. -/
+The functions of `Runtime/Core/Same.lean` and `Runtime/Core/Letters.lean`. They are ordinary Lean, and they're compiled like anybody else's, so nothing here has to be trusted. Every function that asks if two strings are the same calls one of these, and so does every one that asks for a letter. -/
 
 namespace LeanLean
 

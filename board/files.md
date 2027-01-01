@@ -11,7 +11,7 @@ What a program asks for, without Linux in it. "Any main: read, print, and say wh
 
 - **Errors:** Lean's own `IO.Error` has a number from the system in nearly every case, `osCode`. So a claim has to say which part is the same everywhere, like "this file isn't there", and which number Linux puts next to it.
 - **No files at all:** a computer without an operating system may have none. Then a program that needs them shouldn't build for it.
-- **What needs no system:** cutting a text into lines, or putting a path together, works anywhere. So it doesn't belong with the functions that open files.
+- **What needs no system:** cutting a text into lines, or putting a path together, works anywhere. So it doesn't belong with the functions that open files, which go in the library System.
 
 ## Done when
 

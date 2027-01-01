@@ -12,7 +12,7 @@ Today a claim says how much stack and new memory a function needs at most. It do
 
 Write the claim about `gcd` down, in Lean and in math, and show it in a draft pull request. These are the hard parts:
 
-- **Letting go of a big value takes time for each piece of it.** It happens in one step of the Lean function, and only if nobody else has the value (`LeanLean/Runtime/LetGo.lean`). So the limit has to count the pieces of everything that the function might be the last one to have.
+- **Letting go of a big value takes time for each piece of it.** It happens in one step of the Lean function, and only if nobody else has the value (`LeanLean/Runtime/Alloc/LetGo.lean`). So the limit has to count the pieces of everything that the function might be the last one to have.
 - **Finding a free block takes time too.** `Heap` looks through a list of free ones, and how long that is doesn't depend on the input.
 - **C that gets called has to state its own limit,** like the number after `stack` in `c_code`. That's somebody's word, and `#cost` has to say so.
 - **A function that nobody proved to end has no limit.** Its claim is about the calls that end within `k` turns, so a limit can only go by `k`.

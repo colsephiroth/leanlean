@@ -1,13 +1,13 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Lint", "Machine", "Runtime", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs", "Checks"]
+defaultTargets = ["Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs", "Checks"]
 
 [leanOptions]
 autoImplicit = false
 # No made-up answers in our own code, unless a name says so. The files of the compiler switch this off, and say why.
 weak.linter.panic.strict = true
 
-# LeanLean is five libraries, and each one only uses the ones above it in this list. `Checks.lean` makes sure of that. The `.*` takes in every file in a folder, also one that no other file imports.
+# LeanLean is six libraries, and each one only uses the ones above it in this list. `Checks.lean` makes sure of that. The `.*` takes in every file in a folder, also one that no other file imports.
 [[lean_lib]]
 name = "ConLeche"
 
@@ -19,9 +19,14 @@ globs = ["LeanLean.Lint.*"]
 name = "Machine"
 globs = ["LeanLean.Machine.*"]
 
+# What a program needs while it runs is two of them. Core has no function that makes a new array, list or string, and Alloc does.
 [[lean_lib]]
-name = "Runtime"
-globs = ["LeanLean.Runtime.*"]
+name = "Core"
+globs = ["LeanLean.Runtime.Core.*"]
+
+[[lean_lib]]
+name = "Alloc"
+globs = ["LeanLean.Runtime.Alloc.*"]
 
 [[lean_lib]]
 name = "Compiler"
@@ -31,10 +36,10 @@ globs = ["LeanLean.Compiler.*"]
 name = "Programs"
 globs = ["LeanLean.Programs.*"]
 
-# All five: `import LeanLean`.
+# All six: `import LeanLean`. And `import LeanLean.Runtime` gives Core and Alloc.
 [[lean_lib]]
 name = "LeanLean"
-globs = ["LeanLean"]
+globs = ["LeanLean", "LeanLean.Runtime"]
 
 [[lean_lib]]
 name = "Tests"
@@ -48,7 +53,7 @@ roots = ["chips.CasesX86", "chips.CasesArm", "chips.CasesLinux", "chips.CasesWas
 # Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "Lint", "Machine", "Runtime", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs"]
+needs = ["sources", "Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs"]
 
 [[input_dir]]
 name = "sources"
