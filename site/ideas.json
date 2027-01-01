@@ -1588,10 +1588,10 @@
    "id": "iterators",
    "name": "Lean's own loops",
    "state": "built",
-   "does": "Lean goes through ranges, lists, arrays and strings with iterators, which say each time what's next. A function can use those: `for i in 1...=n`, `xs.iter.zip ys.iter`, `s.split ' '`, and `map`, `filter`, `take`, `drop`, `takeWhile`, `dropWhile`, `fold` and `toList` on them.",
+   "does": "Lean goes through ranges, lists, arrays and strings with iterators, which say each time what's next. A function can use those: `for i in 1...=n`, `xs.iter.zip ys.iter`, `s.split ' '`, `s.revChars`, and `map`, `filter`, `take`, `drop`, `takeWhile`, `dropWhile`, `fold` and `toList` on them. `s.map f` and `s.startsWith t` work too.",
    "why": "Lean writes the loop for all iterators at once, and asks an axiom whether it ends. No machine can do that. So the compiler has a plain loop for iterators that can say how many steps are left, with a proof that it does the same.",
    "goal": "Lean's own functions on strings are all written like that, and so is every `for` over a range in newer code.",
-   "gap": "Looking for a longer text in a string, iterators with no end, `flatMap`, and taking every second or third thing.",
+   "gap": "Looking for a longer text further on in a string, iterators with no end or over the places in a string, `flatMap`, and taking every second or third thing.",
    "proof": [
     {
      "of": "LeanLean.iter_way",
@@ -1614,8 +1614,11 @@
    ],
    "tried": [
     "Tests/Iters.lean",
+    "Tests/Joins.lean",
     "Tests/X86/Iters.lean",
-    "Tests/Arm/Iters.lean"
+    "Tests/X86/Joins.lean",
+    "Tests/Arm/Iters.lean",
+    "Tests/Arm/Joins.lean"
    ],
    "defs": [
     {
@@ -1641,6 +1644,14 @@
      "goal": "`s.contains`, `s.all` and `s.split` all look for the next letter of some kind. Here that's one small loop over a number.",
      "math": "next(p, t, e, i) = i if i ≥ e or p(t[i]), and otherwise next(p, t, e, after(i))",
      "english": "Look at the letter at byte `i`. If it fits or there's none left, that's it, and otherwise look at the one after it."
+    },
+    {
+     "lean": "LeanLean.beginsWith",
+     "name": "beginsWith",
+     "purpose": "`s.startsWith t`, as a loop over two numbers.",
+     "goal": "Lean compares the bytes of both texts with a function in C. Here it's one letter after the other, with a proof that the answer is the same.",
+     "math": "begins(t, p, e, e′, i, j) ⟺ p[j, e′) is at the front of t[i, e)",
+     "english": "Do the letters of `p` from byte `j` on stand at the front of the ones of `t` from byte `i` on?"
     }
    ],
    "kids": [

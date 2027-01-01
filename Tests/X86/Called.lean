@@ -21,6 +21,7 @@ import Tests.X86.Days
 import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Iters
+import Tests.X86.Joins
 import Tests.X86.Letters
 import Tests.X86.LettersLook
 import Tests.X86.Matches

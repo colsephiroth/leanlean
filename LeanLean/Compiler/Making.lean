@@ -2300,6 +2300,55 @@ def fieldIn? (s : Now) (e : Expr) : MetaM (Option Expr) := do
     unless (← mattersFor (← inferType e)) == .gone do return some e
   return none
 
+/-- Is this the name of a number, or of the register where it is? -/
+def isName (n : Expr) : Bool := n.isFVar || n.isAppOfArity ``BitVec.toNat 2 && n.appArg!.isFVar
+
+/-- With each proof that got a name on the way written out again, except for the ones in `but`. -/
+partial def written (e : Expr) (but : Array Expr := #[]) : MetaM Expr := do
+  let mut e := e
+  for x in (collectFVars {} e).fvarIds do
+    if but.contains (mkFVar x) then continue
+    let some v ← x.getValue? | continue
+    -- `ownNames?` needs the ones that say what a number is.
+    if let some (_, _, n) := (← instantiateMVars (← x.getType)).eq? then if isName n then continue
+    if ← isProof (mkFVar x) then e := e.replaceFVar (mkFVar x) (← written v but)
+  return e
+
+/-- A function that goes in as an argument can hold a proof that says how long an array is with the name that this number has here. The other function doesn't know that name. So this puts the length itself back,
+and says why it's the same. -/
+def ownNames? (f : Expr) (args : Array Expr) (ms : Array Matters) : MetaM (Option (Expr × Expr)) := do
+  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone then written a args else return a
+  for a in args, m in ms do
+    unless m == .gone do continue
+    if (← isProof a) then continue
+    for x in (collectFVars {} a).fvarIds do
+      let h := mkFVar x
+      let some (α, v, n) := (← instantiateMVars (← inferType h)).eq? | continue
+      unless isName n && (v.find? (· == n)).isNone && (← isProof h) do continue
+      -- In every argument that's only a function, and nowhere else.
+      let put (n' h' : Expr) : Expr := mkAppN f ((args.zip ms).map fun (a, m) => if m == .gone then a.replace fun x => if x == n then some n' else if x == h then some h' else none else a)
+      let u ← getLevel α
+      -- Something that only turned a proof around isn't needed any more then. Otherwise the same function would look like a new one each time.
+      let new ← Core.transform (put v (mkApp2 (mkConst ``Eq.refl [u]) α v)) (post := fun e => return match e.getAppFnArgs with
+        | (``Eq.rec, xs) | (``Eq.ndrec, xs) => if xs.size ≥ 6 && xs[1]! == xs[4]! then .visit (mkAppN xs[3]! xs[6:]) else .done e
+        | (``Eq.mpr, xs) | (``Eq.mp, xs) => if xs.size ≥ 4 && xs[0]! == xs[1]! then .visit (mkAppN xs[3]! xs[4:]) else .done e
+        | _ => .done e)
+      unless ← isTypeCorrect new do continue
+      let same ← withLocalDeclD `n α fun n' => do withLocalDeclD `h (← mkEq v n') fun h' => do
+        let p ← mkEq (put n' h') new
+        if !(← isTypeCorrect p) then return none
+        some <$> mkLambdaFVars #[n', h'] p
+      let some motive := same | continue
+      return some (new, ← mkAppOptM ``Eq.rec #[none, none, motive, ← mkEqRefl new, none, h])
+  return none
+
+/-- Is this only another name for a function, like `Slice.toString s := s.copy`? -/
+def onlyCalls (env : Environment) (c : Name) : Bool := match env.find? c with
+  | some (.defnInfo d) => let b := d.value.getLambdaBody; b.isApp && b.getAppFn.isConst && b.getAppArgs.all (·.isAtomic)
+  | _ => false
+
+/-- Does this function only say where to begin at the end of a string? It asks for the parts of a piece, and if somebody made that piece first, they'd have to come out of it again. -/
+def fromTheEnd (c : Name) : Bool := [``String.Slice.revPositions, ``String.Slice.revPositionsFrom].contains c
 
 /-- The number that the 64 bits of a `USize` say. -/
 def bitsSay (x : Expr) : Expr := mkApp (mkConst ``UInt64.toNat) (mkApp (mkConst ``USize.toUInt64) x)
@@ -2567,8 +2616,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
         let isq ← if yes then pure isq else mkCongrArg (mkConst ``Not) isq
         let (q, qn) := if yes then (q, qn) else (mkNot q, mkNot qn)
         return ← withLocalDeclD `h qn fun h' => do
-          let h ← if let some h ← byNumbers? now then pure h else if let some h ← byAnswers? now then pure h else byNumbers now
-          return mkApp4 (mkConst ``Eq.mpr [0]) p now is (h.replaceFVar h' (mkApp4 (mkConst ``Eq.mp [0]) q qn isq h))
+          let fits ← if let some h ← byNumbers? now then pure h else if let some h ← byAnswers? now then pure h else byNumbers now
+          return mkApp4 (mkConst ``Eq.mpr [0]) p now is (fits.replaceFVar h' (mkApp4 (mkConst ``Eq.mp [0]) q qn isq h))
       let is ← if yes then pure is else mkCongrArg (mkConst ``Not) is
       let (p, q) := if yes then (p, q) else (mkNot p, mkNot q)
       return saying p (mkApp4 (mkConst ``Eq.mpr [0]) p q is h)
@@ -2675,7 +2724,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     order := order.filter (!last.contains ·) ++ last
   let opens ← opensUp c
   let idle ← idleIn c
-  let inPlace := opens && ((← getReducibilityStatus c) != .semireducible || Lean.Compiler.hasInlineAttribute env c || Lean.Compiler.hasAlwaysInlineAttribute env c || Lean.Compiler.hasMacroInlineAttribute env c)
+  let inPlace := opens && ((← getReducibilityStatus c) != .semireducible || Lean.Compiler.hasInlineAttribute env c || Lean.Compiler.hasAlwaysInlineAttribute env c || Lean.Compiler.hasMacroInlineAttribute env c || onlyCalls env c || fromTheEnd c)
   for i in order do
     let m := types[i]!
     if m == .gone || idle[i]?.getD false then continue
@@ -2701,7 +2750,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     match spot.todo with
     | .done => if m == .native && !isSmall args[i]! then return { todo := .bind, e := args[i]!, fill := put, whole := false }
     | _ => return spot.inside put
-  if ← getsCalled c then return ← ready .call
+  if ← getsCalled c then
+    if let some (e', same) ← ownNames? f args types then return ← ready (.again e' (some same))
+    return ← ready .call
   let some e' ← unfoldDefinition? e |
     let some (e', same) ← unlocked? e | cantLook c
     return ← ready (.again (← opened e') (some same))
@@ -5261,6 +5312,8 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
     -- The world is an argument for the proofs.
     if ← isWorld (← inferType a) then return .linked
     if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
+  -- A proof that the function gets too keeps its name, and then it's the loop's own.
+  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone && !(← isProof a) then written a args else return a
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
@@ -5268,7 +5321,10 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
       for x in (collectFVars {} a).fvarIds do
         let x := mkFVar x
         if ← here x then unless outside.contains x do outside := outside.push x
-  withLocalDeclsDND (← outside.mapM fun a => return (← freshName, ← inferType a)) fun out => do
+  -- A place in a string has a type that speaks of the string, so then the string has to come first.
+  let types ← outside.mapM fun x => do instantiateMVars (← inferType x)
+  if types.any fun t => outside.any fun x => mentions x t then outside := (← outside.mapM fun x => return ((← x.fvarId!.getDecl).index, x)).qsort (·.1 < ·.1) |>.map (·.2)
+  withLocalDeclsD (← outside.mapIdxM fun i x => return (← freshName, fun out => do return (← instantiateMVars (← inferType x)).replaceFVars (outside.extract 0 i) out)) fun out => do
     let rec go' (l : List (Expr × Matters)) (xs dyn args' : Array Expr) : MetaM (Expr × Array Expr) := do
       match l with
       | [] =>
@@ -6523,7 +6579,7 @@ partial def costing (s : Now) : MakeM Expr := do
   let s := s.byName
   worldApart s.cur fun cur? => do
   if let some cur := cur? then return ← costing { s with cur }
-  s.namingProofs (fun p h k => withLocalDeclD `h p fun x => do return (← instantiateMVars (← k x)).replaceFVar x h) fun s => do
+  s.namingProofs noting fun s => do
   let m ← read
   let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once

@@ -22,13 +22,13 @@ theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64
 
 /-! ## What it says no to -/
 
-def upper (s : String) : String := s.toUpper
+def newFirst (s : String) (c : Char) : String := if h : s.startPos ≠ s.endPos then s.startPos.set c h else s
 /--
 error: So far I can't look at the bytes of a string one by one, only at its letters:
-  x_1.1
+  s.1
 -/
 #guard_msgs in
-compile_def upper
+compile_def newFirst
 
 def oneByte (b : ByteArray) : ByteArray := b.push 1
 /--
