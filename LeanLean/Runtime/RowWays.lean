@@ -38,6 +38,10 @@ termination_by xs.size - i
 def mapOver (f : α → β) (xs : Array α) (i : Nat) (ys : Array β) : Array β := if h : i < xs.size then have x := xs[i]; mapOver f xs (i + 1) (ys.push (f x)) else ys
 termination_by xs.size - i
 
+/-- The same, and `f` also gets the place. -/
+def mapIdxOver (f : Nat → α → β) (xs : Array α) (i : Nat) (ys : Array β) : Array β := if h : i < xs.size then have x := xs[i]; mapIdxOver f xs (i + 1) (ys.push (f i x)) else ys
+termination_by xs.size - i
+
 /-- Everything in a list, behind `ys`. -/
 def pushAll (l : List α) (ys : Array α) : Array α := match l with | [] => ys | x :: l => pushAll l (ys.push x)
 
@@ -96,6 +100,11 @@ theorem anyOver_is (p : α → Bool) (xs : Array α) (i : Nat) : anyOver p xs i 
 theorem mapOver_is (f : α → β) (xs : Array α) (i : Nat) (ys : Array β) : mapOver f xs i ys = ys ++ ((xs.toList.drop i).map f).toArray := by
   fun_induction mapOver f xs i ys with
   | case1 i ys h x ih => rw [ih, drop_at h]; apply Array.toList_inj.1; simp [x]
+  | case2 i ys h => rw [List.drop_eq_nil_of_le (by simpa using h)]; simp
+
+theorem mapIdxOver_is (f : Nat → α → β) (xs : Array α) (i : Nat) (ys : Array β) : mapIdxOver f xs i ys = ys ++ ((xs.toList.drop i).mapIdx fun k x => f (i + k) x).toArray := by
+  fun_induction mapIdxOver f xs i ys with
+  | case1 i ys h x ih => rw [ih, drop_at h]; apply Array.toList_inj.1; simp [x, List.mapIdx_cons, Nat.add_assoc, Nat.add_comm 1]
   | case2 i ys h => rw [List.drop_eq_nil_of_le (by simpa using h)]; simp
 
 theorem pushAll_is (l : List α) (ys : Array α) : pushAll l ys = ys ++ l.toArray := by
@@ -163,6 +172,8 @@ theorem all_way (p : α → Bool) (xs : Array α) : Array.all xs p 0 xs.size = !
 
 When your function uses `map`, the compiler puts our loop in its place, and this theorem is why that's allowed. There's one like it for each of Lean's functions that go through an array. -/
 theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 0 #[] := by rw [mapOver_is]; apply Array.toList_inj.1; simp
+/-- `zipIdx` is made of this one. -/
+theorem mapIdx_way (f : Nat → α → β) (xs : Array α) : Array.mapIdx f xs = mapIdxOver f xs 0 #[] := by rw [mapIdxOver_is]; apply Array.toList_inj.1; simp
 theorem filter_way (p : α → Bool) (xs : Array α) : Array.filter p xs 0 xs.size = goOver (fun ys x => if p x then ys.push x else ys) xs 0 #[] := by rw [← foldl_way]; rfl
 theorem filterMap_way (f : α → Option β) (xs : Array α) : Array.filterMap f xs 0 xs.size = goOver (fun ys x => match f x with | some y => ys.push y | none => ys) xs 0 #[] := by
   rw [goOver_is, List.drop_zero]; apply Array.toList_inj.1

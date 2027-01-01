@@ -149,7 +149,7 @@
      "id": "small-arrays",
      "name": "More of Lean's array functions",
      "first": true,
-     "what": "`zipIdx`, `insertIdx` and `qsort` don't compile yet."
+     "what": "`insertIdx` and `qsort` don't compile yet."
     }
    ]
   },

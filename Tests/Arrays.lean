@@ -17,6 +17,10 @@ def lastOne (xs : Array Nat) : Option Nat := xs.back?
 /-! ## Loops -/
 
 def halves (xs : Array UInt64) : Array UInt64 := xs.map (· / 2)
+/-- Each one with its number, from `k` on. -/
+def numbered (xs : Array Nat) (k : Nat) : Array (Nat × Nat) := xs.zipIdx k
+/-- What comes out can go by the place too. -/
+def byPlace (xs : Array Nat) : Array Nat := xs.mapIdx fun i x => i + x
 def behind (xs ys : Array Nat) : Array Nat := xs ++ ys
 def turned (xs : Array Nat) : Array Nat := xs.reverse
 def big (xs : Array Nat) (k : Nat) : Array Nat := xs.filter (· > k)
