@@ -101,9 +101,9 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   let env ← getEnv
   if let some (_, why) := notCalledAt.find? fun (layout, _) => (addedTo? env f (· == layout)).isSome then return .out why
   if let some (_, why) := notCalled.find? (·.1.isPrefixOf f) then return .out why
-  if !c.isC && !env.contains (mainOf env f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
   -- `Float.toUInt64` and its relatives have the code of the steps that they come to.
-  if let .str g "steps" := f then if env.contains (g ++ `code) then return .inside
+  if let .str g "steps" := (if f matches .str _ "arm" then f.getPrefix else f) then if env.contains (g ++ `code) then return .out s!"its code is the one of {g}, and that one runs"
+  if !c.isC && !env.contains (mainOf env f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
   -- A loop, or a new function that somebody makes.
   if mainOf env f != f then return .inside
   let of (names : List Name) := names.any (·.isPrefixOf f)
@@ -111,7 +111,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
   if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.components matches `Lean :: _ && f.components[1]?.any fun n => "mk".isPrefixOf n.toString) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
-  if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt] then return .inside
+  if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned] then return .inside
   if c.isC then return .called "code" none
   let claim := (← getConstInfo (f ++ `compiled)).type
   let kind ← forallTelescope claim fun xs said => do

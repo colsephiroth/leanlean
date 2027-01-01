@@ -469,7 +469,7 @@ ON_NUMBERS |= on_points("Float.", {
     "lt": ([P] * 2, lambda x, y: x < y), "le": ([P] * 2, lambda x, y: x <= y), "beq": ([P] * 2, lambda x, y: x == y), "ofNat": ([ANY_WHOLE], float),
     "minimum": ([P] * 2, one_of(smaller, True)), "maximum": ([P] * 2, one_of(larger, True)), "minimumNumber": ([P] * 2, one_of(smaller, False)), "maximumNumber": ([P] * 2, one_of(larger, False)),
     "toUInt64": ([CROSSING], whole(64)), "toUInt32": ([CROSSING], whole(32)), "toUInt16": ([CROSSING], whole(16)), "toUInt8": ([CROSSING], whole(8))})
-ON_NUMBERS |= {"UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
+ON_NUMBERS |= {"Point.fromSigned": ([ANY_WHOLE], lambda n: its_bits(float(n - 2**64 if n >> 63 else n))), "UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
 ON_NUMBERS |= on_points("Points.", {
     "sum": ([P] * 2, lambda x, y: x + y), "minus": ([P] * 2, lambda x, y: x - y), "times": ([P] * 2, lambda x, y: x * y), "over": ([P] * 2, over), "root": ([P], root),
     "isBelow": ([P] * 2, lambda x, y: x < y), "isAtMost": ([P] * 2, lambda x, y: x <= y), "isSame": ([P] * 2, lambda x, y: x == y), "isOther": ([P] * 2, lambda x, y: x != y), "isEqual": ([P] * 2, lambda x, y: its_bits(x) == its_bits(y)),
@@ -495,10 +495,13 @@ DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *
             "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
 
 
+# These only look at the bits of a number with a decimal point. Nobody has described yet how an Arm chip calculates with one, so the others are for x86-64 alone.
+ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
-    *(n for n in ON_NUMBERS if n.startswith(("Float.", "Points.")) and n not in {"Points." + n for n in ("opposite", "size", "isNone", "isPlain", "isEndless", "bitsOf", "withBits", "noneOr", "whole", "thirtyTwo", "sixteen", "byte")}),
+    *(n for n in ON_NUMBERS if (n.startswith(("Float.", "Points.", "Point.")) or n.endswith(".toFloat")) and n not in ONLY_BITS),
+    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")),
     "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}

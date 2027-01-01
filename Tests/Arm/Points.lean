@@ -13,6 +13,7 @@ compile_def noneOr for arm
 compile_def isNone for arm
 compile_def isPlain for arm
 compile_def isEndless for arm
+compile_def isEqual for arm
 compile_def bitsOf for arm
 compile_def withBits for arm
 compile_def whole for arm

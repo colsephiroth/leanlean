@@ -313,7 +313,7 @@ def leaves_rest(name, points):
     now, want = rest(pid), bytearray(points)
     if name in ANY_POINTS:
         want[POINTS:POINTS + 256] = now[POINTS:POINTS + 256]
-    if name in CALCULATES or name.startswith(("Points.", "Float.")) or name.endswith(".toFloat"):
+    if name in CALCULATES or name.startswith(("Points.", "Point.", "Float.")) or name.endswith(".toFloat"):
         want[SETTING] = want[SETTING] & ~63 | now[SETTING] & 63
         want[POINTS:POINTS + 32] = now[POINTS:POINTS + 32]
     if now == rest_before:
