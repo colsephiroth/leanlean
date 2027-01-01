@@ -270,9 +270,9 @@ theorem rounds_returns (x : UInt64) : Returns fromJS rounds.bytes x (x + x) 416
 This is the same on x86-64 and on Arm.
 
 - **Arguments:** up to 128 numbers, where a block counts as two. The first six are in registers on x86-64, and the first eight on Arm. An answer is one or two numbers.
-- **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
+- **Numbers:** `UInt8`, `UInt64`, [`USize`](#numbers-as-wide-as-an-address), `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
+- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. [Lean's own hash maps](#hash-maps) are such values too. That's all but a `ByteArray`, which it can only look at so far. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
@@ -376,6 +376,34 @@ example : shiftRight.code = assemble [.cmpNum rsi 64, .jae 10, .mov rax rdi, .mo
 
 - **Math:** the code is: if n < 64 then ⌊a / 2ⁿ⌋, and else 0
 - **English:** these are the 30 bytes, one instruction after the other. Moving a `Nat` to the left is different, because that can get too big for a register. There the compiler has to see that it's by less than 64 places. For a `Nat`, `2 ^ n` is the same as moving a 1 up by n places, so that works too.
+
+### Numbers as wide as an address
+
+A `USize` is as wide as an address on the computer: 32 or 64 bits. Lean's logic leaves open which, so nobody can prove that it's 64. We only make code for chips where it is. The code works with the 64 bits that stand for the number, and for each step there's a proof that this gives the bits for the right answer:
+
+```lean
+theorem usize_and : plain (a &&& b) = plain a &&& plain b
+theorem usize_add : plain (a + b) = plain a + plain b
+```
+
+- **Math:** plain(a ∧ b) = plain(a) ∧ plain(b), bit by bit, for both sizes. And numBits = 64 ⇒ plain(a + b) = plain(a) + plain(b), mod 2⁶⁴.
+- **English:** `plain x` is the number with 64 bits that stands for `x`. Taking the bits that two numbers share comes out the same for both sizes. A sum doesn't: with 32 bits it starts again at 0 after 2³² − 1. So `usize_add` is only for 64 bits, and has that in front.
+
+If the proof about a function uses one of the second kind, then its claim has the same thing in front. Otherwise there's nothing:
+
+```lean
+def mapPlace (hash : UInt64) (size : Nat) : Nat := (hash.toUSize &&& (.ofNat size - 1)).toNat
+def eitherWay (a b : USize) : USize := if a < b then a &&& b else (a ^^^ b) >>> 4
+
+theorem mapPlace_compiled (wide : System.Platform.numBits = 64) (hash : UInt64) (size : Nat) (fits : size < 2 ^ 64) :
+    Returns linux mapPlace.code (hash, size) (mapPlace hash size)
+theorem eitherWay_compiled (a b : USize) : Returns linux eitherWay.code (a, b) (eitherWay a b)
+```
+
+- **Math:** numBits = 64 ⇒ for every h < 2⁶⁴ and every s < 2⁶⁴, the code always comes back from (h, s) with mapPlace(h, s). For eitherWay it's so for all a and b, with nothing in front.
+- **English:** `mapPlace` is how a hash map finds the list for a key. With more than 2³² lists, that's another one for 32 bits than for 64. So no code can be right for both, and the claim says which one it's about. That's [something to trust](../TRUST.md), and `#trusts` says for each function if it's there. Nobody has to ask for it: the compiler first looks for a proof without it.
+
+**What doesn't work yet:** an `ISize`, and turning a `USize` into a `Float`.
 
 ## Loops
 
@@ -1286,6 +1314,37 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
 - Putting one in the middle with `insertIdx`, `mapFinIdx`, where the function also gets the proof that the place is in range, and Lean's own `qsort`.
+
+### Hash maps
+
+Lean's own `Std.HashMap` and `Std.HashSet` compile as they are:
+
+```lean
+def putIn (m : Std.HashMap Nat Nat) (k v : Nat) : Std.HashMap Nat Nat := m.insert k v
+def dropFrom (m : Std.HashMap Nat Nat) (k : Nat) : Std.HashMap Nat Nat := m.erase k
+def timesSeen (xs : List Nat) : Std.HashMap Nat Nat := xs.foldl (fun m x => m.insert x (m.getD x 0 + 1)) {}
+
+theorem putIn_compiled (wide : System.Platform.numBits = 64) (m : Std.HashMap Nat Nat) (k v : Nat) (desk mw kw vw : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value mw (made m) :: .value kw (made k) :: .value vw (made v) :: others)) :
+    Makes linux putIn.code leanCounts desk (desk, mw, kw, vw, P) (m.insert k v) others P (putIn.room m k v) 816
+```
+
+- **Math:** numBits = 64 ⇒ for every map m and all k and v, the code always comes back with m\[k ↦ v\], or with 0 if there were fewer than room(m, k, v) boxes that nobody had ever used. It needs at most 816 boxes of stack.
+- **English:** the map, the key and the value can be of any size. The key's place goes by [a `USize`](#numbers-as-wide-as-an-address), so the claim has in front that this has 64 bits.
+
+A hash map has a row of lists, and each key belongs to one of them. If nobody else has the map, the code changes that one list where it is. For that it takes the list out first:
+
+```lean
+theorem insert_eq.{a, b} : @DHashMap.insert.{a, b} = @insert.{a, b}
+```
+
+- **Math:** Lean's insert = insert
+- **English:** the second one is ours. It's the same function, and it hands the list over to a small one of its own before anything in the row changes. The way Lean writes it, the code would look at the row again later on. Then the old row would have to stay, and each change would copy all of it. In the same way, `replace` and `erase` for a list are loops here, so a longer list doesn't take more stack.
+
+**What doesn't work yet:**
+
+- Keys that aren't numbers. For a `String` or a `Name`, Lean works out the hash [in C](#leans-own-names-and-expressions).
+- `room` for a loop like `timesSeen` counts far more than it ever takes, for the same reason as with arrays.
 
 ## Making strings
 
