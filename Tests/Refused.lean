@@ -281,16 +281,4 @@ def usesTotal (b : @& Buf) : UInt64 := (total b).wrappingAdd 1
 #guard_msgs in
 compile_def usesTotal
 
-def everyOther (n : Nat) : UInt64 := Id.run do
-  let mut sum := 0
-  for i in [0:n:2] do sum := sum.wrappingAdd (.ofNatWrapping i)
-  return sum
-/--
-error: I can't turn this into x86-64 code yet:
-  [:n:2]
-So far a loop can only count up by one.
--/
-#guard_msgs in
-compile_def everyOther
-
 end Tests

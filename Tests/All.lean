@@ -51,6 +51,8 @@ import Tests.X86.Days
 import Tests.X86.WithIO
 import Tests.X86.WithIOLoops
 import Tests.X86.Refs
+import Tests.X86.Steps
+import Tests.X86.StepsClaims
 import Tests.X86.Inside
 import Tests.X86.Letters
 import Tests.X86.LettersLook
@@ -134,6 +136,7 @@ import Tests.Arm.Days
 import Tests.Arm.WithIO
 import Tests.Arm.WithIOLoops
 import Tests.Arm.Refs
+import Tests.Arm.Steps
 import Tests.Arm.Inside
 import Tests.Arm.Letters
 import Tests.Arm.LettersLook

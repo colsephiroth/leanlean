@@ -3579,7 +3579,7 @@ where
     if r.same?.isSome then oops own "So far I can't choose between two permissions here."
     return r.val
 
-/-- `for i in [a:b] do …`. That's a call of a function that calls itself, so this makes that function and compiles it. It gets everything that the loop looks at,
+/-- `for i in [a:b] do …`, or `for i in [a:b:s] do …`. That's a call of a function that calls itself, so this makes that function and compiles it. It gets everything that the loop looks at,
 and then where the loop is and what it has by now. -/
 partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
   let r ← read
@@ -3587,13 +3587,15 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
     let m ← whnfR args[0]!
     unless m.isLambda || m.isAppOf ``Id do oops e "So far I can only do a loop in a plain `Id.run do`."
   let range ← whnfCore args[6]!
-  let (start, stop, one, rules) ← match range.getAppFnArgs with
-    | (``Std.Legacy.Range.mk, #[start, stop, step, _]) => pure (start, stop, (← literal? step) == some 1, (``for_is_turns, ``for_in_is_turns))
+  -- `step?` is the size of a step and the proof that it isn't 0, for a loop that doesn't go up by one.
+  let (start, stop, step?, rules) ← match range.getAppFnArgs with
+    | (``Std.Legacy.Range.mk, #[start, stop, step, pos]) =>
+      if (← literal? step) == some 1 then pure (start, stop, none, (``for_is_turns, ``for_in_is_turns))
+      else pure (start, stop, some (step, pos), (``for_is_turns_by, ``for_in_is_turns_by))
     | (``Std.Rco.mk, #[α, start, stop]) =>
       unless (← whnfR α).isConstOf ``Nat do oops e "So far a loop can only count with a Nat."
-      pure (start, stop, true, (``for_is_turns', ``for_in_is_turns'))
+      pure (start, stop, none, (``for_is_turns', ``for_in_is_turns'))
     | _ => oops args[6]! "So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself."
-  unless one do oops range "So far a loop can only count up by one."
   let β := args[5]!
   let us := args[7]!
   unless (← inferType β) == .sort 1 do oops e "So far a loop can only keep simple things."
@@ -3603,13 +3605,15 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
   let back (e : Expr) : Expr := e.replace fun x => opened.findSome? fun (o, x') => if x == o then some x' else none
   let body := back body
   let (lower, upper) := (back start, back stop)
-  let holes := (← get).holes.filter fun (h, _) => [body, lower, upper].any fun e => (e.find? (· == h)).isSome
+  let steps := match step? with | none => #[] | some (step, pos) => #[step, pos]
+  let given := steps.map back
+  let holes := (← get).holes.filter fun (h, _) => (#[body, lower, upper] ++ given).any fun e => (e.find? (· == h)).isSome
   for (h, _) in holes do
     unless (← isNumber h) || (← get).seen.any (·.val == h) do oops e "So far a loop can't look at memory that the function changed before."
   let types ← holes.mapM fun (h, _) => do return (`x, ← inferType h)
   withLocalDeclsDND types fun xs => do
     let without (e : Expr) : Expr := e.replace fun x => holes.findIdx? (·.1 == x) |>.map (xs[·]!)
-    let (body, lower, upper) := (without body, without lower, without upper)
+    let (body, lower, upper, given) := (without body, without lower, without upper, given.map without)
     let bodyFor ← forallBoundedTelescope (← inferType body) (some 3) fun ys _ => do
       let #[i, h, now] := ys | oops e "I can't look into this loop."
       let b := Expr.headBeta (← Core.betaReduce (body.beta ys))
@@ -3619,12 +3623,20 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
       | some turn => pure (rules.1, turn, false)
       | none => do
         if (lower.hasExprMVar || upper.hasExprMVar) then oops e "So far, in a loop that knows where `i` is, the start and the end have to be known from the beginning."
-        let same := mkAppN (mkConst rules.2) #[β, lower, upper, us, body]
+        let same := mkAppN (mkConst rules.2) (#[β, lower, upper] ++ given ++ #[us, body])
         let some (_, _, rhs) := (← inferType same).eq? | oops e "I can't look into this loop."
-        pure (rules.2, rhs.getArg! 3, true)
+        pure (rules.2, rhs.getArg! (3 + given.size), true)
     let nat := mkConst ``Nat
+    let loopFn := if step?.isNone then if fixed then ``turnsIn else ``turns else if fixed then ``turnsInBy else ``turnsBy
+    -- A step that's only known when the program runs is an argument, like the end. The proof that it isn't 0 comes along, because without it nobody can see that the loop ends.
+    let asks ← given[0]?.toList.anyM fun step => return (← literal? step).isNone
+    let withStep (k : Array Expr → Array Expr → ReadM (Expr × Expr)) : ReadM (Expr × Expr) := do
+      let positive (step : Expr) : MetaM Expr := mkAppM ``LT.lt #[mkNatLit 0, step]
+      if !asks then k given #[]
+      else if fixed then withLocalDeclD `pos (← positive given[0]!) fun pos => k #[given[0]!, pos] #[pos]
+      else withLocalDeclD `step nat fun step => do withLocalDeclD `pos (← positive step) fun pos => k #[step, pos] #[step, pos]
     -- What it needs, with everything that this depends on.
-    let mut need := collectFVars {} (mkAppN turn (if fixed then #[lower, upper] else #[]))
+    let mut need := collectFVars {} (mkAppN turn ((if fixed then #[lower, upper] else #[]) ++ if fixed || !asks then given else #[]))
     let mut k := 0
     while k < need.fvarIds.size do
       need := collectFVars need (← instantiateMVars (← need.fvarIds[k]!.getType))
@@ -3632,11 +3644,15 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
     let lctx ← getLCtx
     let captured := (need.fvarIds.qsort fun a b => (lctx.get! a).index < (lctx.get! b).index).map mkFVar
     let mark (x type : Expr) : ReadM Expr := do return if (← carries x) || (← isValueType type) then mkAnnotation `borrowed type else type
-    let (value, type) ← withLocalDeclD `stop nat fun stopV => withLocalDeclD `i nat fun i => do
-      let from_ ← if fixed then mkAppM ``LE.le #[lower, i] else pure (mkConst ``True)
+    let (value, type) ← withLocalDeclD `stop nat fun stopV => withStep fun byV byOwn => withLocalDeclD `i nat fun i => do
+      let from_ ← if !fixed then pure (mkConst ``True) else match byV with
+        | #[step, _] => do
+          let away ← mkAppM ``HMod.hMod #[← mkAppM ``HSub.hSub #[i, lower], step]
+          pure <| mkAnd (← mkAppM ``LE.le #[lower, i]) (← mkEq away (mkNatLit 0))
+        | _ => mkAppM ``LE.le #[lower, i]
       withLocalDeclD `from_ from_ fun h => withLocalDeclD `now β fun now => do
-        let own := if fixed then #[i, h, now] else #[stopV, i, now]
-        let value := if fixed then mkAppN (mkConst ``turnsIn) #[β, lower, upper, turn, i, h, now] else mkAppN (mkConst ``turns) #[β, stopV, turn, i, now]
+        let own := if fixed then byOwn ++ #[i, h, now] else #[stopV] ++ byOwn ++ #[i, now]
+        let value := mkAppN (mkConst loopFn) (if fixed then #[β, lower, upper] ++ byV ++ #[turn, i, h, now] else #[β, stopV] ++ byV ++ #[turn, i, now])
         let mut type ← mkForallFVars own β
         for x in captured.reverse do
           let t ← mark x (← inferType x)
@@ -3653,19 +3669,16 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
         -- What it does in one turn.
         let self := mkConst name
         let (measure, eqType, eqProof) ← forallTelescope type fun ys _ => do
-          let same ← if fixed then
-              let b := value.beta ys
-              pure (mkAppN (mkConst ``turnsIn.eq_def) b.getAppArgs)
-            else pure (mkAppN (mkConst ``turns.eq_def) (value.beta ys).getAppArgs)
+          let its := (value.beta ys).getAppArgs
+          let same := mkAppN (mkConst (loopFn ++ `eq_def)) its
           let some (_, _, rhs) := (← inferType same).eq? | oops e "I can't look into this loop."
           let common := ys[:captured.size].toArray
-          let count := (value.beta ys).getAppNumArgs
           let rhs := rhs.replace fun x =>
-            if x.isAppOfArity (if fixed then ``turnsIn else ``turns) count then
+            if x.isAppOfArity loopFn its.size then
               let a := x.getAppArgs
-              some (mkAppN self (common ++ if fixed then a[4:].toArray else #[a[1]!, a[3]!, a[4]!]))
+              some (mkAppN self (common ++ if fixed then (if asks then #[a[4]!] else #[]) ++ a[a.size - 3:] else #[a[1]!] ++ (if asks then #[a[2]!, a[3]!] else #[]) ++ a[a.size - 2:]))
             else none
-          let (last, at_) := if fixed then ((value.beta ys).getArg! 2, ys[captured.size]!) else (ys[captured.size]!, ys[captured.size + 1]!)
+          let (last, at_) := if fixed then (its[2]!, its[its.size - 3]!) else (its[1]!, its[its.size - 2]!)
           return (← mkLambdaFVars ys (← mkAppM ``HSub.hSub #[last, at_]), ← mkForallFVars ys (← mkEq (mkAppN self ys) rhs), ← mkLambdaFVars ys same)
         let eq := name ++ `turn
         addDecl <| .thmDecl { name := eq, levelParams := [], type := eqType, value := eqProof }
@@ -3678,10 +3691,11 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
     let forth (x : Expr) : Expr := (opened.findSome? fun (o, x') => if x == x' then some o else none).getD (whole x)
     let first := captured.map forth
     let (lower, upper) := (whole lower, whole upper)
-    let le ← mkAppM ``Nat.le_refl #[lower]
-    let val := mkAppN (mkConst made) (first ++ if fixed then #[start, le, us] else #[stop, start, us])
+    let given := given.map whole
+    let from_ := if h : 0 < given.size then mkAppN (mkConst ``step_start) #[lower, given[0]] else mkApp (mkConst ``Nat.le_refl) lower
+    let val := mkAppN (mkConst made) (first ++ if fixed then (if asks then #[steps[1]!] else #[]) ++ #[start, from_, us] else #[stop] ++ (if asks then steps else #[]) ++ #[start, us])
     let turn := whole turn
-    return { val, same? := some <| if fixed then mkAppN (mkConst rule) #[β, lower, upper, us, whole body] else mkAppN (mkConst rule) #[β, start, stop, us, turn] }
+    return { val, same? := some <| mkAppN (mkConst rule) (if fixed then #[β, lower, upper] ++ given ++ #[us, whole body] else #[β, start, stop] ++ steps ++ #[us, turn]) }
 
 /-- Call `f` with these arguments. They've been worked out already. -/
 partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
