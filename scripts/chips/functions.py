@@ -2293,7 +2293,7 @@ MAKES = {
     "accented": (["text"], "text", lambda s: s.replace("e", "é"), lambda s: literal("") + joins("", *s.replace("e", "é")) + 32 * len(s), None),
     "thatStartWith": ([TEXTS, "text"], TEXTS, lambda ws, s: [w for w in ws if w.startswith(s)], lambda ws, s: CONS * 2 * len(ws), None),
     "turnedAround": (["text"], "text", lambda s: s[::-1], lambda s: literal("") + room_for(0) + pushes(len(s)) + joins("", *s[::-1]) + 32 * len(s), None),
-    "sameBothWays": ([ARRAY], "answer", lambda xs: int(xs == xs[::-1]), lambda xs: 0, None),
+    "sameBothWays": ([ARRAY], "answer", lambda xs: int(xs == xs[::-1]), lambda xs: (CONS + 16) * (len(xs) // 2 + 1), None),
     "placesAlike": ([ARRAY], NATS, lambda xs: [i for i in range(len(xs) // 2) if xs[i] == xs[-1 - i]][::-1], lambda xs: CONS * len(xs), None),
     # Where the compiler once went round in a circle.
     "stepsFrom": (["nat"] * 3, "nat", lambda n, m, x: steps_from(n, m, x)[-1], lambda n, m, x: sum(product_room(3, x) + adds([m], 1) + share_room(3 * x, m + 1) for x in steps_from(n, m, x)[:-1]), None),
@@ -2972,6 +2972,19 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[1] = random.choice([xs[1], random.choice(xs[0]) + random.randrange(2)])
                 if name == "Making.onlyA" and random.random() < 0.5:
                     xs[0] = "a" * few()
+                if name == "Making.countedUp":
+                    xs[0] = few()
+                if name in ("Making.accented", "Making.wordsIn", "Making.turnedAround"):
+                    xs[0] = "".join(random.choice("ab!7 é∀🎉eee,, ") for _ in range(few()))
+                if name == "Making.thatStartWith" and xs[0] and random.random() < 0.8:
+                    # The beginning of one of them, and sometimes with one letter more.
+                    w = random.choice(xs[0])
+                    xs[1] = w[:random.randrange(len(w) + 1)] + random.choice(["", "", "", "a"])
+                if name in ("Making.sameBothWays", "Making.placesAlike") and random.random() < 0.8:
+                    # The same from both ends, or all but for one place.
+                    xs[0] = xs[0] + xs[0][::-1][random.randrange(2):]
+                    if xs[0] and random.random() < 0.5:
+                        xs[0][random.randrange(len(xs[0]))] = some("nat")
                 if name == "Making.number?" and random.random() < 0.8:
                     xs[0] = "".join(random.choice("0123456789_" if random.random() < 0.3 else "0123456789") for _ in range(few()))
                 if name in ("Making.power", "Making.raised", "Making.shifted"):
