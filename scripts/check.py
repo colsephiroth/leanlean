@@ -25,6 +25,8 @@ def targets():
 # A test goes on the list when it takes this many seconds, and comes off when it takes no more than the second number. They're far apart because computers are different, and a busy one takes two or three times as long. The list began
 # with everything over 20 seconds on a cloud computer with nothing else to do.
 LONG, SHORT = 60, 8
+# What a step of the full check comes back with when this computer can't do it. That says nothing about the code.
+CANT = 77
 
 
 def out(*a):
@@ -90,8 +92,9 @@ def quick():
 
 def files():
     code, took = build(targets())
-    keep(took)
     if code: sys.exit("Not every file builds.")
+    # This usually comes right before the full check, which wants no changes here. So slow.txt stays as it is, and `quick` changes it.
+    if late := sorted(n for n, s in took.items() if s >= LONG and n not in slow()): print(f"These take long and aren't in slow.txt: {', '.join(late)}.")
     print("Every file builds. con-leche hasn't looked at them yet.")
 
 
@@ -125,6 +128,10 @@ class Full:
                 log.seek(0)
                 text = log.read()
                 log.close()
+                if process.returncode == CANT:
+                    self.missing.append(f"{name} ({(text.splitlines() or ['?'])[-1]})")
+                    print(f"{time.strftime('%H:%M')} {name}: can't run here", flush=True)
+                    continue
                 if process.returncode:
                     self.stop()
                     print("\n".join(text.splitlines()[-40:]))
@@ -158,10 +165,11 @@ class Full:
         for name, command, folder, needs in (
                 ("the demo's proofs", "lake build DemoChecks", ".", []),
                 ("the demo", "lake exe leanlean Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c site/film.txt.gz | cmp - .lake/check/film.txt", ".", []),
+                ("the demo's pieces", "python3 -I site/make.py --demo && git diff --exit-code site/life.json", ".", []),
                 ("words next to proofs", "lake build explorer Explorer && lake exe explorer --project ..", "explorer", []),
-                ("ordinary programs", "python3 -I scripts/corpus/corpus.py build && python3 -I scripts/corpus/corpus.py check", ".", []),
-                ("the site", "python3 -I site/make.py .lake/check/site", ".", ["cargo"])):
-            # These have a limit for each function, so nothing else may slow them down.
+                ("ordinary programs", "python3 -I scripts/corpus/corpus.py build && python3 -I scripts/corpus/corpus.py --at-once 4 check", ".", []),
+                ("the site", f"rm -rf .lake/check/site && python3 -I site/make.py .lake/check/site && {{ test -f .lake/check/site/map.wasm || {{ echo \"the map's program is missing, so Rust or its linker for WebAssembly is\"; exit {CANT}; }}; }}", ".", ["cargo"])):
+            # These have a limit for each function, so nothing else may slow them down. Four at a time, because each one takes more than 1 GB, and a computer with many cores would run out.
             if name == "ordinary programs": self.wait()
             self.start(name, command, folder, needs)
             self.wait(name)
@@ -175,6 +183,8 @@ class Full:
 
 def full(*without):
     check = Full(list(without))
+    # When somebody stops this from outside, what it started has to stop too.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("Stopped."))
     try: check.run()
     finally: check.stop()
 
