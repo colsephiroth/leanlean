@@ -35,7 +35,7 @@ GAPS = [
     ("matches", "A `match` where it can't rule out a case, or a condition that it can't prove", r"I don't know how to work this out|I can't see that this holds|still holds"),
     ("any size", "A number that may not fit in a register, from another function", r"fits in a register|a register can't hold more"),
     ("comparing", "Comparing two values with `=` or `==` on the way, or asking `x ∈ xs`", r"compares values|only compare numbers|decides something"),
-    ("pieces of strings", "Pieces of strings, and their bytes", r"Slice|bytes of a string|String\."),
+    ("pieces of strings", "Pieces of strings, and their bytes", r"Slice|bytes of a string|a string out of bytes|String\."),
     ("own proof", "The compiler's own proof doesn't check", r"\(kernel\)|pplication type mismatch|counted this another way|doesn't check|The proof for|failed to synthesize|maximum recursion"),
     ("types", "Types that it can't describe yet", r"describe|with a value of this type|no one type|depends on|computed field"),
 ]
