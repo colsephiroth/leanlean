@@ -1371,13 +1371,20 @@ partial def dropAll (s : Now) (which : Has → Bool) (k : Now → MakeM Expr) : 
   | none => k s
   | some i => dropFirst (← s.front i) fun s => dropAll s which k
 
+/-- What the answer `x` of an ordinary function is made of. The type of an answer can say something about what the function gets, as with Lean's `insert` for a tree, which says how large the tree is afterwards. On the way it turns out what the function
+got, and from then on the type says that. What the answer is made of stays the same. -/
+def madeAnswer (x : Expr) : MakeM Expr := do
+  let m ← read
+  if !m.answer.hasFVar then return mkApp m.made x
+  madeOfValue (← inferType x) x
+
 /-- What's said about `y` and what's left to do: they're the same, or one leads to the other. -/
 def sameFor (cur : Expr) : MakeM Expr := do
   let m ← read
   let y := ghostOut m.yType m.y
   if m.isNew then return mkApp5 (mkConst ``Asks.Toward) (mkNatLit 64) m.answer (← leOf (ghostOut natType m.n) (ghostOut natType m.b)) y cur
   if m.onRefs then return mkApp3 (mkConst ``Doing.Leads) m.answer y cur
-  return eqOf madeType y (mkApp m.made cur)
+  return eqOf madeType y (← madeAnswer cur)
 
 /-- For a function that works with references: what the answer is made of, what's in the references then, and what may be in them if it stops on the way. -/
 def Maker.madeY (m : Maker) : Expr × Expr × Expr :=
@@ -3655,7 +3662,8 @@ end
 /-- `made x`, for the answer. -/
 def answerMade (x : Expr) : MakeM Expr := do
   let m ← read
-  return if m.isNew || m.onRefs then x else mkApp m.made x
+  if m.isNew || m.onRefs then return x
+  madeAnswer x
 
 /-- How the whole of it changes, given `z` and a proof that it's the same as the part that's next. There may be a proof about that part in there, like that an array still has as many items as it should, and it gets to
 know why it's the same. There's nothing if that isn't needed, or not enough. -/
@@ -3758,6 +3766,11 @@ where swapped : MakeM (Now × Option Expr) := do
         let β ← inferType (fill e)
         let some F ← (if known?.isSome then pure known? else Spot.changing { todo := .done, e, fill } type) | throwError "I can't put something else in the place of this:{indentExpr e}\nin{indentExpr (fill e)}"
         let cur := F.beta #[e', h]
+        if !m.isNew && !m.onRefs && m.answer.hasFVar then
+          -- The type of the answer may change with it, and what it's made of has one type for all of them.
+          let G ← lambdaBoundedTelescope F 2 fun zs new => do mkLambdaFVars zs (← madeAnswer new)
+          let step := mkAppN (mkConst ``same_through [u, 1]) #[type, madeType, e, G, e', h]
+          return ({ s with cur, said, same := saying (← sameFor cur) (mkApp6 (mkConst ``Eq.trans [1]) madeType y (← answerMade (fill e)) (← answerMade cur) s.same step) }, some F)
         let step := mkAppN (mkConst ``same_through [u, ← getLevel β]) #[type, β, e, F, e', h]
         let g ← withLocalDeclD `x β fun x => do mkLambdaFVars #[x] (← answerMade x)
         let step ← mkCongrArg g (← mkExpectedTypeHint step (← mkEq (fill e) cur))
