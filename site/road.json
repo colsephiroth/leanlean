@@ -21,6 +21,7 @@
   ["strings", "Strings"],
   ["arrays", "Arrays"],
   ["hash-maps", "Hash maps"],
+  ["tree-maps", "Tree maps"],
   ["make-values", "Lists and trees"],
   ["look-values", "Lean's own expressions"],
   ["closures", "Functions as values"],
