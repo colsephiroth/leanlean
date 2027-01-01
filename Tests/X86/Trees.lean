@@ -12,6 +12,7 @@ compile_def hasKey
 compile_def howMany
 compile_def mixed
 compile_def isIn
+compile_def sameLists
 compile_def mixedList
 
 compile_def look

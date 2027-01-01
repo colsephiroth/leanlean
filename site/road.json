@@ -228,17 +228,6 @@
    "found": "Comparing addresses only saves time, so the plain version can stand in for it, but on large expressions that would be far too slow. The tables that other people's tactics add to Lean's environment have no plain version."
   },
   {
-   "id": "trees",
-   "first": true,
-   "name": "TreeMap",
-   "full": "TreeMap, and other functions for any type that call themselves",
-   "stop": "any",
-   "step": 5,
-   "size": "small",
-   "what": "The compiler wants a number that gets smaller with each call. In a tree it's the tree itself that gets smaller. That works for your own types, but not yet where the type is still open, as in Lean's own library.",
-   "found": "{trees} of {tried} functions of Lean's that miss nothing big stop here."
-  },
-  {
    "id": "later",
    "name": "Declared first, written later",
    "full": "Functions declared first and written later",

@@ -183,11 +183,12 @@ error: So far I can only compile functions for one fixed type, and 'α' can be a
 #guard_msgs in
 compile_def anyLength
 
+/-- Lean's `length` gets compiled for only this type. But the number of items may not fit in a register, and nobody says here that it does. -/
 def howMany (xs : @& List UInt64) : Nat := xs.length
 /--
-error: I can't turn this into x86-64 code yet:
-  xs.length
-'List.length' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first.
+error: I can't call 'howMany._only_1' here. Its claim holds only if
+  32 * xs.length < 2 ^ 31
+and I can't see why that's true.
 -/
 #guard_msgs in
 compile_def howMany
@@ -204,14 +205,15 @@ So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in x
 #guard_msgs in
 compile_def eachOne
 
-def sameLists (xs ys : @& List UInt64) : Bool := xs == ys
+/-- Lean's `all` takes its second argument apart in the `match` too. So it doesn't hand on the same function that came in, as far as the compiler can see, and then it can't make one for only that function. -/
+def allSmall (xs : @& List UInt64) : Bool := xs.all (· < 5)
 /--
 error: I can't turn this into x86-64 code yet:
-  xs.beq ys
-'List.beq' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first.
+  xs.all fun x => decide (x < 5)
+'List.all' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first.
 -/
 #guard_msgs in
-compile_def sameLists
+compile_def allSmall
 
 /-- Going back up through both lists takes stack for each one inside, and so far that sum is too hard. -/
 def allOfThem (xs : @& List (List UInt64)) : UInt64 :=

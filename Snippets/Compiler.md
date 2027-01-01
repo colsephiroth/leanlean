@@ -884,8 +884,7 @@ A program uses one layout all the way through, and every claim says which one. T
 
 - Looking at an `Int`, a `Float32`, a function, or a type that depends on a number.
 - A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, however deep it sits, because a normal Lean program could have a big one there. It's the same for an `Int`. It goes by the claim: a part that the claim says nothing about, like a function or a `Thunk`, can have any number in it.
-- Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
-- Comparing two lists with `==`. Names out of a few can be compared.
+- `for x in xs` with a list, and a few of Lean's own functions on lists, like `List.all`. Write a function that calls itself. Others work [for the types that they're used with](#leans-tree-maps), like `xs.contains x`, `xs.foldl f 0` and `xs == ys`. For `xs.length`, nobody can see that the answer fits in a register.
 - A function that calls itself and also calls another one whose stack depends on its input.
 - Working something out where a lot of numbers wait for each other, like `a / (b / (c / (d / …)))` with nine of them. Each one waits in a register. What a function got before can go on the stack, and these can't yet. The error says so, and a small function of its own, marked `@[noinline]`, helps.
 
@@ -1405,6 +1404,41 @@ This works so far:
 - **Strings:** `for c in s`, `s.toList`, `s.foldl`, `s.chars`, `s.any`, `s.all`, `s.contains`, `s.split`, `s.isNat`, `s.toNat?`, and `copy` for a piece. What they look for is a letter or a function on letters. A longer text doesn't work yet.
 
 An iterator with no end, like `1...*`, doesn't work yet, not even with `take`.
+
+### Lean's tree maps
+
+`Std.TreeMap` keeps keys in order, with a value for each one, and `Std.TreeSet` is the same without the values. They're ordinary Lean, and they compile as they are:
+
+```lean
+def put (m : TreeMap Nat Nat) (k v : Nat) : TreeMap Nat Nat := m.insert k v
+def drop (m : TreeMap Nat Nat) (k : Nat) : TreeMap Nat Nat := m.erase k
+def total (m : TreeMap Nat Nat) : Nat := Id.run do
+  let mut s := 0
+  for (k, v) in m do s := s + k * v
+  return s
+
+theorem look_put (m : TreeMap Nat Nat) (k v i : Nat) : look (put m k v) i = if k = i then some v else look m i
+```
+
+- **Math:** put(m, k, v)[i] = v if i = k, and m[i] if not. drop(m, k)[i] = m[i] for i ≠ k, and nothing for i = k. total(m) = Σ k · m[k]
+- **English:** the claims say that the code gives the same tree as Lean's function. What that tree is good for, Lean's library has proved already, and `look_put` only hands it on.
+
+What's under a map in the library works for any type of key and any order, and most of it calls itself. Each time it goes one step down, so what gets smaller is how deep the tree is. The stack in the claim about `put` goes by that, `104 * deep m.1.1 + …`. And a map keeps itself in balance, so that's fewer than 50 steps for a million keys.
+
+**Any type, and any function.** Code has to know how large things are and how to compare them. So for each way that such a function gets used, the compiler makes it again, for only these types and only these functions. That also works for functions that only look and answer with a number, like `m.contains k`, `m.foldl f 0`, `xs.contains x` and `xs == ys` with a map or a list marked `@&`. The function has to hand on its types and functions to itself the way they came, and nearly all in the library do.
+
+**Keeping the balance** is the long part. After `insert` and `erase`, one side can have too much in it, and Lean has four functions for that, with every case written out. That runs quickly, and it's a lot of code to prove right. So there's one short function for all four:
+
+```lean
+def evenly (k : α) (v : β k) (l r : Impl α β) : Impl α β
+
+theorem balanceL_way (h) : balanceL k v l r hl hr h = evenly k v l r
+```
+
+- **Math:** evenly(l, k, r) is a tree with everything from l in front of k and everything from r behind it. If |l| + |r| > 1 and one side is more than three times as large as the other, a cell from the larger side goes to the top. balanceL(l, k, r) = evenly(l, k, r), if l and r are in balance, and one of them has at most one thing too many or too few
+- **English:** it gives the same tree as Lean's, cell for cell. `LeanLean/Runtime/TreeWays.lean` has the proofs, also for the way that `erase` makes one tree from two.
+
+**What doesn't work yet:** `TreeSet.ofList` and the others that put many keys in at once. There, the type of what the loop keeps speaks of the map that it started with. A map with strings as keys, because Lean compares two strings byte by byte. And `erase` can't know at the start how deep the part is that it takes the next key from. So it looks at the note that says [how much of the stack is left](#functions-that-get-a-function), and the claim asks for such a note.
 
 ### Functions that ask for a proof
 

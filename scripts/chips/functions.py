@@ -999,7 +999,7 @@ VALUES = {
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy Key.sum Key.isStop Key.which Key.less Key.high Marks.count Marks.width Small.orElse roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
-    *("Trees." + n for n in "has hasWord hasKey howMany mixed isIn mixedList".split()),
+    *("Trees." + n for n in "has hasWord hasKey howMany mixed isIn sameLists mixedList".split()),
     *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
@@ -1112,6 +1112,9 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
             k = random.choice([*keys, y])
             if name in ("Trees.isIn", "Trees.mixedList"):
                 return [v.numbers(keys), *([k] if name == "Trees.isIn" else [])], k in keys if name == "Trees.isIn" else functools.reduce(lambda s, x: 3 * s + x, keys, 7), 0
+            if name == "Trees.sameLists":
+                others = random.choice([keys, keys, keys[:-1], keys + [k], keys[:-1] + [k]])
+                return [v.numbers(keys), v.numbers(others)], keys == others, 0
             m = functools.reduce(lambda m, k: map_insert(m, k, anything()), keys, LEAF)
             if name == "Trees.mixed":
                 return [v.map(m, v.number, v.number)], functools.reduce(lambda s, p: 5 * (3 * s + p[0]) + p[1], map_items(m), 7), map_deep(m)

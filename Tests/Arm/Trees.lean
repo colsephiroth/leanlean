@@ -12,6 +12,7 @@ compile_def hasKey for arm
 compile_def howMany for arm
 compile_def mixed for arm
 compile_def isIn for arm
+compile_def sameLists for arm
 compile_def mixedList for arm
 
 compile_def look for arm

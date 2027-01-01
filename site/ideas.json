@@ -1045,6 +1045,7 @@
     "Tests/X86/SmallWords.lean",
     "Tests/Arm/SmallWords.lean",
     "Tests/X86/SmallCheats.lean",
+    "Tests/X86/TreeCheats.lean",
     "Tests/RefusedValues.lean",
     "Tests/X86/Exprs.lean",
     "Tests/Arm/Exprs.lean"
@@ -1166,6 +1167,9 @@
     "Tests/Decided.lean",
     "Tests/X86/Decided.lean",
     "Tests/Arm/Decided.lean",
+    "Tests/Trees.lean | def put",
+    "Tests/X86/Trees.lean",
+    "Tests/Arm/Trees.lean",
     "Tests/Places.lean",
     "Tests/X86/Places.lean",
     "Tests/Arm/Places.lean",
