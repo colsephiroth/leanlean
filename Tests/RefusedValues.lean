@@ -186,7 +186,7 @@ compile_def anyLength
 /-- Lean's `length` gets compiled for only this type. But the number of items may not fit in a register, and nobody says here that it does. -/
 def howMany (xs : @& List UInt64) : Nat := xs.length
 /--
-error: I can't call 'howMany._only_1' here. Its claim holds only if
+error: I can't call 'Tests.Values.howMany._only_1' here. Its claim holds only if
   32 * xs.length < 2 ^ 31
 and I can't see why that's true.
 -/
