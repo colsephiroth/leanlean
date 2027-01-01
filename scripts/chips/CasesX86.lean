@@ -125,7 +125,7 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
   hidden.set ⟨still.reverse, h.kinds.insert i.ctorIdx (kind, left'.reverse)⟩
 
 def main : IO Unit := do
-  IO.setRandSeed 1
+  newNumbers
   let hidden ← IO.mkRef ⟨WrongX86.special, {}⟩
   let tryOne := tryOne hidden
   let regs := (List.range 16).map (BitVec.ofNat 4)
@@ -134,7 +134,12 @@ def main : IO Unit := do
     | 0 => return BitVec.ofNat 32 (← below (2 ^ 32))
     | 1 => return BitVec.ofNat 32 (← below 5000)
     | _ => return - BitVec.ofNat 32 (← below 5000)
-  for _ in [0:6] do
+  let unseen : IO (List String) := do
+    let h ← hidden.get
+    return h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
+  for round in [0:30] do
+    -- Some of the mistakes only show now and then. If one hasn't after six rounds, there are more.
+    if round ≥ 6 && (← unseen).isEmpty then break
     for a in regs do
       for _ in [0:16] do tryOne (.num a (← far))
       for b in regs do
@@ -190,8 +195,7 @@ def main : IO Unit := do
       for _ in [0:2] do
         tryOne (.jne (← far))
         tryOne (.jae (← far))
-  let h ← hidden.get
-  let left := h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
+  let left ← unseen
   unless left.isEmpty do throw (.userError s!"No case shows what's wrong with these descriptions: {left}")
   -- The compiled functions, each with how much of the stack it needs.
   for c in Tests.X86.called do IO.println c.line

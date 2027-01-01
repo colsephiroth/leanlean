@@ -26,6 +26,7 @@ import sys
 
 from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
+from others import same_numbers, write_code
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -84,6 +85,7 @@ def rest(pid):
 
 
 cases, planted, ended, found, formulas, lean, tries, inside = [], [], False, {k: {} for k in KINDS}, [], [], [], []
+seed = None
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -92,6 +94,8 @@ for line in sys.stdin:
         planted.append((parts[0], (parts[1], *([int(n) for n in p.split()] for p in parts[2:]))))
     elif kind == "end":
         ended = True
+    elif kind == "seed":
+        seed = parts[0]
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
     elif kind == "try":
@@ -102,10 +106,10 @@ for line in sys.stdin:
         inside.append(parts)
     else:
         read_function(kind, parts, found)
-if not (cases and planted and found["code"] and ended):
+if not (cases and planted and found["code"] and ended and seed):
     sys.exit("Some of the cases from Lean are missing.")
 
-random.seed(1)
+same_numbers(seed)
 pid = other_process()
 regs = (ctypes.c_ulonglong * len(LINUX))()
 ptrace(GET, pid, regs)
@@ -178,7 +182,7 @@ def step(state, code, data):
     page = state["pc"] // PAGE * PAGE
     around = bytearray(random.randbytes(PAGE))
     around[state["pc"] - page:state["pc"] - page + len(code)] = bytes(code)
-    os.pwrite(box, around, page)
+    write_code(libc, pid, box, around, page)
     for place in DATA:
         os.pwrite(box, data[place], place)
     regs[:] = [state[n] for n in LINUX]
@@ -327,7 +331,7 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     above the place to go back to."""
     if len(code) >= FUNCTION_SIZE:
         sys.exit(f"{name} is longer than this script expects.")
-    os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
+    write_code(libc, pid, box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
     more = args[len(PASSED):]

@@ -118,15 +118,19 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) (at_ : Nat) : IO Unit := do
   hidden.set ⟨still.reverse, h.kinds.insert i.ctorIdx (kind, left'.reverse)⟩
 
 def main : IO Unit := do
-  IO.setRandSeed 1
+  newNumbers
   let hidden ← IO.mkRef ⟨WrongArm.special, {}⟩
+  let unseen : IO (List String) := do
+    let h ← hidden.get
+    return h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
   let mut at_ := codePlace
-  for _ in [0:400] do
+  for round in [0:2000] do
+    -- Some of the mistakes only show now and then. If one hasn't after 400 rounds, there are more.
+    if round ≥ 400 && (← unseen).isEmpty then break
     for kind in kinds do
       tryOne hidden (← kind) at_
       at_ := at_ + 8
-  let h ← hidden.get
-  let left := h.special.map (·.what) ++ h.kinds.toList.flatMap fun (_, kind, ws) => ws.map fun w => s!"{kind}: {w.1}"
+  let left ← unseen
   unless left.isEmpty do throw (.userError s!"No case shows what's wrong with these descriptions: {left}")
   for _ in [0:60] do
     for kind in kinds do

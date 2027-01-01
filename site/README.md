@@ -18,7 +18,7 @@ The source of [leanlean.fillinger.xyz](https://leanlean.fillinger.xyz): what Lea
 - **`storage/worker.js`:** what gives the page the chat log and the tasks, below.
 - **`make.py`:** puts the site together. It reads the links between definitions and proofs, and the machine code, out of the compiled library, with `scripts/site/Links.lean`.
 - **`checked.py`:** finds the newest version of main that has all its proofs checked, for the job on GitHub.
-- **`put.py`:** checks main on your own computer, and puts the site online from there. That's how new proofs get on the map.
+- **`put.py`:** puts main online from a folder where it has passed the full check. That's how new proofs get on the map.
 - **`fonts/`:** the fonts, so that nothing on the page comes from anybody else's server. `OFL.txt` has their license.
 - **`card.png`:** the picture that shows when somebody shares a link.
 
@@ -33,13 +33,14 @@ That job never checks a proof. So the site has two parts, and each may come from
 - **The page** is the newest one, a few minutes after its merge.
 - **What the map says** about definitions, proofs and what's built comes from the newest version that has every proof checked. The map's help names that version.
 
-For new proofs on the map, somebody has to check them. After a merge that changes Lean, do this on a clean copy of main:
+For new proofs on the map, somebody has to check them. After a merge that changes Lean, do this in the folder where that version passed [the full check](../CONTRIBUTING.md#before-and-after-a-merge):
 
 ```sh
+git fetch origin main && git checkout --detach origin/main
 python3 -I site/put.py
 ```
 
-It runs `lake build`, and that has to pass. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. If you've built the same Lean there before, the build takes a moment and the rest about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as [CONTRIBUTING.md](../CONTRIBUTING.md#checks-on-github) says. The job runs again when that's done, and then the map has the new proofs too.
+It asks Lake if everything has passed there for these very files, and stops if not. It doesn't build Lean itself. Then it makes the whole site out of that build and writes it to the branch `site`, with the list of what's checked. That takes about 12 minutes. Later runs of the job take the list from there. You can also have GitHub check main, as [CONTRIBUTING.md](../CONTRIBUTING.md#checks-on-github) says. The job runs again when that's done, and then the map has the new proofs too.
 
 `ideas.json` says what's built, so a change to it that comes after new Lean waits for the check of that Lean. If nothing in Lean changed since the last check, it doesn't wait. And when one merge changes both Lean and the page, the page waits too, with every change to the page after it. So give a change to the page its own pull request. The main README and the chapters in `Snippets` hold nothing back, because no check of the proofs looks at them. `make.py` takes the math and the English of a definition from there only if all the Lean above them stands in the checked version, word for word. Otherwise it leaves them out and says so.
 

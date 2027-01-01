@@ -32,8 +32,10 @@ import time
 
 from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
+from others import same_numbers
 
 cases, planted, words, ended, found, formulas, lean, tries, inside = [], [], [], False, {k: {} for k in KINDS}, [], [], [], []
+seed = None
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -42,6 +44,8 @@ for line in sys.stdin:
         planted.append((parts[0], (parts[1], int(parts[2]), *([int(n) for n in p.split()] for p in parts[3:]))))
     elif kind == "end":
         ended = True
+    elif kind == "seed":
+        seed = parts[0]
     elif kind == "word":
         words.append((int(parts[0]), parts[1]))
     elif kind == "formula":
@@ -54,9 +58,9 @@ for line in sys.stdin:
         inside.append(parts)
     else:
         read_function(kind, parts, found)
-if not (cases and planted and words and found["code"] and found["heap"] and ended):
+if not (cases and planted and words and found["code"] and found["heap"] and ended and seed):
     sys.exit("Some of the cases from Lean are missing.")
-random.seed(1)
+same_numbers(seed)
 
 # What gets loaded: all the single instructions, read-only pages for each compiled function, and some memory. `DATA` and `CODE` are the same places as in
 # CasesArm.lean. There's nothing right below the stack.
