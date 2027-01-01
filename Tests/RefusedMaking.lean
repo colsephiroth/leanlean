@@ -50,15 +50,6 @@ compile_def lendIt
 
 /-! ## What's in it -/
 
-/-- A function that makes values can pass bytes on, and not look at them so far. -/
-def only (b : ByteArray) : List Nat := [b.size]
-/--
-error: So far I can't take this apart, only go through it by number:
-  x✝
--/
-#guard_msgs in
-compile_def only
-
 /-! A new expression has a hash in it, and that comes from Lean's own C. Nobody proved what that does, so the claim has to name it. -/
 
 /--

@@ -31,6 +31,7 @@ import Tests.Arm.Unknown
 import Tests.Arm.Along
 import Tests.Arm.Settings
 import Tests.Arm.SmallWords
+import Tests.Arm.Bytes
 import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing

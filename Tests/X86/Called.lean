@@ -30,6 +30,7 @@ import Tests.X86.Unknown
 import Tests.X86.Along
 import Tests.X86.Settings
 import Tests.X86.SmallWords
+import Tests.X86.Bytes
 import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.Dividing

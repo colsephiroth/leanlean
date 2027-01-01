@@ -24,18 +24,19 @@ theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64
 
 def upper (s : String) : String := s.toUpper
 /--
-error: So far I can't look at the bytes of a string one by one, only at its letters:
-  x_1.1
+error: So far I can't make a string out of bytes, and that's how Lean puts another letter in this place:
+  { offset := { byteIdx := byteIdx }, isValid := h✝ }.set
+    ({ offset := { byteIdx := byteIdx }, isValid := h✝ }.get ⋯).toUpper ⋯
 -/
 #guard_msgs in
 compile_def upper
 
-def oneByte (b : ByteArray) : ByteArray := b.push 1
+def fromBytes (b : ByteArray) (h : b.IsValidUTF8) : String := ⟨b, h⟩
 /--
 error: So far I can't make this in one go:
-  { data := b.data.push 1 }
+  { toByteArray := b, isValidUTF8 := h }
 -/
 #guard_msgs in
-compile_def oneByte
+compile_def fromBytes
 
 end Tests.Making

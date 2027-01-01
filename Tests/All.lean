@@ -86,6 +86,7 @@ import Tests.X86.UnknownClaims
 import Tests.X86.Along
 import Tests.X86.Settings
 import Tests.X86.SmallWords
+import Tests.X86.Bytes
 import Tests.X86.Many
 import Tests.X86.Widths
 import Tests.X86.WidthsClaims
@@ -149,6 +150,7 @@ import Tests.Arm.Unknown
 import Tests.Arm.Along
 import Tests.Arm.Settings
 import Tests.Arm.SmallWords
+import Tests.Arm.Bytes
 import Tests.Arm.Many
 import Tests.Arm.Widths
 import Tests.Arm.Dividing
