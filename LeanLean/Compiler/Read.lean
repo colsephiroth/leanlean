@@ -379,6 +379,8 @@ structure Reader where
   framed  : Bool := false
   /-- Compile a function that the reader made. -/
   compile : Name → MetaM Unit
+  /-- What gets smaller when a function calls itself. -/
+  measure : Name → List Level → MetaM Expr
   mark    : IO.Ref (Option Mark)
   /-- How many steps have a name so far. -/
   steps   : IO.Ref Nat
@@ -3738,11 +3740,64 @@ partial def forLoop (e : Expr) (args : Array Expr) : ReadM Found := do
     let turn := whole turn
     return { val, same? := some <| mkAppN (mkConst rule) (if fixed then #[β, lower, upper] ++ given ++ #[us, whole body] else #[β, start, stop] ++ steps ++ #[us, turn]) }
 
+/-- `f` calls itself, and it works for any type or with any function, like `contains` for a tree with any kind of keys. Here it's clear which ones those are, so this makes the same function for only these, and compiles it. The answer is that
+function, and the arguments that are left. In each call of itself, `f` has to hand on what's clear the way it came. -/
+partial def onlyHere? (e : Expr) (f : Name) (args : Array Expr) : ReadM (Option (Name × Array Expr)) := do
+  let r ← read
+  let .const _ us := e.getAppFn | return none
+  if (← anySize f) || !(← callsItself f) then return none
+  let args ← args.mapM fun x => instantiateMVars x
+  let clear ← args.mapM fun x => do
+    let type ← whnf (← inferType x)
+    return type matches .sort .. || type matches .forallE .. || (← isClass? type).isSome
+  let apart (xs : Array Expr) : Array Expr := (xs.zip clear).filterMap fun (x, c) => if c then none else some x
+  if (args.zip clear).any fun (x, c) => c && (x.hasFVar || x.hasMVar) then return none
+  let info ← getConstInfo f
+  let rec telescope (i : Nat) (type : Expr) (all : Array Expr) (k : Array Expr → Expr → ReadM (Option Name)) : ReadM (Option Name) := do
+    if h : i < args.size then
+      let .forallE n a b _ ← whnf type | return none
+      if clear[i]! then telescope (i + 1) (b.instantiate1 args[i]) (all.push args[i]) k
+      else withLocalDeclD n (← Core.betaReduce a) fun x => telescope (i + 1) (b.instantiate1 x) (all.push x) k
+    else k all (← Core.betaReduce type)
+  let made? ← telescope 0 (info.type.instantiateLevelParams info.levelParams us) #[] fun all answer => do
+    let own := apart all
+    let value ← mkLambdaFVars own (mkAppN e.getAppFn all)
+    if let some (_, made) := (← get).made.find? (·.1 == value) then return some made
+    let some thm ← getUnfoldEqnFor? f (nonRec := true) | return none
+    let same := mkAppN (mkConst thm us) all
+    let some (_, _, rhs) := (← inferType same).eq? | return none
+    let mut n := 1
+    let nameOf (n : Nat) := r.self ++ r.backend.names ++ .mkSimple s!"_only_{n}"
+    while (← getEnv).contains (nameOf n) do n := n + 1
+    let name := nameOf n
+    let self := mkConst name
+    let rhs ← Core.transform (← Core.betaReduce rhs) (post := fun x => do
+      unless x.getAppFn.isConstOf f && x.getAppNumArgs == args.size do return .done x
+      let its := x.getAppArgs
+      if (its.zip (args.zip clear)).any fun (x, y, c) => c && x != y then return .done x
+      return .done (mkAppN self (apart its)))
+    if (rhs.find? (·.isConstOf f)).isSome then return none
+    let mut type := answer
+    for x in own.reverse do
+      let t ← inferType x
+      let t := if (← isProp t) || !(← isValueType t) then t else mkAnnotation `borrowed t
+      type := .forallE (← x.fvarId!.getUserName) t (type.abstract #[x]) .default
+    let measure ← mkLambdaFVars own ((← r.measure f us).beta all)
+    addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
+    let eq := name ++ `turn
+    addDecl <| .thmDecl { name := eq, levelParams := [], type := ← mkForallFVars own (← mkEq (mkAppN self own) rhs), value := ← mkLambdaFVars own same }
+    modifyEnv (forLoops.addEntry · (name, measure, eq))
+    r.compile name
+    modify fun s => { s with made := s.made.push (value, name) }
+    return some name
+  return made?.map (·, apart args)
+
 /-- Call `f` with these arguments. They've been worked out already. -/
 partial def call (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : ReadM Found := do
   let r ← read
   let fType ← typeAt f
   for (x, _) in ← realArgs args do if (← whnf (← inferType x)) matches .sort .. | .forallE .. then
+    if let some (made, own) ← onlyHere? e f args then return ← call (mkAppN (mkConst made) own) made own last
     oops e m!"'{f}' calls itself, and it works for any type or with any function. So far I can only call a function that's for one fixed type, like UInt64. Write one that's only for what you need here, and compile it first."
   let parts ← (← realArgs args).mapM fun (x, i) => comesInHere fType x i
   let owned ← (← parts.filterM fun x => return !(← isLoan x)).flatMapM holesIn

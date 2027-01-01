@@ -1269,7 +1269,7 @@ where
     let compile (f : Name) : MetaM Unit := withLCtx around.1 around.2 do compileWith f trust? (made := true)
     stands.set {}
     let mates := ms.filterMap fun o => if o.name == m.name then none else o.loop?.map (o.name, ·)
-    let reader : Reader := { backend, places := m.places, self := m.name, loop? := m.loop?, mates, target := m.target, trust?, params := m.params, own := m.own, came := m.came, words := m.words, xs := m.xs, start, whole := m.allWhole m.fitsAre[:m.always], lent, gs := default, fits := m.fits, trail := #[], compile, new? := m.new?.map fun _ => m.y, mark := ← IO.mkRef none, steps := ← IO.mkRef 0, spoken := ← IO.mkRef { root? := m.name ++ backend.names } }
+    let reader : Reader := { backend, places := m.places, self := m.name, loop? := m.loop?, mates, target := m.target, trust?, params := m.params, own := m.own, came := m.came, words := m.words, xs := m.xs, start, whole := m.allWhole m.fitsAre[:m.always], lent, gs := default, fits := m.fits, trail := #[], compile, measure := fun f us => return (← measuresFor #[(f, us)])[0]!, new? := m.new?.map fun _ => m.y, mark := ← IO.mkRef none, steps := ← IO.mkRef 0, spoken := ← IO.mkRef { root? := m.name ++ backend.names } }
     -- What the function does. If it calls itself, Lean knows what it does only from an equation.
     let args ← withSize m.name (m.ownOf m.params)
     let (body, unfolds?) ← if m.loop?.isSome then do

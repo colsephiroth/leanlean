@@ -173,6 +173,8 @@ structure Now where
   bits  : Nat := 63
   /-- Is this for a function where registers ran out? Then there are cells in cells, and what's in there keeps its names. -/
   packs : Bool := false
+  /-- What went into one cell together so far, to need fewer registers. -/
+  packed : List (Array Expr) := []
   /-- And an `Int`. -/
   intBits : Nat := 32
   /-- Is the room for the next cell there already, and counted? -/
@@ -6279,7 +6281,7 @@ def Spot.copies (spot : Spot) : MetaM Bool := do
 
 /-- With hardly any registers left, everything that's needed after a call goes into one cell before it: `let kept := (a, b); …`, with `kept.1` for `a` and `kept.2` for `b` from there on.
 That's one register for all of them. What came in as an argument stays in its register anyway. -/
-def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) := do
+def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option (Expr × Now)) := do
   let .call := spot.todo | return none
   if spot.whole then return none
   withLocalDeclD `z (← inferType spot.e) fun z => do
@@ -6302,6 +6304,8 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
     let cells := later.foldl (init := #[]) fun out v => if out.contains (cell v) then out else out.push (cell v)
     if cells.size < 2 then return none
     unless ← later.allM fun v => return (← getLevel (← inferType v)).isEquiv 1 do return none
+    -- They were in one cell already, and came out again for what the call gets. Then another cell won't help.
+    if s.packed.contains later then return none
     let pair ← later.pop.foldrM (init := later.back!) fun a b => mkAppM ``Prod.mk #[a, b]
     let type ← inferType pair
     withLocalDeclD `kept type fun kept => do
@@ -6312,7 +6316,7 @@ def packing? (s : Now) (args : Array Expr) (spot : Spot) : MetaM (Option Expr) :
         others ← mkAppM ``Prod.snd #[others]
       -- What goes into the call is still as it was.
       let rest := (rest.replaceFVars later (parts.push others)).replaceFVar z spot.e
-      return some (.letE `kept type pair (rest.abstract #[kept]) false)
+      return some (.letE `kept type pair (rest.abstract #[kept]) false, { s with packed := later :: s.packed })
 
 /-- The proofs in `e` that got to know that a number is said in another way by now. -/
 def turnedProofs (e : Expr) : MetaM (Array (Expr × Expr)) := do
@@ -6342,7 +6346,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
   let m ← read
   let s ← if m.way.packs then pure s else s.forgets
   let spot ← (← find s s.cur true).once
-  if m.way.packs then if let some cur ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
+  if m.way.packs then if let some (cur, s) ← packing? s m.args spot then return ← running (← s.swap (← inferType s.cur) id s.cur cur none)
   if let .again e same? _ means? := spot.todo then
     let now ← s.swap (← inferType spot.e) spot.fill spot.e e same?
     -- What came apart everywhere came apart in the count too, so there's nothing to say about before.
@@ -6501,7 +6505,7 @@ partial def costing (s : Now) : MakeM Expr := do
     unless ← hasProofAbout spot.e s.cur do return put e s
     let some F ← spot.changing (← inferType spot.e) | return put e s
     return { s with cur := F.beta #[e, h] }
-  if m.way.packs then if let some cur ← packing? s m.args spot then return ← costing { s with cur }
+  if m.way.packs then if let some (cur, s) ← packing? s m.args spot then return ← costing { s with cur }
   if let .again e same? _ means? := spot.todo then
     let type ← withoutId (← inferType spot.e)
     let said ← if spot.everywhere then pure s.said else s.renamed type spot.e e same?

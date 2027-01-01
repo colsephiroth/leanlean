@@ -126,7 +126,8 @@ def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.fol
   (``Std.IteratorLoop.forIn, ``mapped_way), (``Std.IteratorLoop.forIn, ``filtered_way), (``Std.IteratorLoop.forIn, ``takeWhile_way), (``Std.IteratorLoop.forIn, ``iter_way), (``Std.IterM.toList, ``collect_way),
   (``Std.IterM.toArray.go, ``push_letters_way), (``Std.IterM.toArray.go, ``push_closed_way), (``Std.IterM.toArray.go, ``push_open_way), (``Std.IterM.toArray.go, ``push_each_way), (``Std.IterM.toListRev.go, ``cons_each_way), (``String.toList, ``toList_letters), (``String.ofList, ``ofList_way),
   (``String.Slice.copy, ``copy_way), (``String.Slice.contains, ``contains_way), (``String.Slice.contains, ``contains_letter_way), (``String.Slice.contains, ``contains_ask_way), (``String.Slice.all, ``all_fit_way), (``String.Slice.all, ``all_letter_way), (``String.Slice.all, ``all_ask_way),
-  (``Std.DTreeMap.Internal.Impl.balance, ``balance_way), (``Std.DTreeMap.Internal.Impl.balanceL, ``balanceL_way), (``Std.DTreeMap.Internal.Impl.balanceR, ``balanceR_way), (``Std.DTreeMap.Internal.Impl.balanceLErase, ``balanceLErase_way), (``Std.DTreeMap.Internal.Impl.balanceRErase, ``balanceRErase_way)]
+  (``Std.DTreeMap.Internal.Impl.balance, ``balance_way), (``Std.DTreeMap.Internal.Impl.balanceL, ``balanceL_way), (``Std.DTreeMap.Internal.Impl.balanceR, ``balanceR_way), (``Std.DTreeMap.Internal.Impl.balanceLErase, ``balanceLErase_way), (``Std.DTreeMap.Internal.Impl.balanceRErase, ``balanceRErase_way),
+  (``Std.DTreeMap.Internal.Impl.glue, ``glue_way)]
 
 -- What `overWalk` and the others do in one turn, and what gets smaller.
 run_cmd Lean.Elab.Command.liftTermElabM do

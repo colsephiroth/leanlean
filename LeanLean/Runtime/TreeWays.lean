@@ -104,6 +104,44 @@ theorem evenly_is (k : α) (v : β k) (l r : Impl α β) : balanceₘ k v l r = 
         | inner s lk lv ll lr => exact right _ _ _ _ _ _ h'
       · rw [dite_eq_right (show ¬l.size > delta * r.size from h₂), ite_eq_right (show ¬over3 r l = true from fun is => h₂ (of_decide_eq_true is))]; rfl
 
+/-- **Math:** the tree without the first thing in it
+
+**English:** it goes down on the left until there's nothing more on the left. What's there goes, and on the way back the trees get turned if that made one side too large. -/
+@[noinline] def withoutFirst (t : Impl α β) : Impl α β := match t with
+  | .leaf => .leaf
+  | .inner _ k v l r => match l with
+    | .leaf => r
+    | .inner .. => evenly k v (withoutFirst l) r
+/-- The same for the last thing in it. -/
+@[noinline] def withoutLast (t : Impl α β) : Impl α β := match t with
+  | .leaf => .leaf
+  | .inner _ k v l r => match r with
+    | .leaf => l
+    | .inner .. => evenly k v l (withoutLast r)
+/-- **Math:** underFirst(t, a, b) = evenly(a, k, b), where k is the first key in t
+
+**English:** it takes the first thing from `t` and puts that between `a` and `b`. -/
+@[noinline] def underFirst (t a b : Impl α β) : Impl α β := match t with
+  | .leaf => a
+  | .inner _ k v l _ => match l with
+    | .leaf => evenly k v a b
+    | .inner .. => underFirst l a b
+/-- The same with the last thing from `t`. -/
+@[noinline] def underLast (t a b : Impl α β) : Impl α β := match t with
+  | .leaf => a
+  | .inner _ k v _ r => match r with
+    | .leaf => evenly k v a b
+    | .inner .. => underLast r a b
+
+/-- **Math:** joined(l, r) = evenly(l, k, r ∖ {k}) with the first k in r, if |l| < |r|, and evenly(l ∖ {k}, k, r) with the last k in l if not
+
+**English:** one tree from two, after what was between them is gone. Something from the larger one goes to the top. Lean's own version goes down the tree once and answers with three things, and this one goes down twice and answers with a tree. -/
+@[noinline] def joined (l r : Impl α β) : Impl α β := match l with
+  | .leaf => r
+  | .inner .. => match r with
+    | .leaf => l
+    | .inner .. => if l.size < r.size then underFirst r l (withoutFirst r) else underLast l (withoutLast l) r
+
 variable (k : α) (v : β k) (l r : Impl α β) (hl : l.Balanced) (hr : r.Balanced)
 
 /-- **Math:** balance(l, k, r) = evenly(l, k, r), if l and r are in balance, and one of them has at most one thing too many or too few in it
@@ -118,6 +156,39 @@ theorem balanceR_way (h) : balanceR k v l r hl hr h = evenly k v l r := by rw [b
 theorem balanceLErase_way (h) : balanceLErase k v l r hl hr h = evenly k v l r := by rw [balanceLErase_eq_balance, balance_way]
 /-- The same after something went away from the left side. -/
 theorem balanceRErase_way (h) : balanceRErase k v l r hl hr h = evenly k v l r := by rw [balanceRErase_eq_balance, balance_way]
+
+theorem first_way (k : α) (v : β k) (l r : Impl α β) (hl hr hlr) (s : Nat) :
+    withoutFirst (.inner s k v l r) = (minView k v l r hl hr hlr).tree.impl ∧ ∀ a b, underFirst (.inner s k v l r) a b = evenly (minView k v l r hl hr hlr).k (minView k v l r hl hr hlr).v a b := by
+  induction l generalizing k v r s with
+  | leaf => exact ⟨rfl, fun _ _ => rfl⟩
+  | inner s' k' v' l' r' ih _ =>
+    obtain ⟨h, h'⟩ := ih k' v' r' hl.left hl.right hl.at_root s'
+    constructor
+    · rw [withoutFirst.eq_def]; dsimp only; rw [h, minView]; exact (balanceRErase_way ..).symm
+    · intro a b; rw [underFirst.eq_def]; dsimp only; rw [h', minView]
+theorem last_way (k : α) (v : β k) (l r : Impl α β) (hl hr hlr) (s : Nat) :
+    withoutLast (.inner s k v l r) = (maxView k v l r hl hr hlr).tree.impl ∧ ∀ a b, underLast (.inner s k v l r) a b = evenly (maxView k v l r hl hr hlr).k (maxView k v l r hl hr hlr).v a b := by
+  induction r generalizing k v l s with
+  | leaf => exact ⟨rfl, fun _ _ => rfl⟩
+  | inner s' k' v' l' r' _ ih =>
+    obtain ⟨h, h'⟩ := ih k' v' l' hr.left hr.right hr.at_root s'
+    constructor
+    · rw [withoutLast.eq_def]; dsimp only; rw [h, maxView]; exact (balanceLErase_way ..).symm
+    · intro a b; rw [underLast.eq_def]; dsimp only; rw [h', maxView]
+
+/-- **Math:** glue(l, r) = joined(l, r), if l and r are in balance, and both together would be too
+
+**English:** Lean's way to make one tree from two gives the same tree as this one. -/
+theorem glue_way (h) : glue l r hl hr h = joined l r := by
+  cases l with
+  | leaf => rfl
+  | inner s k v l₁ l₂ => cases r with
+    | leaf => rfl
+    | inner s' k' v' r₁ r₂ =>
+      rw [glue, joined]; dsimp only
+      split
+      · rename_i h; refine .trans ?_ (ite_eq_left h).symm; rw [(first_way k' v' r₁ r₂ hr.left hr.right hr.at_root s').1, (first_way k' v' r₁ r₂ hr.left hr.right hr.at_root s').2]; exact balanceLErase_way ..
+      · rename_i h; refine .trans ?_ (ite_eq_right h).symm; rw [(last_way k v l₁ l₂ hl.left hl.right hl.at_root s).1, (last_way k v l₁ l₂ hl.left hl.right hl.at_root s).2]; exact balanceRErase_way ..
 end
 
 end LeanLean
