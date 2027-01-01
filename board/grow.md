@@ -3,7 +3,7 @@ Lean needs gigabytes for a large file and little for a small one, and nobody kno
 ## Where to start
 
 - **How it is today:** the number after `with` in `compile_program main with 64 MB`. `LeanLean/Machine/X86/File.lean` writes it into the file, and Linux hands over one block when the program starts.
-- **The pool:** `LeanLean/Runtime/Pool.lean`, and `Fine` in `Books.lean`: which boxes belong to it. It's one piece of memory in a row.
+- **The pool:** `LeanLean/Runtime/Alloc/Pool.lean`, and `Fine` in `Books.lean`: which boxes belong to it. It's one piece of memory in a row.
 - **What Linux does:** `LeanLean/Machine/X86/Linux.lean`. Asking for more (`mmap(2)`) has no meaning there yet.
 
 ## What to settle first

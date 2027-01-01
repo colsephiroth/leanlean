@@ -1131,7 +1131,7 @@ compile_def allNotZero
 ```
 
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
-- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/Runtime/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
+- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/Runtime/Core/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
 A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
 
@@ -1299,7 +1299,7 @@ This is what works so far:
 - **All at once:** `map`, `mapIdx`, `zipIdx`, `filter`, `filterMap`, `foldl`, `foldr`, `any`, `all`, `++`, `reverse`, `extract`, `Array.replicate`, `Array.range`, `toList` and `List.toArray`.
 - **What can be in there:** anything that a function can make, like other arrays, lists and types of your own. An array can also be a part of one of those.
 
-Lean's own `map` or `reverse` is written with proofs in every step, and that's hard to turn into code. So for each of them there's a plain loop in `RowWays.lean`, with a proof that it's the same function. `compile_def` uses that proof, and nobody has to trust the loop:
+Lean's own `map` or `reverse` is written with proofs in every step, and that's hard to turn into code. So for each of them there's a plain loop in `RowFill.lean`, with a proof that it's the same function. `compile_def` uses that proof, and nobody has to trust the loop:
 
 ```lean
 theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 0 #[]
@@ -1451,7 +1451,7 @@ class OneByOne (σ β : Type) where
 - **Math:** a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′
 - **English:** from where it is now, an iterator gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends.
 
-For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/Runtime/IterWays.lean` is that proof for `for x in it do …`.
+For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/Runtime/Core/IterWays.lean` is that proof for `for x in it do …`.
 
 What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits. `s.startsWith t` goes through both texts at the same time. From the end of a string, all its letters go in an array first.
 

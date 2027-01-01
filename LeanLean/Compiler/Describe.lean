@@ -312,7 +312,7 @@ def makesException? (inst : Expr) : MetaM (Option Name) := do
   inst.getUsedConstants.findM? fun c => do
     let info ← getConstInfo c
     unless info.type.getForallBody.getAppFn.isConstOf ``Passed do return false
-    if (env.getModuleIdxFor? c).any (env.header.moduleNames[·.toNat]! == `LeanLean.Runtime.Pool) then return false
+    if (env.getModuleIdxFor? c).any (env.header.moduleNames[·.toNat]! == `LeanLean.Runtime.Alloc.Pool) then return false
     if (described.getState env).contains c || [``Passed, ``Heap].any (env.getModuleIdxFor? c == env.getModuleIdxFor? ·) then return false
     forallTelescope info.type fun xs type => do
       let #[α, bits] := type.getAppArgs | return true

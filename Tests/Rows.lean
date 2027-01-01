@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Same
+import LeanLean.Runtime.Core.Same
 import LeanLean.Lint.Named
 import LeanLean.Lint.PanicMath
 import LeanLean.Lint.PanicFits

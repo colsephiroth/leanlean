@@ -10,6 +10,9 @@ import LeanLean.Compiler.X86.Code
 import LeanLean.Compiler.Arm.Straight
 import LeanLean.Compiler.Arm.Code
 import LeanLean.Compiler.Glue
+import LeanLean.Compiler.RowMade
+import LeanLean.Compiler.Doings
+import LeanLean.Compiler.Ends
 import LeanLean.Compiler.Quick
 import LeanLean.Compiler.Real
 import LeanLean.Compiler.X86.Real

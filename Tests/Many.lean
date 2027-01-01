@@ -1,4 +1,4 @@
-import LeanLean.Runtime.New
+import LeanLean.Runtime.Alloc.New
 import LeanLean.Lint.Named
 
 /-! Functions with many arguments, and functions that have to remember a lot. The rules for calls put six numbers in registers on x86-64 and eight on Arm, and the others go on the stack. `Tests/X86/Many.lean` and

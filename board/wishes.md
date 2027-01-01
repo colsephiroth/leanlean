@@ -18,7 +18,7 @@ The top of `LeanLean/Compiler/Cost.lean` says that the numbers never become one 
 ## Where to start
 
 - **Two versions of one function:** `half` and `halve` in `Tests/Making.lean`. For a list with n numbers, on x86-64, `half` needs 304 boxes of stack and 64n boxes of new memory, and `halve` needs 48n + 240 and 40n. So neither one is simply better. "What a function costs" in `Snippets/Compiler.md` has the proof.
-- **Where versions come from:** today `compile_def` makes only one. In some places it swaps in a loop that's proved to be the same, like `map_way` in `LeanLean/Runtime/RowWays.lean`. "Faster code from what somebody proved" brings more of that.
+- **Where versions come from:** today `compile_def` makes only one. In some places it swaps in a loop that's proved to be the same, like `map_way` in `LeanLean/Runtime/Alloc/RowFill.lean`. "Faster code from what somebody proved" brings more of that.
 - **The command:** `compile_def` is at the end of `LeanLean/Compiler/Compile.lean`, and it can have more words behind the name already, like `trusting`.
 
 ## What to settle first
