@@ -301,7 +301,7 @@ ON_NUMBERS |= {
     "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
     # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
-    "RefusedNative.afterFloat": ([lambda: usual(a_float()), A], lambda _, y: y), "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
+    "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
     "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
 # Loops in bigger steps. The large ones get to any end in a few turns, and often the next number after the last one doesn't fit in a register.
 STEP = lambda: random.choice([2**63, 2**64 - 1, 2**56 + random.getrandbits(56), random.getrandbits(64) | 2**57])
@@ -1053,7 +1053,7 @@ VALUES = {
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy Key.sum Key.isStop Key.which Key.less Key.high Marks.count Marks.width Small.orElse roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
-    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
+    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
 def check_values(codes, without, call, blocks_memory, same_memory, on):
@@ -1243,11 +1243,11 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
                 "Knot.x": lambda: (v.cell(0, [bare(n), v.list(word(3), lambda _: anything())], [(8, x)]), x), "Closed.get": lambda: (v.cell(0, [anything() for _ in range(4)], [(8, x)]), x),
                 "Sized.any": lambda: random.choice([(NIL, 0), (v.cell(1, [v.array([0] * 3, lambda _: v.cell(0, [bare(n % 256), sized()]))]), 1)]),
                 "anyInts": lambda: (lambda xs: (v.list(xs, lambda i: bare(i % 2**32)), bool(xs)))([random.randrange(-2**31, 2**31) for _ in word(4)]),
-                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)),
+                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.cell(0, [], [(4, x % 2**32)]), y),
                 "Turned.getX": lambda: (turned((x, y)), x), "firstX": lambda: (lambda ps: (v.list(ps, turned), ps[0][0] if ps else 0))([(anything(), anything()) for _ in word(4)]),
                 "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])(),
                 "Late.getX": lambda: random.choice([(NIL, 0), (turned((x, y)), x)])}[name.removeprefix("RefusedNative.")]()
-            return [at_], want, 0
+            return [at_, *([y] if name == "RefusedNative.afterFloat" else [])], want, 0
         if name == "Rose.child":
             more = [(anything(), []) for _ in word(4)]
             return [v.rose((x, more))], more[0][0] if more else x, 0

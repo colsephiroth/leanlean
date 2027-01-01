@@ -607,6 +607,7 @@
      "lean": "LeanLean.Point.pack_unpack",
      "name": "pack_unpack",
      "purpose": "Says that Lean's own way to take such a number apart and to put it together again loses nothing.",
+     "goal": "Lean says what + does with a number that is taken apart, and the chip only has its 64 bits. So this is what connects the two, also for turning the sign around and for looking if two numbers are equal.",
      "math": "pack(unpack(v)) = v, unless v isn't a number",
      "english": "Take the 64 bits apart, put them together again, and it's the same 64 bits."
     }
