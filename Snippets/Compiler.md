@@ -1502,17 +1502,17 @@ class OneByOne (σ β : Type) where
 
 For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/Runtime/Core/IterWays.lean` is that proof for `for x in it do …`.
 
-What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits.
+What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits. `s.startsWith t` goes through both texts at the same time. From the end of a string, all its letters go in an array first.
 
 This works so far:
 
 - **Ranges:** `a...b`, `a...=b`, `*...b` and their kind for `Nat`, with `for x in …`, `for h : x in …`, `.toList`, `.toArray` and `.iter`
 - **Lists and arrays:** `xs.iter`, and `for x in xs[a...b]`
 - **From one iterator to another:** `map`, `filter`, `filterMap`, `take`, `drop`, `takeWhile`, `dropWhile` and `zip`
-- **What comes out:** `fold`, `toList`, `toArray`, `any`, `all` and `for`
-- **Strings:** `for c in s`, `s.toList`, `s.foldl`, `s.chars`, `s.any`, `s.all`, `s.contains`, `s.split`, `s.isNat`, `s.toNat?`, and `copy` for a piece. What they look for is a letter or a function on letters. A longer text doesn't work yet.
+- **What comes out:** `fold`, `toList`, `toArray`, `any`, `all`, `intercalateString` and `for`
+- **Strings:** `for c in s`, `s.toList`, `s.foldl`, `s.chars`, `s.any`, `s.all`, `s.contains`, `s.split`, `s.isNat`, `s.toNat?`, `s.map`, `s.revChars`, and `copy` for a piece. What they look for is a letter or a function on letters. With a longer text, only `s.startsWith` works, and nothing that looks for it further on.
 
-An iterator with no end, like `1...*`, doesn't work yet, not even with `take`.
+An iterator with no end, like `1...*`, doesn't work yet, not even with `take`. Neither does one over the places in a string, like `s.positions`.
 
 ### Functions that ask for a proof
 

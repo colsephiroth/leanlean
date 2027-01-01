@@ -85,6 +85,7 @@ import Tests.X86.Places
 import Tests.X86.Points
 import Tests.X86.PointsClaims
 import Tests.X86.Iters
+import Tests.X86.Joins
 import Tests.X86.Circles
 import Tests.X86.Unknown
 import Tests.X86.UnknownClaims
@@ -178,6 +179,7 @@ import Tests.Arm.Ways
 import Tests.Arm.Places
 import Tests.Arm.Points
 import Tests.Arm.Iters
+import Tests.Arm.Joins
 import Tests.Arm.Circles
 import Tests.Arm.Arrays
 import Tests.Arm.ArrayLoops

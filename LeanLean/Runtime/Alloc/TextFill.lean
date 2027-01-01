@@ -65,4 +65,37 @@ theorem copy_way (s : String.Slice) : s.copy = eachLetter (n := Id) (fun c t => 
       apply String.ext; simp
   rw [all]; simp
 
+/-! ## Another letter in the place of each one -/
+
+/-- `s.map f`: each letter goes through `f` and then behind what's there already. Lean puts the new letters in the place of the old ones, and when one has a different length, everything behind it moves. -/
+theorem map_letters_way (f : Char → Char) (s : String) : s.map f = eachLetter (n := Id) (fun c t => pure (.yield (t.push (f c)))) s s.utf8ByteSize 0 "" := by
+  have all (t : String) (stop i : Nat) (a : String) : (eachLetter (n := Id) (fun c t => pure (.yield (t.push (f c)))) t stop i a : String).toList = a.toList ++ (lettersOf t stop i).map f := by
+    fun_induction lettersOf t stop i generalizing a with
+    | case1 i h ih => rw [eachLetter, ite_eq_left h]; exact (ih _).trans (by simp)
+    | case2 i h => rw [eachLetter, ite_eq_right h]; exact (List.append_nil _).symm
+  apply String.toList_injective
+  have h := letters_are s.toSlice
+  rw [String.copy_toSlice] at h
+  rw [all, String.toList_map, h]; simp
+
+/-! ## From the last letter to the first -/
+
+variable {n : Type → Type} [Monad n] {γ : Type}
+
+theorem pushLetters_list (t : String) (stop i : Nat) (cs : Array Char) : (pushLetters t stop i cs).toList = cs.toList ++ lettersOf t stop i := by
+  fun_induction pushLetters t stop i cs with
+  | case1 i cs h ih => rw [ih, lettersOf.eq_def t _ i, ite_eq_left h]; simp
+  | case2 i cs h => rw [lettersOf, ite_eq_right h, List.append_nil]
+
+/-- What Lean goes through for the letters of `s` from the last one on. -/
+abbrev Backwards (s : String.Slice) : Type :=
+  Map (String.Slice.RevPosIterator s) Id Id (fun ⦃_⦄ => monadLift) fun b => (pure ((fun ⟨pos, h⟩ => pos.get h : { p : s.Pos // p ≠ s.endPos } → Char) b) : PostconditionT Id Char)
+
+/-- `for c in s.revChars do …`: all the letters go in an array first, and then it's a loop over that, the other way around. Lean finds the letter before by looking at single bytes. -/
+theorem backwards_way {s : String.Slice} [LawfulMonad n] (f : Char → γ → n (ForInStep γ)) (a : γ) :
+    (IteratorLoop.defaultImplementation : IteratorLoop (Backwards s) Id n).forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) (⟨⟨⟨⟨s.endPos⟩⟩⟩⟩ : IterM (α := Backwards s) Id Char) a (fun b _ c => do return ⟨← f b c, trivial⟩) =
+      eachItem f (pushLetters s.str s.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx #[]).reverse 0 a := by
+  refine (list_way (i := IteratorLoop.defaultImplementation) s.revChars f a).trans ?_
+  rw [String.Slice.toList_revChars, eachItem_is, List.drop_zero, Array.toList_reverse, pushLetters_list, letters_are]; rfl
+
 end LeanLean

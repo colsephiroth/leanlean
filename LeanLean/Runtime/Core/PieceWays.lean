@@ -212,6 +212,61 @@ theorem pieces_way {ρ : Type} {pat : ρ} {p : Char → Bool} {s : String.Slice}
   rw [iter_way]
   exact split_from p f _ s.startPos s.startPos (Pos.le_refl _) a rfl rfl
 
+/-! ## Does a text begin with another one?
+
+The proof goes over the list of the letters. It's `noncomputable`, so no program can make that list. -/
+
+/-- Lean's loop over an iterator is the loop over the list of everything that it gives. -/
+theorem list_way {α β : Type} [Iterator α Id β] [Finite α Id] [LawfulMonad n] [i : IteratorLoop α Id n] [LawfulIteratorLoop α Id n] (it : Iter (α := α) β) (f : β → γ → n (ForInStep γ)) (a : γ) :
+    i.forIn (fun _ _ g x => g x.run) γ (fun _ _ _ => True) it.toIterM a (fun b _ c => do return ⟨← f b c, trivial⟩) = eachIn f it.toList a := by
+  haveI : Internal.LawfulMonadLiftBindFunction (m := Id) (n := n) (fun _ _ g x => g x.run) := ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
+  refine (LawfulIteratorLoop.lawful (m := Id) (n := n) (fun _ _ g (x : Id _) => g x.run) γ it.toIterM a _ IteratorLoop.wellFounded_of_finite _).trans ?_
+  refine (Iter.forIn_eq (it := it) (init := a) (f := f)).symm.trans ?_
+  rw [← Iter.forIn_toList]
+  exact each_way f _ a
+
+/-- **Math:** letters(t, e, i) = t[i] :: letters(t, e, after(i)) if i < e, and otherwise []
+
+**English:** the letters of `t` from byte `i` up to byte `stop`. -/
+noncomputable def lettersOf (t : String) (stop i : Nat) : List Char := if i < stop then letterAt t i :: lettersOf t stop (afterAt t i) else []
+termination_by stop - i
+decreasing_by have := after_near t i; omega
+
+/-- A piece has just these letters. -/
+theorem letters_are (s : String.Slice) : s.copy.toList = lettersOf s.str s.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx := by
+  have h := (letters_way (n := Id) (s := s) (fun c cs => pure (.yield (c :: cs))) s.chars.toIterM []).symm.trans (list_way s.chars _ [])
+  have mine (t : String) (stop i : Nat) (a : List Char) : eachLetter (n := Id) (fun c cs => pure (.yield (c :: cs))) t stop i a = (lettersOf t stop i).reverse ++ a := by
+    fun_induction lettersOf t stop i generalizing a with
+    | case1 i h ih => rw [eachLetter, ite_eq_left h]; exact (ih _).trans (by simp)
+    | case2 i h => rw [eachLetter, ite_eq_right h]; rfl
+  have leans (l a : List Char) : eachIn (m := Id) (fun c cs => pure (.yield (c :: cs))) l a = l.reverse ++ a := by
+    induction l generalizing a with
+    | nil => rfl
+    | cons c l ih => rw [eachIn]; exact (ih _).trans (by simp)
+  rw [mine, leans, toList_chars, List.append_nil, List.append_nil] at h
+  exact List.reverse_inj.1 h.symm
+
+/-- **Math:** begins(t, p, e, e', i, j) ⟺ p[j, e') is at the front of t[i, e)
+
+**English:** do the letters of `p` from byte `j` on stand at the front of the ones of `t` from byte `i` on? -/
+def beginsWith (t p : String) (stop stop' i j : Nat) : Bool :=
+  if j < stop' then if i < stop then if letterAt t i = letterAt p j then beginsWith t p stop stop' (afterAt t i) (afterAt p j) else false else false else true
+termination_by stop' - j
+decreasing_by have := after_near p j; omega
+
+theorem beginsWith_is (t p : String) (stop stop' i j : Nat) : beginsWith t p stop stop' i j = true ↔ lettersOf p stop' j <+: lettersOf t stop i := by
+  fun_induction beginsWith t p stop stop' i j with
+  | case1 i j h h' e ih => rw [ih, lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_left h', List.cons_prefix_cons, and_iff_right e.symm]
+  | case2 i j h h' e => rw [lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_left h', List.cons_prefix_cons]; exact ⟨nofun, fun k => absurd k.1.symm e⟩
+  | case3 i j h h' => rw [lettersOf.eq_def p _ j, ite_eq_left h, lettersOf.eq_def t _ i, ite_eq_right h', List.prefix_nil]; exact ⟨nofun, nofun⟩
+  | case4 i j h => rw [lettersOf, ite_eq_right h]; exact ⟨fun _ => List.nil_prefix, fun _ => rfl⟩
+
+/-- `s.startsWith p`, where `p` is a string or a piece of one. Lean compares the bytes, and letters that are the same have the same bytes. -/
+theorem startsWith_way (p s : String.Slice) :
+    Pattern.ForwardSliceSearcher.startsWith p s = beginsWith s.str p.str s.endExclusive.offset.byteIdx p.endExclusive.offset.byteIdx s.startInclusive.offset.byteIdx p.startInclusive.offset.byteIdx := by
+  show s.startsWith p = _
+  rw [Bool.eq_iff_iff, String.Slice.startsWith_slice_iff, beginsWith_is, letters_are, letters_are]
+
 /-! ## One loop in place of two
 
 `for y in it.map g do …` is `for x in it do …` with `g x` in place of `y`. So what turns one iterator into another doesn't have to be there when the program runs. -/
