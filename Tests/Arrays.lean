@@ -21,6 +21,8 @@ def halves (xs : Array UInt64) : Array UInt64 := xs.map (· / 2)
 def numbered (xs : Array Nat) (k : Nat) : Array (Nat × Nat) := xs.zipIdx k
 /-- What comes out can go by the place too. -/
 def byPlace (xs : Array Nat) : Array Nat := xs.mapIdx fun i x => i + x
+/-- One more in the middle. What's behind it goes up by one place, and if there's no place `i`, nothing changes. -/
+def squeezeIn (xs : Array Nat) (i x : Nat) : Array Nat := xs.insertIdxIfInBounds i x
 def behind (xs ys : Array Nat) : Array Nat := xs ++ ys
 def turned (xs : Array Nat) : Array Nat := xs.reverse
 def big (xs : Array Nat) (k : Nat) : Array Nat := xs.filter (· > k)

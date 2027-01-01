@@ -1086,6 +1086,8 @@ Tests.Making.smallOnes.arm | 3112 | 384 | Tests.Making.smallOnes.arm.room xs k: 
 Tests.Making.sort | 6593 | 528 | Tests.Making.sort.room xs: a block for a number, if it's too big for a word for each turn of `sortFrom`, a block for an array for each turn of `sink`
 Tests.Making.sort.arm | 9264 | 832 | Tests.Making.sort.arm.room xs: a block for a number, if it's too big for a word for each turn of `sortFrom`, a block for an array for each turn of `sink`
 Tests.Making.spread | 5507 | 224 | 264
+Tests.Making.squeezeIn | 4759 | 384 | Tests.Making.squeezeIn.room xs i x: a block for an array once, a block for an array for each turn of `sinkTo`
+Tests.Making.squeezeIn.arm | 6152 | 480 | Tests.Making.squeezeIn.arm.room xs i x: a block for an array once, a block for an array for each turn of `sinkTo`
 Tests.Making.stars | 6052 | 528 | Tests.Making.stars.room n: 40 once, 40, a block for a string and a block for a number, if it's too big for a word for each turn of `turns`
 Tests.Making.stars.arm | 8276 | 832 | Tests.Making.stars.arm.room n: 40 once, 40, a block for a string and a block for a number, if it's too big for a word for each turn of `turns`
 Tests.Making.startWith | 1940 | 192 | 48

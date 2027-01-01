@@ -26,6 +26,20 @@ theorem numbered_compiled_arm (xs : Array Nat) (k : Nat) (desk w v : Word) (othe
 /-- The number comes second, it starts at `k`, and nothing gets lost at either end. -/
 example : numbered #[5, 6, 7] 3 = #[(5, 3), (6, 4), (7, 5)] ∧ numbered #[] 3 = #[] ∧ byPlace #[5, 6, 7] = #[5, 7, 9] := by decide +kernel
 
+/-- **Math:** for i ≤ n, the code gives back (x₁, …, xᵢ, x, xᵢ₊₁, …, xₙ), and otherwise xs
+
+**English:** that's Lean's own `insertIdxIfInBounds`, and not only our loop. -/
+theorem squeezeIn_compiled (xs : Array Nat) (i x : Nat) (desk w v u : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made i) :: .value u (made x) :: others)) :
+    Makes linux squeezeIn.code leanCounts desk (desk, w, v, u, P) (xs.insertIdxIfInBounds i x) others P (squeezeIn.room xs i x) 384 := squeezeIn.compiled xs i x desk w v u others P h
+/-- The same on Arm. -/
+theorem squeezeIn_compiled_arm (xs : Array Nat) (i x : Nat) (desk w v u : Word) (others : List Holder) (P : Pool)
+    (h : Fine leanCounts desk P.bytes.out (.value w (made xs) :: .value v (made i) :: .value u (made x) :: others)) :
+    Makes Arm.bare squeezeIn.arm.code leanCounts desk (desk, w, v, u, P) (xs.insertIdxIfInBounds i x) others P (squeezeIn.arm.room xs i x) 480 := squeezeIn.arm.compiled xs i x desk w v u others P h
+
+/-- In front, in the middle, at the end, and behind the end, where there's no such place. -/
+example : squeezeIn #[5, 6] 0 9 = #[9, 5, 6] ∧ squeezeIn #[5, 6] 1 9 = #[5, 9, 6] ∧ squeezeIn #[5, 6] 2 9 = #[5, 6, 9] ∧ squeezeIn #[5, 6] 3 9 = #[5, 6] := by decide +kernel
+
 /-! ## How much memory -/
 
 /-- A push may need one new block. -/

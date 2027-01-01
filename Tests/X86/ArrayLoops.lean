@@ -10,6 +10,7 @@ open LeanLean LeanLean.X86
 compile_def halves
 compile_def numbered
 compile_def byPlace
+compile_def squeezeIn
 compile_def behind
 compile_def turned
 compile_def big

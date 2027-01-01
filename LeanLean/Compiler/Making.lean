@@ -1902,6 +1902,8 @@ def forgetsProof? (side : Expr) : MetaM (Option Expr) := do
       if !e.hasFVar || !e.getAppArgs.contains h then return .continue
       let .const f _ := e.getAppFn | return .continue
       if ← isRowStep f e.getAppArgs then return .continue
+      -- Opened up, its plain way wouldn't fit anymore.
+      if rowWays.any (·.1 == f) then return .continue
       if (← getsCalled f) || !(env.find? f matches some (.defnInfo _)) then return .continue
       let some e' ← unfoldDefinition? e | return .continue
       return .visit e'.headBeta
