@@ -8,26 +8,26 @@
 
 | Programs | Nothing else stops them | Functions | What's missing |
 | --- | --- | --- | --- |
-| 59 | 42 | 125 | Compiling takes too long, or too much memory |
-| 31 | 13 | 61 | Something else |
+| 63 | 45 | 132 | Compiling takes too long, or too much memory |
+| 32 | 14 | 62 | Something else |
 | 23 | 9 | 38 | The compiler's own proof doesn't check |
 | 16 | 9 | 24 | Pieces of strings, and their bytes |
 | 14 | 3 | 20 | Types that it can't describe yet |
-| 11 | 5 | 16 | Ranges like `1...=n`, and iterators like `xs.iter` |
+| 10 | 5 | 15 | Ranges like `1...=n`, and iterators like `xs.iter` |
 | 9 | 6 | 12 | Comparing two values with `=` or `==` on the way, or asking `x ∈ xs` |
 | 8 | 3 | 25 | A `match` where it can't rule out a case, or a condition that it can't prove |
 | 6 | 4 | 16 | Making a `ByteArray` or a `FloatArray` |
 | 6 | 3 | 10 | Seeing that a function ends, when it isn't one plain number that gets smaller |
 | 5 | 3 | 6 | Lean functions that go through a string: `for c in s`, `s.chars`, `s.split`, `s.toList`, `s.toNat!` |
 | 4 | 1 | 5 | A number that may not fit in a register, from another function |
-| 4 | 2 | 8 | `TreeMap` and `TreeSet` |
 | 3 | 2 | 4 | Fractions, `Rat` |
-| 2 | 1 | 3 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 2 | 0 | 3 | Functions that call each other, in a way that the compiler can't do yet |
 | 2 | 2 | 4 | Hash maps and hash sets, which need `USize` and a hash |
 | 1 | 0 | 1 | `USize` |
+| 1 | 0 | 2 | Calling a function that works for any type and calls itself, like `List.replicate` |
 | 1 | 0 | 5 | Numbers with a decimal point, `Float` |
 | 1 | 0 | 2 | Functions that nobody proved to end: `partial`, `while`, `partial_fixpoint`, also in Lean's library |
+| 1 | 0 | 2 | `TreeMap` and `TreeSet` |
 
 ## Where they're from
 
@@ -108,6 +108,8 @@
 - HumanEval/HumanEval119, `matchParens`: too slow
 - HumanEval/HumanEval122, `intToString`: too slow
 - HumanEval/HumanEval122, `addElements`: too slow
+- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: too slow
+- HumanEval/HumanEval123, `oddCollatz₀`: too slow
 - HumanEval/HumanEval126, `isSorted`: too slow
 - HumanEval/HumanEval127, `intersection`: too slow
 - HumanEval/HumanEval128, `prodSigns`: too slow
@@ -118,13 +120,18 @@
 - HumanEval/HumanEval155, `Tally.evenOddCount`: too slow
 - HumanEval/HumanEval156, `intToMiniRoman2`: too slow
 - HumanEval/HumanEval161, `reverseString`: too slow
+- HumanEval/HumanEval26, `counter`: too slow
+- HumanEval/HumanEval26, `removeDuplicates`: too slow
 - HumanEval/HumanEval44, `changeBase`: too slow
 - HumanEval/HumanEval48, `isPalindrome`: too slow
+- HumanEval/HumanEval58, `common`: too slow
 - HumanEval/HumanEval6, `computeMaxDepth`: too slow
 - HumanEval/HumanEval6, `parseNestedParens`: too slow
 - HumanEval/HumanEval65, `shiftString`: too slow
 - HumanEval/HumanEval65, `reverse`: too slow
 - HumanEval/HumanEval65, `circularShift`: too slow
+- HumanEval/HumanEval69, `frequencies`: too slow
+- HumanEval/HumanEval69, `search`: too slow
 - HumanEval/HumanEval84, `solve`: too slow
 - compile/arity_bug1, `Countdown.forM`: too slow
 - compile/arity_bug1, `main`: too slow
@@ -226,6 +233,7 @@
 
 ## Something else
 
+- HumanEval/HumanEval51, `removeVowels`: I can't turn this into x86-64 code yet: ['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'] This makes a new value, and that takes new memory. So far a function that answers with a number can only look at values.
 - HumanEval/HumanEval54, `sameChars`: 's₁' is a value in memory, and so far a function that answers with a number can only borrow those. Put @& in front of its type, and it promises only to look: (s₁ : @& String)
 - HumanEval/HumanEval55, `fib`: [function] I can't look into 'Nat.rec'.
 - HumanEval/HumanEval7, `filterBySubstring`: [function] I can't look into 'ForInStep.rec'.
@@ -388,7 +396,6 @@
 - HumanEval/HumanEval39, `primeFib.go`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
 - HumanEval/HumanEval39, `primeFib`: I can't turn this into x86-64 code yet: LeanLean.eachNumber (fun x c => if ((ULift.up ∘ fun i => decide (i * i ≤ j)) x).down = true then match if decide (x ∣ j) = true then some x else none with | none => pure (ForInStep.yield c) 
 - HumanEval/HumanEval59, `largestPrimeFactor`: I can't turn this into x86-64 code yet: 2...=n So far I only know loops like `for i in [a:b]`, `for i in a...b` and `for x in xs` with an array. For anything else, write a function that calls itself.
-- HumanEval/HumanEval69, `search`: [function] I can't look into 'Std.IterStep.rec'.
 - HumanEval/HumanEval73, `smallestChange`: [function] I can't look into 'Std.IterStep.rec'.
 - compile/ctorIdx, `program.check`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
 - compile/ctorIdx, `main`: So far I can't follow this: fun a b hab hna => Std.Rxo.Iterator.instIteratorLoop._proof_3 val a b hab hna
@@ -490,29 +497,12 @@
 - compile/phashmap3, `checkState`: I can't see that this fits in a register: (BitVec.toNat u✝¹).max (BitVec.toNat u✝)
 - compile/uset, `main`: I can't see that this fits in a register: n✝.toNat
 
-## `TreeMap` and `TreeSet`
-
-- HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
-- HumanEval/HumanEval123, `oddCollatz₁`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : { n // Acc CollatzRel n } x_2 : Std.TreeSet Nat compare oddCollatz₁.making_collectOddCollatz.room : (x_1_1 : { n
-- HumanEval/HumanEval123, `oddCollatz₀.collectOddCollatz`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
-- HumanEval/HumanEval123, `oddCollatz₀`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
-- HumanEval/HumanEval26, `counter`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
-- HumanEval/HumanEval26, `removeDuplicates`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
-- HumanEval/HumanEval58, `common`: 'Std.DTreeMap.Internal.Impl.contains' calls itself with a smaller Std.DTreeMap.Internal.Impl α β So far I need a number that gets smaller. You can say which one with termination_by.
-- HumanEval/HumanEval69, `frequencies`: 'Std.DTreeMap.Internal.Impl.Const.alter' calls itself with a smaller Std.DTreeMap.Internal.Impl α fun x => β So far I need a number that gets smaller. You can say which one with termination_by.
-
 ## Fractions, `Rat`
 
 - HumanEval/HumanEval2, `truncateNumber`: [function] I can't look into 'Rat.sub'.
 - HumanEval/HumanEval4, `mean`: [function] I can't look into 'Rat.add'.
 - HumanEval/HumanEval4, `meanAbsoluteDeviation`: [function] I can't look into 'Rat.add'.
 - HumanEval/HumanEval45, `triangleArea`: [function] I can't look into 'Rat.mul'.
-
-## Calling a function that works for any type and calls itself, like `List.replicate`
-
-- HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
-- HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
-- HumanEval/HumanEval51, `removeVowels`: I can't turn this into x86-64 code yet: List.elem { val := { toBitVec := ({ addr := BitVec.setWidth 64 x_1_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat x_1_word + 8) }) { } ⋯).toBitVec >>> { shi
 
 ## Functions that call each other, in a way that the compiler can't do yet
 
@@ -531,6 +521,11 @@
 
 - compile/uset, `Point.right`: I can't turn this into x86-64 code yet: { toBitVec := (LeanLean.Along.named { toBitVec := ({ addr := BitVec.setWidth 64 p_word + 8#64 }.readIn (Erased.mk { toBitVec := (P.bytes 64).out.num (BitVec.toNat p_word + 8) }) { } ⋯).toBit
 
+## Calling a function that works for any type and calls itself, like `List.replicate`
+
+- HumanEval/HumanEval123, `tryDecideTermination`: So far I can only compile functions for one fixed type, and 'P' can be any type.
+- HumanEval/HumanEval123, `extractProof`: So far I can only compile functions for one fixed type, and 'P' can be any type.
+
 ## Numbers with a decimal point, `Float`
 
 - compile/float, `checkModel`: I can't turn this into x86-64 code yet: f.toModel.toBits So far I only know the function's own arguments, numbers, bytes that it loads, what other functions answer, and what you make of those with + - * / % &&& ||| ^^^ ~~~ <<< and
@@ -543,3 +538,8 @@
 
 - HumanEval/HumanEval123, `oddCollatz₂.collectOddCollatz`: [axiom] I can't look into 'Classical.choice'.
 - HumanEval/HumanEval123, `oddCollatz₂`: [axiom] I can't look into 'Classical.choice'.
+
+## `TreeMap` and `TreeSet`
+
+- HumanEval/HumanEval123, `oddCollatz₁.collectOddCollatz`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts n✝ : { n // Acc CollatzRel n } acc : Std.TreeSet Nat compare oddCollatz₁.collectOddCollatz.room : (n : { n // Acc Coll
+- HumanEval/HumanEval123, `oddCollatz₁`: I can't see that this gets smaller: LeanLean.deep v✝² lib : LeanLean.Lib LeanLean.X86.linux LeanLean.leanCounts x_1 : { n // Acc CollatzRel n } x_2 : Std.TreeSet Nat compare oddCollatz₁.making_collectOddCollatz.room : (x_1_1 : { n
