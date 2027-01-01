@@ -130,8 +130,8 @@ LeanLean is six libraries. Each one only uses the ones above it here, and the bu
 `import LeanLean.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:
 
 - **System:** what needs a system underneath, like Linux. It starts with printing and files, and goes on top of Alloc.
-- **Base:** what most programs want and Lean doesn't have, so that nobody has to care about the details.
-- **Kit:** one bigger job each, like reading a web page. Kit may use Base, and never the other way around.
+- **Basics:** what most programs want and Lean doesn't have, so that nobody has to care about the details.
+- **Extras:** bigger jobs, like reading a web page. Extras may use Basics, and never the other way around.
 
 In the libraries and in `Tests`, folders called `X86`, `Arm` and `Wasm` are about one kind of computer. Each Lean file says at its top what it's for, and this lists the first line of each:
 

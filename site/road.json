@@ -470,26 +470,26 @@
     "math": "core < alloc < system\n\nlevel(f) = the highest level that f, or anything it calls, needs\n\nsum(xs) = (Σ xs[i]) mod 2⁶⁴, and level(sum) = core"
    },
    {
-    "id": "base",
-    "name": "Base, for most programs",
-    "full": "Base: a small library that most programs can use",
+    "id": "basics",
+    "name": "Basics, for most programs",
+    "full": "Basics: a small library that most programs can use",
     "needs": [
      "print"
     ],
     "size": "medium",
-    "what": "Some programs don't want to care about the details, like how a file gets read line by line. Base is a small library for what most of them need and Lean doesn't have, each thing with its proofs. It's ordinary Lean that anybody can import.",
-    "found": "Go has one standard library for nearly everything. Ours is in two parts: Base is small, and Kit has the bigger jobs. Kit may use Base, and never the other way around."
+    "what": "Some programs don't want to care about the details, like how a file gets read line by line. Basics is a small library for what most of them need and Lean doesn't have, each thing with its proofs. It's ordinary Lean that anybody can import.",
+    "found": "Go has one standard library for nearly everything. Ours is in two parts: Basics is small, and Extras has the bigger jobs. Extras may use Basics, and never the other way around."
    },
    {
-    "id": "kit",
-    "name": "Kit, for bigger jobs",
-    "full": "Kit: a library for bigger jobs that Lean doesn't have",
+    "id": "extras",
+    "name": "Extras, for bigger jobs",
+    "full": "Extras: a library for bigger jobs that Lean doesn't have",
     "needs": [
      "print"
     ],
     "size": "medium",
-    "what": "Core, Alloc and System are what compiled code needs while it runs. Kit is for what somebody wants to build with, one bigger job each, like reading a web page, with its proofs. It's ordinary Lean that anybody can import. It may use Base, and nothing else in LeanLean depends on it.",
-    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Kit when one of our own programs uses it.",
+    "what": "Core, Alloc and System are what compiled code needs while it runs. Extras is for what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import. It may use Basics, and nothing in LeanLean depends on it.",
+    "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Extras when one of our own programs uses it.",
     "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
     "math": "read(write(p)) = p, for every page p that can be written as HTML"
    }

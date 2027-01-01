@@ -1,6 +1,6 @@
-Some programs don't need to care how a file gets read or where the words of a command are. They want to say what they do, and Lean has no short way for some of that. Base is a small library for it.
+Some programs don't need to care how a file gets read or where the words of a command are. They want to say what they do, and Lean has no short way for some of that. Basics is a small library for it.
 
-Go's standard library is the example: most programs need little besides it. Ours is in two parts. Base is the small one that most programs use, and Kit has one bigger job each. "Kit: a library for bigger jobs that Lean doesn't have" is about that one.
+Go's standard library is the example: most programs need little besides it. Ours is in two parts. Basics is the small one that most programs use, and each thing in Extras does one bigger job. "Extras: a library for bigger jobs that Lean doesn't have" is about that one.
 
 ## What goes in it
 
@@ -11,14 +11,14 @@ Go's standard library is the example: most programs need little besides it. Ours
 ## Where it stands among the others
 
 - **Core, Alloc and System** are what compiled code needs while it runs. `compile_def` uses them, and nobody has to know about them to write a program.
-- **Base is for whoever writes a program.** It's ordinary Lean. Its files import only Lean, so anybody can use it with normal Lean, and `compile_def` compiles it like any other Lean.
-- **Kit may use Base,** and never the other way around.
+- **Basics is for whoever writes a program.** It's ordinary Lean. Its files import only Lean, so anybody can use it with normal Lean, and `compile_def` compiles it like any other Lean.
+- **Extras may use Basics,** and never the other way around.
 
 Each function says in math and in plain English what it promises, and the proof is there. Nothing is `partial`, and nothing panics.
 
 ## What to settle first
 
-- **Where's the line to Kit?** For now it goes like this: what most programs use is in Base, and one bigger job, like reading HTML, is in Kit. Ask @colsephiroth when something could be in both.
+- **Where's the line to Extras?** For now it goes like this: what most programs use is in Basics, and one bigger job, like reading HTML, is in Extras. Ask @colsephiroth when something could be in both.
 - **Where do the files go?** We'd put them in a folder next to `LeanLean`, like the demo, so that it's easy to see that nothing in the compiler uses them. But unlike the demo, we'd have the normal build check it.
 - **Which thing is first?** The one that the first program with a real `main` misses most.
 
@@ -31,5 +31,5 @@ Each function says in math and in plain English what it promises, and the proof 
 
 - One of our own programs uses something from it, and compiles whole.
 - What's in it has its math, its plain English and its proofs, and con-leche has accepted them all.
-- It builds with Lean alone. If one of its files imports something from LeanLean or Kit, or if LeanLean imports one of them, the build stops. Try both once, and say so in the pull request.
+- It builds with Lean alone. If one of its files imports something from LeanLean or Extras, or if LeanLean imports one of them, the build stops. Try both once, and say so in the pull request.
 - The README says what it's for, under "Where everything is".

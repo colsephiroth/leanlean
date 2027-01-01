@@ -33,7 +33,7 @@ It has no files yet, because it starts with the functions that print and read. T
 
 - **The build:** it gets a library of its own in `lakefile.toml`, after Alloc, and a place in `libraries` in `Checks.lean`, after `LeanLean.Runtime.Alloc`. `LeanLean/Runtime.lean` imports it, so that `import LeanLean.Runtime` still gives everything.
 - **Its name in the code:** don't make a `namespace LeanLean.System`. Inside of `namespace LeanLean`, `open System` then opens that one and not Lean's own.
-- **What goes in it** goes by what something needs, and not by what it's about. An error, or cutting what was read into lines, needs no system. So that's in Core or Alloc, or in Base if it's only there to make things easier.
+- **What goes in it** goes by what something needs, and not by what it's about. An error, or cutting what was read into lines, needs no system. So that's in Core or Alloc, or in Basics if it's only there to make things easier.
 - **One small need holds back everything that's built on it.** Rust's `HashMap` [had to stay in std](https://rust-lang.github.io/rfcs/2480-liballoc.html), because its usual hash starts with random numbers, and those come from the system. If a function needs a system for one step only, that step should be something that it's handed.
 
 ## Done when
