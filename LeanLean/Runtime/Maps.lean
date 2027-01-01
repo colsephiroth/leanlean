@@ -74,24 +74,96 @@ registers left for the rest of `insert`. -/
 **English:** It's the same function, and only the part that makes a map grow has another name. -/
 theorem expandIfNecessary_eq.{a, b} : @Raw₀.expandIfNecessary.{a, b} = @expandIfNecessary.{a, b} := by funext α β _ _ m; unfold expandIfNecessary grow; rfl
 
-/-! Lean calls what's behind these three, and doesn't write it out where it's used. These are calls too. So a function that puts something in a map at several places has the code for that only once. -/
+/-! Lean calls what's behind these three, and doesn't write it out where it's used. These are calls too. So a function that puts something in a map at several places has the code for that only once.
 
-@[noinline, irreducible] def insert [BEq α] [Hashable α] (m : DHashMap α β) (a : α) (b : β a) : DHashMap α β := ⟨Raw₀.insert ⟨m.1, m.2.size_buckets_pos⟩ a b, .insert₀ m.2⟩
-@[noinline, irreducible] def insertIfNew [BEq α] [Hashable α] (m : DHashMap α β) (a : α) (b : β a) : DHashMap α β := ⟨Raw₀.insertIfNew ⟨m.1, m.2.size_buckets_pos⟩ a b, .insertIfNew₀ m.2⟩
-@[noinline, irreducible] def remove [BEq α] [Hashable α] (m : DHashMap α β) (a : α) : DHashMap α β := ⟨Raw₀.erase ⟨m.1, m.2.size_buckets_pos⟩ a, .erase₀ m.2⟩
+Each of them takes the map apart first, and then it takes the one list out of the row that the key belongs to. After that nobody else has the row, so that list can change where it is. Looking at the row again later would give it two
+owners, and then every change would copy all of it. -/
+
+@[noinline, irreducible] def insert [BEq α] [Hashable α] (m : DHashMap α β) (a : α) (b : β a) : DHashMap α β :=
+  match m with
+  | ⟨⟨size, buckets⟩, there⟩ =>
+    let at' := mkIdx buckets.size there.size_buckets_pos (hash a)
+    let list := buckets[at'.1]'at'.2
+    if has : list.contains a then
+      let others := buckets.uset at'.1 .nil at'.2
+      ⟨⟨size, others.uset at'.1 (list.replace a b) (by simpa [others] using at'.2)⟩, by
+        have h := DHashMap.Raw.WF.insert₀ (h := there.size_buckets_pos) (a := a) (b := b) there
+        have same : Raw₀.insert ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = ⟨⟨size, others.uset at'.1 (list.replace a b) (by simpa [others] using at'.2)⟩, by simpa [others] using there.size_buckets_pos⟩ := ite_eq_left has
+        rwa [same] at h⟩
+    else
+      let more := buckets.uset at'.1 (.cons a b list) at'.2
+      let grown := Raw₀.expandIfNecessary ⟨⟨size + 1, more⟩, by simpa [more] using there.size_buckets_pos⟩
+      ⟨grown.1, by
+        have h := DHashMap.Raw.WF.insert₀ (h := there.size_buckets_pos) (a := a) (b := b) there
+        have same : Raw₀.insert ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = grown := ite_eq_right has
+        rwa [same] at h⟩
+@[noinline, irreducible] def insertIfNew [BEq α] [Hashable α] (m : DHashMap α β) (a : α) (b : β a) : DHashMap α β :=
+  match m with
+  | ⟨⟨size, buckets⟩, there⟩ =>
+    let at' := mkIdx buckets.size there.size_buckets_pos (hash a)
+    let list := buckets[at'.1]'at'.2
+    if has : list.contains a then ⟨⟨size, buckets⟩, there⟩
+    else
+      let more := buckets.uset at'.1 (.cons a b list) at'.2
+      let grown := Raw₀.expandIfNecessary ⟨⟨size + 1, more⟩, by simpa [more] using there.size_buckets_pos⟩
+      ⟨grown.1, by
+        have h := DHashMap.Raw.WF.insertIfNew₀ (h := there.size_buckets_pos) (a := a) (b := b) there
+        have same : Raw₀.insertIfNew ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = grown := ite_eq_right has
+        rwa [same] at h⟩
+@[noinline, irreducible] def remove [BEq α] [Hashable α] (m : DHashMap α β) (a : α) : DHashMap α β :=
+  match m with
+  | ⟨⟨size, buckets⟩, there⟩ =>
+    let at' := mkIdx buckets.size there.size_buckets_pos (hash a)
+    let list := buckets[at'.1]'at'.2
+    if has : list.contains a then
+      let others := buckets.uset at'.1 .nil at'.2
+      ⟨⟨size - 1, others.uset at'.1 (list.erase a) (by simpa [others] using at'.2)⟩, by
+        have h := DHashMap.Raw.WF.erase₀ (h := there.size_buckets_pos) (a := a) there
+        have same : Raw₀.erase ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a = ⟨⟨size - 1, others.uset at'.1 (list.erase a) (by simpa [others] using at'.2)⟩, by simpa [others] using there.size_buckets_pos⟩ := ite_eq_left has
+        rwa [same] at h⟩
+    else ⟨⟨size, buckets⟩, there⟩
+
+/-- **Math:** inside(m) = inside(n) ⇒ m = n
+
+**English:** A map is what's in it, and a proof that everything is where it should be. There's only one proof of that. -/
+theorem same_inside [BEq α] [Hashable α] {m n : DHashMap α β} (h : m.inner = n.inner) : m = n := by cases m; cases n; cases h; rfl
 
 /-- **Math:** Lean's insert = insert
 
-**English:** It's Lean's function under a name that keeps it a call. -/
-theorem insert_eq.{a, b} : @DHashMap.insert.{a, b} = @insert.{a, b} := by funext α β _ _ m a b; unfold insert; rfl
+**English:** It's Lean's function under a name that keeps it a call, and that says plainly when it looks at the row of lists. -/
+theorem insert_eq.{a, b} : @DHashMap.insert.{a, b} = @insert.{a, b} := by
+  funext α β _ _ m a b
+  obtain ⟨⟨size, buckets⟩, there⟩ := m
+  unfold insert DHashMap.insert
+  apply same_inside
+  dsimp only
+  split <;> rename_i has
+  · exact congrArg Subtype.val (show Raw₀.insert ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = ⟨_, _⟩ from ite_eq_left has)
+  · exact congrArg Subtype.val (show Raw₀.insert ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = Raw₀.expandIfNecessary _ from ite_eq_right has)
 /-- **Math:** Lean's insertIfNew = insertIfNew
 
 **English:** The same for putting something in only if the key isn't there yet. A set of keys does that. -/
-theorem insertIfNew_eq.{a, b} : @DHashMap.insertIfNew.{a, b} = @insertIfNew.{a, b} := by funext α β _ _ m a b; unfold insertIfNew; rfl
+theorem insertIfNew_eq.{a, b} : @DHashMap.insertIfNew.{a, b} = @insertIfNew.{a, b} := by
+  funext α β _ _ m a b
+  obtain ⟨⟨size, buckets⟩, there⟩ := m
+  unfold insertIfNew DHashMap.insertIfNew
+  apply same_inside
+  dsimp only
+  split <;> rename_i has
+  · exact congrArg Subtype.val (show Raw₀.insertIfNew ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = ⟨_, _⟩ from ite_eq_left has)
+  · exact congrArg Subtype.val (show Raw₀.insertIfNew ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a b = Raw₀.expandIfNecessary _ from ite_eq_right has)
 /-- **Math:** Lean's erase = remove
 
 **English:** The same for taking something out. -/
-theorem remove_eq.{a, b} : @DHashMap.erase.{a, b} = @remove.{a, b} := by funext α β _ _ m a; unfold remove; rfl
+theorem remove_eq.{a, b} : @DHashMap.erase.{a, b} = @remove.{a, b} := by
+  funext α β _ _ m a
+  obtain ⟨⟨size, buckets⟩, there⟩ := m
+  unfold remove DHashMap.erase
+  apply same_inside
+  dsimp only
+  split <;> rename_i has
+  · exact congrArg Subtype.val (show Raw₀.erase ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a = ⟨_, _⟩ from ite_eq_left has)
+  · exact congrArg Subtype.val (show Raw₀.erase ⟨⟨size, buckets⟩, there.size_buckets_pos⟩ a = ⟨_, _⟩ from ite_eq_right has)
 
 /-- Double `p` until it's at least `n`. -/
 def powerFrom (n p : Nat) (h : 0 < p) : Nat := if p < n then powerFrom n (p * 2) (Nat.mul_pos h (by decide)) else p

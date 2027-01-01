@@ -2631,8 +2631,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if _ : info.numParams < args.size then
       if info.fromClass then
         let some e' ← (do if let some e' ← unfoldProjInst? e then return some e' else unfoldDefinition? e) | throwError "I can't look into this:{indentExpr e}"
-        -- It's an operation on numbers, and one of them is still in a box.
-        if native then if let some spot ← boxedIn s e args then return spot
+        -- It's an operation on numbers, and one of them is still in a box. A hash isn't one: that of a large number comes from its lowest word, so nobody has to ask if the number is small.
+        if native && c != ``Hashable.hash then if let some spot ← boxedIn s e args then return spot
         return ← ready (.again (← opened e') none)
       -- The number of a letter: that's nothing to take out, because a letter is that number.
       if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
@@ -3276,7 +3276,8 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
   if e' != e then return { todo := .again e' none, e }
   -- Lean would also run what `b` calls. For an instance that's what it takes, but anything else is work for the program, like a loop, and `find` knows that better as it stands.
   -- An iterator, a piece of a string and a place in one only say where something is. Nobody has to make them just to ask for a part.
-  let says := (← whnfR (← inferType b)).getAppFn.constName?.any fun c => [`Std, `String].contains c.getRoot
+  -- A hash map isn't like that: it has things in it, and what makes one is work.
+  let says := (← whnfR (← inferType b)).getAppFn.constName?.any fun c => [`Std, `String].contains c.getRoot && ![`Std.DHashMap, `Std.HashMap, `Std.HashSet].any (·.isPrefixOf c)
   if says || (← mattersFor (← inferType b)) == .gone then
     let e' ← headFirst e
     if e' != e then return { todo := .again e' none, e }
