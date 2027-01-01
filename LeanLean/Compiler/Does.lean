@@ -5,6 +5,9 @@ import LeanLean.Runtime.Core.RowWays
 import LeanLean.Runtime.Core.TextWays
 import LeanLean.Runtime.Core.MoreIters
 import LeanLean.Runtime.Core.PieceWays
+import LeanLean.Runtime.Alloc.RowFill
+import LeanLean.Runtime.Alloc.IterFill
+import LeanLean.Runtime.Alloc.TextFill
 import LeanLean.Runtime.Alloc.BigText
 import LeanLean.Compiler.Compile
 

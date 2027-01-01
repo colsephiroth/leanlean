@@ -1,7 +1,7 @@
 import LeanLean.Compiler.PoolCode
 import LeanLean.Compiler.LeansC
 import LeanLean.Compiler.RowMade
-import LeanLean.Runtime.Core.RowWays
+import LeanLean.Runtime.Alloc.RowFill
 import LeanLean.Runtime.Alloc.BigText
 import LeanLean.Runtime.Alloc.BigSteps
 import LeanLean.Runtime.Alloc.Whole
