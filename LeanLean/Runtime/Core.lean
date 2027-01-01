@@ -9,3 +9,4 @@ import LeanLean.Runtime.Core.PieceWays
 import LeanLean.Runtime.Core.RowRoom
 import LeanLean.Runtime.Core.BigMath
 import LeanLean.Runtime.Core.Signed
+import LeanLean.Runtime.Core.PointMath

@@ -6,6 +6,7 @@ import json
 import math
 import random
 import re
+import struct
 import sys
 
 # Blocks of up to three pages, at this place.
@@ -300,7 +301,7 @@ ON_NUMBERS |= {
     "two": ([A], lambda x: (x, (x + 1) % 2**64)), "bothOf": ([A], lambda x: (x, x % 2**8)),
     # The type of the answer was written down by hand here, so the word for it isn't the one that Lean has.
     "RefusedNative.light": ([lambda: random.randrange(9)], lambda n: 2 if n < 5 else 0), "RefusedNative.counted": ([A], lambda n: n + 1),
-    "RefusedNative.afterFloat": ([lambda: usual(a_float()), A], lambda _, y: y), "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
+    "RefusedNative.halfOf": ([A], lambda _: 0x3FE0000000000000),
     "RefusedNative.six": ([A], lambda _: 6), "RefusedNative.less": ([A], lambda x: x - 1)}
 # Loops in bigger steps. The large ones get to any end in a few turns, and often the next number after the last one doesn't fit in a register.
 STEP = lambda: random.choice([2**63, 2**64 - 1, 2**56 + random.getrandbits(56), random.getrandbits(64) | 2**57])
@@ -375,18 +376,132 @@ ON_NUMBERS |= {"Many." + name: f for name, f in {
     "inC": ([A] * 10, in_c), "usesC": ([A] * 8, uses_c),
     "handsOn": ([A] * 9, lambda a, b, c, d, e, f, g, h, i: weigh(i, h, g, f, e, d, c, b, a) - weigh_most(a, a, b, a + b, c, 7, c ^ d, d, e, e, f, f >> 3, g, g, h, h, i, i, 0, a * i, b)),
     "goRound": ([A] * 10 + [SMALL], go_round), "mostStay": ([A] * 9 + [SMALL], most_stay), "goesDown": ([A] * 8 + [lambda: random.randrange(12)], goes_down), "remembersSome": ([A] * 5 + [SMALL], remembers_some)}.items()}
+# Numbers with a decimal point, as their 64 bits. Python calculates with the same kind of numbers, but it stops at x / 0 and at the root of -1.
+NOT_A_NUMBER = 0x7ff8 << 48
+
+
+def point(v):
+    return struct.unpack("<d", struct.pack("<Q", v))[0]
+
+
+def its_bits(x):
+    """Of all the patterns that aren't a number, Lean only has one."""
+    return NOT_A_NUMBER if x != x else struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def over(x, y):
+    return x / y if y else math.nan if x == 0 or x != x else math.copysign(math.inf, x) * math.copysign(1, y)
+
+
+def root(x):
+    return math.sqrt(x) if x >= 0 else math.nan
+
+
+def far(x, y):
+    return root(x * x + y * y)
+
+
+def larger_root(a, b, c):
+    d = b * b - 4 * a * c
+    return math.nan if d < 0 else over(-b + root(d), 2 * a)
+
+
+def better(a, guess, n):
+    for _ in range(n):
+        guess = (guess + over(a, guess)) / 2
+    return guess
+
+
+def whole(bits):
+    """The whole number in front of the point, if it has at most this many bits."""
+    return lambda x: 0 if math.isnan(x) or x <= 0 else 2**bits - 1 if x >= 2**bits else int(x)
+
+
+def smaller(x, y):
+    return min(x, y, key=lambda v: (v, math.copysign(1, v)))
+
+
+def larger(x, y):
+    return max(x, y, key=lambda v: (v, math.copysign(1, v)))
+
+
+def one_of(which, none_wins):
+    """The smaller or the larger one. If one of them isn't a number, that's the answer, or the other one is."""
+    def pick(x, y):
+        if math.isnan(x) or math.isnan(y):
+            return math.nan if none_wins else y if math.isnan(x) else x
+        return which(x, y)
+    return pick
+
+
+def mandelbrot(cx, cy, x, y, left):
+    done = 0
+    while done < left and not 2 < far(x, y):
+        x, y = x * x - y * y + cx, 2 * x * y + cy
+        done += 1
+    return done
+
+
+def on_points(names, functions):
+    """`functions` work with the numbers themselves, and the code gets and gives their bits. In the lists, P and CROSSING stand for such a number."""
+    def with_bits(gets, what):
+        def on_bits(*args):
+            out = what(*(point(a) if g in (P, CROSSING) else a for g, a in zip(gets, args)))
+            return its_bits(out) if isinstance(out, float) else out
+        return gets, on_bits
+    return {names + name: with_bits(*f) for name, f in functions.items()}
+
+
+# Where something special happens: the smallest numbers, the largest ones, the next ones to 1, and where every number is a whole one.
+SPECIAL = [0, 1, 2, 2**52 - 1, 2**52, 0x3ca << 52, 0x3cb << 52, 0x3fe << 52, (0x3ff << 52) - 1, 0x3ff << 52, (0x3ff << 52) + 1, 0x400 << 52, 0x433 << 52, (0x434 << 52) - 1, 0x7fe << 52, (0x7ff << 52) - 1, 0x7ff << 52]
+NUMBER = lambda: random.choice([random.choice(SPECIAL), random.randrange(0x3fd << 52, 0x402 << 52), random.randrange(0x7ff << 52)]) | random.choice([0, 2**63])
+P = lambda: NUMBER() if random.randrange(20) else NOT_A_NUMBER
+# These bits can be any of the patterns that aren't a number.
+PATTERN = lambda: random.choice([P(), (0x7ff << 52) + 1, 2**63 - 1, 2**64 - 1, (0xfff8 << 48), random.getrandbits(64)])
+NEAR = lambda: its_bits(random.uniform(-2, 2))
+# A whole number with a bit at `top`, and the bits that a number with a decimal point has no room for are just at, below or above the half.
+ANY_WHOLE = lambda: random.choice([anything(), random.getrandbits(random.randrange(1, 65)), 2**64 - 1 - random.randrange(3000), 2**63 + random.randrange(-3000, 3000),
+                               (random.getrandbits(53) | 2**52) * 2**11 + 2**10 + random.randrange(-1, 2)]) % 2**64
+# Near the numbers where a whole one of 8, 16, 32 or 64 bits ends, with every number of bits behind the point.
+CROSSING = lambda: random.choice([P(), random.randrange(0x3fe << 52, 0x440 << 52), random.choice([its_bits(2.0**e) for e in (0, 8, 16, 32, 52, 53, 63, 64)]) + random.randrange(-3, 4), its_bits(random.uniform(0, 300))])
+ON_NUMBERS |= on_points("Float.", {
+    "add": ([P] * 2, lambda x, y: x + y), "sub": ([P] * 2, lambda x, y: x - y), "mul": ([P] * 2, lambda x, y: x * y), "div": ([P] * 2, over), "sqrt": ([P], root),
+    "lt": ([P] * 2, lambda x, y: x < y), "le": ([P] * 2, lambda x, y: x <= y), "beq": ([P] * 2, lambda x, y: x == y), "ofNat": ([ANY_WHOLE], float),
+    "minimum": ([P] * 2, one_of(smaller, True)), "maximum": ([P] * 2, one_of(larger, True)), "minimumNumber": ([P] * 2, one_of(smaller, False)), "maximumNumber": ([P] * 2, one_of(larger, False)),
+    "toUInt64": ([CROSSING], whole(64)), "toUInt32": ([CROSSING], whole(32)), "toUInt16": ([CROSSING], whole(16)), "toUInt8": ([CROSSING], whole(8))})
+ON_NUMBERS |= {"Point.fromSigned": ([ANY_WHOLE], lambda n: its_bits(float(n - 2**64 if n >> 63 else n))), "UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
+ON_NUMBERS |= on_points("Points.", {
+    "sum": ([P] * 2, lambda x, y: x + y), "minus": ([P] * 2, lambda x, y: x - y), "times": ([P] * 2, lambda x, y: x * y), "over": ([P] * 2, over), "root": ([P], root),
+    "isBelow": ([P] * 2, lambda x, y: x < y), "isAtMost": ([P] * 2, lambda x, y: x <= y), "isSame": ([P] * 2, lambda x, y: x == y), "isOther": ([P] * 2, lambda x, y: x != y), "isEqual": ([P] * 2, lambda x, y: its_bits(x) == its_bits(y)),
+    "opposite": ([P], lambda x: -x), "size": ([P], abs), "isNone": ([P], math.isnan), "isPlain": ([P], math.isfinite), "isEndless": ([P], math.isinf), "bitsOf": ([P], lambda x: x),
+    "withBits": ([PATTERN], point), "toFahrenheit": ([P], lambda c: c * 1.8 + 32), "shares": ([P], lambda x: x * 0.1 - 1e-300 + -2.5e10), "endless": ([P], math.isinf), "thirds": ([P], lambda x: x * (1 / 3)), "noneOr": ([P], lambda x: -x),
+    "far": ([P] * 2, far), "twice": ([P], lambda x: far(x, x) + far(x, x)), "curve": ([P] * 4, lambda a, b, c, x: (a * x + b) * x + c), "largerRoot": ([P] * 3, larger_root),
+    "between": ([P] * 3, lambda low, high, x: low if x < low else high if high < x else x), "better": ([P, P, PERCENT], better), "tenths": ([SMALL], lambda n: functools.reduce(lambda x, _: x + 0.1, range(n), 0.0)),
+    "nextX": ([P] * 3, lambda c, x, y: x * x - y * y + c), "nextY": ([P] * 3, lambda c, x, y: 2 * x * y + c), "next": ([P], lambda x: x + 1),
+    "ofWhole": ([ANY_WHOLE], float), "ofThirtyTwo": ([FOUR], float), "ofSixteen": ([TWO], float), "ofByte": ([BYTE], float), "ofNat": ([ANY_WHOLE], float), "mean": ([SMALL], lambda n: over(functools.reduce(lambda x, i: x + float(i), range(n), 0.0), float(n))),
+    "whole": ([CROSSING], whole(64)), "thirtyTwo": ([CROSSING], whole(32)), "sixteen": ([CROSSING], whole(16)), "byte": ([CROSSING], whole(8)),
+    "smaller": ([P] * 2, one_of(smaller, True)), "larger": ([P] * 2, one_of(larger, True)), "smallerNumber": ([P] * 2, one_of(smaller, False)), "largerNumber": ([P] * 2, one_of(larger, False)),
+    "percent": ([ANY_WHOLE] * 2, lambda part, all_: whole(8)(over(float(part), float(all_)) * 100 + 0.5)), "wholeRoot": ([FOUR], lambda n: int(math.sqrt(n))),
+    "bright": ([BYTE] * 3, lambda r, g, b: int(0.299 * r + 0.587 * g + 0.114 * b))})
+ON_NUMBERS["Points.steps"] = [NEAR] * 4 + [lambda: random.randrange(41)], lambda *args: mandelbrot(*map(point, args[:4]), args[4])
+
+
 # These need so much of the stack that they run on the tall one, after everything else.
 TALL = {"roomy": ([A], lambda x: x + 77), "handsLots": ([A], lambda x: 2 * x + 120)}
 # How much of the stack, if the claim has the argument in it.
-DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Many.goesDown": lambda *xs: xs[-1], "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
+DEPENDS = {"sumTo": lambda n: n, "fib": lambda n: n, "factorial": lambda n: n, "sumBoth": lambda m, n: 100 * m + n, "upTo": lambda n: n, "Points.steps": lambda *args: args[4], "Many.goesDown": lambda *xs: xs[-1], "Partly.ackermann": lambda m, n: -(-ackermann(m, n)[1] // 8)}
 DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *xs: -(-xs[-1] // 8), "Mutual.even": lambda n: -(-n // 8), "Mutual.odd": lambda n: -(-n // 8), "Mutual.evens": lambda n, m: -(-max(n, m) // 8), "Mutual.first": lambda x, n: -(-n // 8), "Mutual.second": lambda x, n, y: -(-n // 8),
             "Mutual.third": lambda x, n: -(-n // 8), "Mutual.left": lambda x, n: -(-n // 8), "Mutual.right": lambda x, n: -(-n // 8), "Mutual.female": lambda n: -(-hofstadter(True, n)[1] // 8), "Mutual.male": lambda n: -(-hofstadter(False, n)[1] // 8),
             "Mutual.couple": lambda n: -(-max(hofstadter(True, n)[1], hofstadter(False, n)[1]) // 8), "Mutual.nested": lambda n, m: -(-nested(n, m)[1] // 8)}
 
 
+# These only look at the bits of a number with a decimal point. Nobody has described yet how an Arm chip calculates with one, so the others are for x86-64 alone.
+ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
+    *(n for n in ON_NUMBERS if (n.startswith(("Float.", "Points.", "Point.")) or n.endswith(".toFloat")) and n not in ONLY_BITS),
+    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")),
     "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
@@ -938,7 +1053,7 @@ VALUES = {
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
         "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy Key.sum Key.isStop Key.which Key.less Key.high Marks.count Marks.width Small.orElse roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
-    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
+    *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount afterFloat Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
 def check_values(codes, without, call, blocks_memory, same_memory, on):
@@ -1128,11 +1243,11 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
                 "Knot.x": lambda: (v.cell(0, [bare(n), v.list(word(3), lambda _: anything())], [(8, x)]), x), "Closed.get": lambda: (v.cell(0, [anything() for _ in range(4)], [(8, x)]), x),
                 "Sized.any": lambda: random.choice([(NIL, 0), (v.cell(1, [v.array([0] * 3, lambda _: v.cell(0, [bare(n % 256), sized()]))]), 1)]),
                 "anyInts": lambda: (lambda xs: (v.list(xs, lambda i: bare(i % 2**32)), bool(xs)))([random.randrange(-2**31, 2**31) for _ in word(4)]),
-                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)),
+                "coupleCount": lambda: (lambda xs: (v.list(xs, two), bool(xs)))(word(4)), "afterFloat": lambda: (v.cell(0, [], [(4, x % 2**32)]), y),
                 "Turned.getX": lambda: (turned((x, y)), x), "firstX": lambda: (lambda ps: (v.list(ps, turned), ps[0][0] if ps else 0))([(anything(), anything()) for _ in word(4)]),
                 "Twig.getX": lambda: random.choice([lambda: (turned((x, y)), x), lambda: (v.cell(1, [v.list(word(4), lambda _: turned((x, y)))]), 0)])(),
                 "Late.getX": lambda: random.choice([(NIL, 0), (turned((x, y)), x)])}[name.removeprefix("RefusedNative.")]()
-            return [at_], want, 0
+            return [at_, *([y] if name == "RefusedNative.afterFloat" else [])], want, 0
         if name == "Rose.child":
             more = [(anything(), []) for _ in word(4)]
             return [v.rose((x, more))], more[0][0] if more else x, 0
@@ -2018,6 +2133,7 @@ TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
 DOT, STROKE = ("cell", "in four", "in four", ("list", "nat")), ("cell", "in letter", "in two", "in answer", "nat", "in four")
 READING, READING_SIZE, FLOATS = ("cell", "in float", "nat", "in usize", "in answer", "in word"), 48, ("list", "float")
+PLACE = ("cell", "in float", "in float")
 SLICE = ("cell", "text", "nat", "nat")
 # Settings with many answers in them, and ones with some of each kind.
 MANY, MANY_SIZE = ("cell", "nat", NATS, *["in answer"] * 17), 48
@@ -2193,6 +2309,14 @@ MAKES = {
     "add": ([NATS, "nat"], NATS, lambda xs, k: [x + k for x in xs], lambda xs, k: CONS * len(xs) + adds(xs, k), adds),
     "join": ([WORDS] * 2, WORDS, lambda xs, ys: xs + ys, lambda xs, ys: CONS * len(xs), 0),
     "backwards": ([WORDS], WORDS, lambda xs: xs[::-1], lambda xs: CONS * len(xs), 0),
+    "ifNumber": (["bare word"], WORDS, lambda v: [] if v % 2**63 > 0x7ff << 52 else [v], lambda v: CONS + BOX, None),
+    "scaled": (["bare float", FLOATS], FLOATS, lambda k, xs: [its_bits(point(x) * point(k)) for x in xs], lambda k, xs: (CONS + BOX) * (len(xs) + 1), None),
+    "meanOf": ([FLOATS], "float", lambda xs: its_bits(over(functools.reduce(lambda a, x: a + point(x), xs, 0.0), float(len(xs)))), lambda xs: BOX * (len(xs) + 2), None),
+    "tooLarge": (["bare float", FLOATS], FLOATS, lambda most, xs: [x for x in xs if point(most) < point(x)], lambda most, xs: (CONS + BOX) * (len(xs) + 1), None),
+    "spread": (["bare word", "bare float"], ("pair", FLOATS, WORDS), lambda v, x: ([its_bits(float(v)), its_bits(-point(x)), its_bits(abs(point(x))), its_bits(one_of(smaller, True)(point(x), 0.5))], [whole(64)(point(x)), whole(8)(point(x))]),
+               lambda v, x: 7 * CONS + 6 * BOX, None),
+    "Place.moved": ([PLACE, "bare float", "bare float"], PLACE, lambda p, dx, dy: (its_bits(point(p[0]) + point(dx)), its_bits(point(p[1]) + point(dy))), lambda p, dx, dy: 24, 0),
+    "weighed": (["bare word", "bare word", "bare float"], FLOATS, lambda n, k, x: [its_bits(float(n * k % 2**64) * point(x))], lambda n, k, x: CONS + BOX, None),
     "above": ([WORDS, "bare word"], WORDS, lambda xs, k: [x for x in xs if x > k], lambda xs, k: CONS * len(xs), 0),
     "zip": ([NATS] * 2, ("list", ("pair", "nat", "nat")), lambda xs, ys: list(zip(xs, ys)), lambda xs, ys: (CONS + CONS) * min(len(xs), len(ys)), 0),
     "merge": ([WORDS] * 2, WORDS, None, lambda xs, ys: CONS * (len(xs) + len(ys)), 0),

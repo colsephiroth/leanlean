@@ -51,6 +51,11 @@ structure RealChip where
   writes : (Core × Rest) × Mem 64 → Word → Prop
   notes  : ∀ s t a, step s = some t → t.1.1.wrote a = true → s.1.1.wrote a = true ∨ writes s a
 
+/-- **Math:** ready(r) ⇒ usual(r) for all r
+
+**English:** whenever the chip is ready for a call, its setting for numbers with a decimal point is the usual one. -/
+def RealChip.Points (real : RealChip) : Prop := ∀ r, real.ready r → real.usual r = true
+
 /-- **Math:** step((c, r), m) = ((c', r), m') if our chip goes from (c, m) to (c', m'), and real.step((c, r), m) if our chip has no next step
 
 **English:** it does what our description says, and leaves the rest alone. That goes for the setting too, so if that's the usual one, it stays that way. Where our description has no meaning, it does what the real chip does. -/

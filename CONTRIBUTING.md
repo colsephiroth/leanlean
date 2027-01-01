@@ -55,7 +55,13 @@ lake build                 # everything, with every proof
 
 If `lake build` finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms.
 
-The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. This is what it took on December 31, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 to 2.3 GHz), starting from nothing. It grows with the code:
+The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. But a change low down, like in `LeanLean/Machine` or in `LeanLean/Compiler/Making.lean`, builds nine tenths of it again, because nearly every test compiles something. So while you work, use the quick check, which takes about 7 minutes from nothing:
+
+```sh
+python3 -I scripts/check.py quick
+```
+
+And this is what a full build took on December 31, 2026, on a cloud computer with 4 cores (an Intel Xeon at 2.1 to 2.3 GHz), starting from nothing. It grows with the code:
 
 | | Time | Most memory at once | On the disk |
 | --- | --- | --- | --- |
@@ -125,19 +131,20 @@ Something belongs here if the compiler needs it to be correct, or if we need it 
 
 Every pull request:
 
-- [ ] `lake build` passes.
+- [ ] `python3 -I scripts/check.py quick` passes. It leaves out the slow tests and con-leche.
 - [ ] The new functions stand in `Tests/`, for both chips, and in `scripts/`, where they run on a real chip or in the emulator.
-- [ ] The commands under [Before and after a merge](#before-and-after-a-merge) that fit your change pass. You can run all of them on your own Linux computer. For Arm, `qemu-user` stands in for the chip.
-- [ ] No program in `Corpus/` that compiled before got lost.
+- [ ] The new functions do the right thing on the chip that you have. `python3 -I scripts/check.py files` builds what [the comparisons](scripts/README.md) need, and that takes about half an hour on 4 cores.
 - [ ] If the piece is built: its note is out of `site/road.json`, its file out of `board/`, and it stands at the end of `site/since.json`. [site/README.md](site/README.md#the-board-on-the-first-page) says how. Then the issue closes by itself.
 
 If one of them can't run where you are, say which one. That's fine, and we run it here.
+
+**You don't need the full check.** We run it [once before the merge](#before-and-after-a-merge), on a computer of our own, and it finds what the quick one leaves out. If you want to know before that, `python3 -I scripts/check.py full` does everything on your own Linux computer. That takes well over an hour on 4 cores. For Arm, `qemu-user` stands in for the chip.
 
 ## Open the pull request
 
 From your fork into `main`, as a draft until the checks above are through. Put `Part of #12` in it, with the number of your issue. The form says what else goes in.
 
-GitHub [checks nothing here for now](#checks-on-github). So what you ran counts, and the pull request says what came out. We read the change first, and then run the same commands ourselves before a merge.
+GitHub [checks nothing here for now](#checks-on-github). So the pull request says what you ran and what came out. We read the change first, and then run the full check ourselves before a merge.
 
 **What a review looks at,** in this order:
 
@@ -153,25 +160,43 @@ What you send in goes under this repository's [license](LICENSE), Apache 2.0, as
 
 ### Before and after a merge
 
-Whoever merges a pull request does both parts, on a computer of our own. The checks on GitHub are switched off, so don't start them, and don't wait for them.
+Whoever merges a pull request does both parts, on a computer of our own. You don't have to. The checks on GitHub are switched off, so don't start them, and don't wait for them.
 
-**Before:** put the newest `main` into the pull request. Then these have to pass:
-
-- **Always:** `lake build`. It goes over every proof.
-- **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](scripts/README.md) for x86-64 and Arm, and `python3 -I scripts/corpus/corpus.py check` for the ordinary programs.
-- **If the demo or the compiler changes:** `lake build DemoChecks`. The normal build leaves Game of Life out, and this goes over its proofs.
-- **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `/tmp/life > /tmp/film.txt`, and `gunzip -c site/film.txt.gz | cmp - /tmp/film.txt`. It has to show the same as the recording on the site.
-- **If the README, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
-- **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
-- **If the site or its map changes:** `python3 -I site/make.py /tmp/site`.
-
-**After:** if any Lean or anything on the site has changed, put the new version online. The site doesn't change by itself after a merge, because GitHub's job for that is off too. This does it, from a clean copy of the newest `main`:
+**Before: one full check for each version of the code.** Put the newest `main` into the branch and commit. Then run this once, on the fastest computer that can do it:
 
 ```sh
+python3 -I scripts/check.py full
+```
+
+It stops at the first thing that doesn't pass, and otherwise it says which version passed, as Git's tree. That counts wherever the same tree turns up: in the pull request, on `main` after the merge, and for the site. So nobody runs it a second time for the same tree, also not on another computer to be sure. If anything changes, also only a comment in a Lean file, it's another tree, and that one needs its own.
+
+What's in it:
+
+- **Every file, every proof:** `lake build`. con-leche goes over all of them at the end.
+- **The comparisons:** [x86-64, Arm and Linux](scripts/README.md). They draw new random numbers each time and say which ones, so put the seeds into the pull request. WebAssembly isn't in there, so run that one if its description changes.
+- **The ordinary programs:** nothing in `Corpus/` that compiled before got lost.
+- **Game of Life:** its proofs, with `lake build DemoChecks`, and the program has to show the same as the recording on the site.
+- **The words:** the Lean in the README and in `Snippets` is what's in the code, and the words next to a proof [still fit](explorer/README.md#what-gets-checked-and-what-doesnt).
+- **The site:** it can be made.
+
+If the computer can't do one of them, the script says so at the end. Then that one runs somewhere else, for the same tree. For us that's the comparison for Intel right now: it has to run on our build computer once before it counts there. Until then, `python3 -I scripts/check.py files` makes what it needs on another computer, without going over the proofs there, and then [its own command](scripts/README.md) runs it.
+
+If a pull request changes no Lean, and nothing that Lean reads, the snippets check and `python3 -I site/make.py /tmp/site` are enough.
+
+**When more than one is ready,** they go in together. Join them on top of each other, in the order of the merges, and run the full check once, on the last one, with all the others in it. Then merge them one after the other. At the end, `main` has to have the tree that passed. The versions in between weren't checked by themselves. If the check fails, take the last pull request out and look again, or find out which one it is.
+
+**When two of them change the same files,** start the second one from the branch of the first, right from the beginning. Then there's nothing to join at the end.
+
+**The question to @colsephiroth,** if it may go in once the full check passes, comes when the work starts. Ask again if the claim turns out different, or if there's something new to trust.
+
+**After:** if any Lean or anything on the site has changed, put the new version online. The site doesn't change by itself after a merge, because GitHub's job for that is off too. Do it in the folder where the full check passed:
+
+```sh
+git fetch origin main && git checkout --detach origin/main
 python3 -I site/put.py
 ```
 
-It runs `lake build` and `lake build DemoChecks` first, and nothing goes online if one of them doesn't pass. When several merges come close together, once after the last one is enough.
+It asks Lake if everything has passed there for exactly these files. If not, nothing goes online. When several merges come close together, once after the last one is enough.
 
 ### Checks on GitHub
 

@@ -56,6 +56,11 @@ A proof is always about a description. This is the whole list of what no proof h
     - **If it's wrong:** then those claims say nothing. They don't become false. It can't be wrong in a Lean that runs on one of our chips, because an address has 64 bits there.
     - **What gets checked:** `use_compiled` asks the Lean that's running, and says no if the answer isn't 64. In a whole program from `compile_program` there's no Lean, so there the condition stays in front of the claim about the program.
     - **Why not without:** code that's right for both sizes can't exist for everything. In a hash map with more than 2³² lists, a key belongs to another list with 32 bits than with 64, and nothing in Lean's logic tells the code which of the two is right.
+12. **That the chip has its usual setting for numbers with a decimal point, where a claim says so.** A chip can round in other ways too, and a program can ask for that. Lean says what comes out with the usual one, so the claims about calculating with a `Float` have `real.Points` in front: whenever somebody calls the code, the setting is the usual one.
+    - **Which claims:** only the ones where the chip calculates, rounds or compares such a number. `-x`, `x.abs`, `x.isNaN` and `x.toUInt64` only look at the bits, and a claim that only needs steps like these has nothing in front. The compiler puts the condition there by itself, and [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says if it's there.
+    - **If it's wrong:** then those claims say nothing about that call. They don't become false, but the code can round another way than Lean says.
+    - **Why it holds:** Linux starts every program and every thread with the usual setting. By the rules for calls, a function that changes it has to put it back before it calls anybody or comes back. So it only goes wrong if C in the same program breaks that rule, or asks for another setting on purpose for the whole program.
+    - **What gets checked:** nothing looks at the setting while a program runs. `use_compiled` takes it for granted, and `compile_program` doesn't take such a function yet, because our description of Linux doesn't say with which setting a program starts.
 
 ## What a signal can change
 

@@ -6,6 +6,7 @@ import Tests.X86.NativeValues
 import Tests.X86.NativeExprs
 import Tests.X86.NativeRows
 import Tests.X86.NativeStack
+import Tests.X86.NativePoints
 import Tests.X86.RefusedNative
 import LeanLean.Programs.X86.Native
 
@@ -275,6 +276,7 @@ def main : IO Unit := do
   IO.println "double, quadruple, plusTen, plusMany: right for 100000 numbers"
   IO.println "nineTimes, thirteenTimes, eightyOneTimes, which call other functions, and polynomial, which calls C: right for 100000 numbers"
   IO.println "triple and ones, which multiply and work with bits: right for 100000 numbers"
+  Tests.Points.tryAll check
   check "the test itself: the wrong bytes" (lies > 99000)
   for _ in [0:20000] do
     let [a, b, c, d, e, f, g, h, i] ← (List.range 9).mapM fun _ => number | throw <| .userError "nine numbers"

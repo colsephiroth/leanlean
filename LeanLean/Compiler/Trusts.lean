@@ -281,6 +281,12 @@ def wide : Reader := fun _ p => do
   unless p == usizeIsWide do return none
   return some m!"{← quoted p}: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing"
 
+/-- The chip has its usual setting for numbers with a decimal point. Linux starts every program with it, and only a program that asks for another one has another one. -/
+def usualSetting : Reader := fun c p => do
+  let (``X86.RealChip.Points, #[real]) := p.getAppFnArgs | return none
+  unless real.isFVar do return none
+  return some m!"{← quoted p}: whenever somebody calls this, the chip has its usual setting for numbers with a decimal point: round to the nearest one, and keep the tiny ones. Linux starts every program with it, and by the rules for calls, every function leaves it that way"
+
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
   let some (a, b) := less? p | return none
@@ -300,7 +306,7 @@ def readers : List Reader := [
   pool, codeOfNew,
   references,
   ends,
-  wide,
+  wide, usualSetting,
   enoughForPictures]
 
 /-! ## What's in front of a claim, and isn't a condition -/
@@ -487,7 +493,7 @@ def readClaim (computer : Computer) (compiled : Name) (f? : Option Name) : TermE
     if let some g ← cIn? c type then r := { r with codes := r.codes.push g }; continue
     if let some says ← readers.findSomeM? fun reader => reader c type then
       r := { r with known := r.known.push says }
-      if (less? type).isSome || type == usizeIsWide then could := could.push x
+      if (less? type).isSome || type == usizeIsWide || type.isAppOf ``X86.RealChip.Points then could := could.push x
     else
       could := could.push x
       r := { r with unknown := r.unknown.push (← shown x) }

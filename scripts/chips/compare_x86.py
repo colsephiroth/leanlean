@@ -26,6 +26,7 @@ import sys
 
 from functions import (BLOCKS, KINDS, ONLY_ARM, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
+from others import same_numbers, write_code
 
 # The same places as in CasesX86.lean.
 CODE = [0x10000, 0xfffff000, 0x700000000000]
@@ -84,6 +85,7 @@ def rest(pid):
 
 
 cases, planted, ended, found, formulas, lean, tries, inside = [], [], False, {k: {} for k in KINDS}, [], [], [], []
+seed = None
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
     if kind == "step":
@@ -92,6 +94,8 @@ for line in sys.stdin:
         planted.append((parts[0], (parts[1], *([int(n) for n in p.split()] for p in parts[2:]))))
     elif kind == "end":
         ended = True
+    elif kind == "seed":
+        seed = parts[0]
     elif kind == "formula":
         formulas.append(tuple(map(read_made, parts)))
     elif kind == "try":
@@ -102,10 +106,10 @@ for line in sys.stdin:
         inside.append(parts)
     else:
         read_function(kind, parts, found)
-if not (cases and planted and found["code"] and ended):
+if not (cases and planted and found["code"] and ended and seed):
     sys.exit("Some of the cases from Lean are missing.")
 
-random.seed(1)
+same_numbers(seed)
 pid = other_process()
 regs = (ctypes.c_ulonglong * len(LINUX))()
 ptrace(GET, pid, regs)
@@ -178,7 +182,7 @@ def step(state, code, data):
     page = state["pc"] // PAGE * PAGE
     around = bytearray(random.randbytes(PAGE))
     around[state["pc"] - page:state["pc"] - page + len(code)] = bytes(code)
-    os.pwrite(box, around, page)
+    write_code(libc, pid, box, around, page)
     for place in DATA:
         os.pwrite(box, data[place], place)
     regs[:] = [state[n] for n in LINUX]
@@ -303,8 +307,23 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
-# C that works with the registers for numbers with a point. Any function may leave something else in them, but our own never looks at them, so nothing else here may.
+# C that works with the registers for numbers with a point. Any function may leave something else in them, but our own only work in them to calculate with such a number, so nothing else here may.
 ANY_POINTS = {"upperHalf"}
+CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")}
+
+
+def leaves_rest(name, points):
+    """Is everything else in the chip as it was? One of ours that calculates may leave something in the first two registers for numbers with a point, and in its setting the chip writes down what happened on the way."""
+    now, want = rest(pid), bytearray(points)
+    if name in ANY_POINTS:
+        want[POINTS:POINTS + 256] = now[POINTS:POINTS + 256]
+    if name in CALCULATES or name.startswith(("Points.", "Point.", "Float.")) or name.endswith(".toFloat"):
+        want[SETTING] = want[SETTING] & ~63 | now[SETTING] & 63
+        want[POINTS:POINTS + 32] = now[POINTS:POINTS + 32]
+    if now == rest_before:
+        return True
+    ptrace(SET_REST, pid, rest_before)
+    return now == bytes(want)
 
 
 def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
@@ -312,7 +331,7 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     above the place to go back to."""
     if len(code) >= FUNCTION_SIZE:
         sys.exit(f"{name} is longer than this script expects.")
-    os.pwrite(box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
+    write_code(libc, pid, box, code.ljust(FUNCTION_SIZE - 1, b"\xcc") + b"\xcc", FUNCTION)
     # Below the stack there's nothing. Often there's just as much room as the function says it needs, and not a byte more. A function starts with the
     # stack pointer at 8 more than a multiple of 16.
     more = args[len(PASSED):]
@@ -325,16 +344,14 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
         os.pwrite(box, data, place)
     before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
     points = rest_before
-    if name in ANY_POINTS:
+    if name in ANY_POINTS or name.startswith("Float."):
         points = points[:POINTS] + random.randbytes(256) + points[POINTS + 256:]
         ptrace(SET_REST, pid, points)
     after = go(name, before)
     if after["pc"] != BACK + 1 or after["rsp"] != sp + 8 or any(after[r] != before[r] for r in THEIRS):
         sys.exit(f"{name} didn't come back the way it should.")
-    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or (now := rest(pid)) != points and not (name in ANY_POINTS and now[:POINTS] + now[POINTS + 256:] == points[:POINTS] + points[POINTS + 256:]):
+    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or not leaves_rest(name, points):
         sys.exit(f"{name} changed something else.")
-    if name in ANY_POINTS:
-        ptrace(SET_REST, pid, rest_before)
     # What it left on its own part of the stack is anybody's guess, and where the numbers were too. The rest is checked later.
     memory[at_][sp - stack - at_:sp - at_] = os.pread(box, stack, sp - stack)
     memory[at_][sp + 8 - at_:sp + 8 + 8 * len(more) - at_] = os.pread(box, 8 * len(more), sp + 8)

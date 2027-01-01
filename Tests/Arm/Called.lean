@@ -60,6 +60,7 @@ import Tests.Arm.Mutual
 import Tests.Arm.MutualMore
 import Tests.Arm.Ways
 import Tests.Arm.Places
+import Tests.Arm.Points
 import Tests.Arm.Circles
 import Tests.Arm.Algebra
 import Tests.Arm.Exprs

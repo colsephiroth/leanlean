@@ -1,4 +1,5 @@
 import LeanLean.Programs.Rows
+import LeanLean.Programs.Points
 import LeanLean.Programs.Heap.Code
 import LeanLean.Programs.Heap.Arm
 import LeanLean.Programs.Pool.Ready

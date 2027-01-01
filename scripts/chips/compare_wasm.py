@@ -20,10 +20,14 @@ import sys
 import tempfile
 import threading
 
+from others import same_numbers
+
 runs, fine, deep, loops, raw, limits = [], [], [], [], [], []
 for line in sys.stdin:
     kind, *parts = line.rstrip("\n").split(";")
-    if kind == "run":
+    if kind == "seed":
+        same_numbers(*parts)
+    elif kind == "run":
         what, code, args, pages, answers, boxes = parts
         boxes = [int(n) for n in boxes.split()]
         runs.append((what, code, args.split(), int(pages), answers if answers == "stop" else answers.split(), dict(zip(boxes[::2], boxes[1::2]))))

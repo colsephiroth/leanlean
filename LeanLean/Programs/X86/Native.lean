@@ -68,11 +68,13 @@ opaque boxesFromLinux (n : UInt64) : BaseIO UInt64
 /-- How C sees an argument, or an answer. For a normal Lean program that's all decided by the type.
 
 - `UInt64` is a `uint64_t`, and so is a `USize`, because this is only for a computer with 64 bits. A `UInt8`, a `Bool` and a name out of a few are a `uint8_t`, and they go in as a `uint64_t`, because the claims want zeros in front of them.
+- A `Float` is a `double`, and it goes in and comes out as its 64 bits: `lean_float_to_bits` and `lean_float_of_bits` are what Lean itself runs for `Float.toBits` and `Float.ofBits`.
 - A list or a value of your own type is a `lean_object*`: that's the word that stands for it in `leanLayout`. It has to be marked `@&`, because the code doesn't clean up. -/
 partial def seenByC (type : Expr) (borrowed : Bool) : MetaM (Option String) := do
   let type ← Meta.whnf type
   let some c := type.getAppFn.constName? | return none
   if c == ``UInt64 || c == ``USize then return some "uint64_t"
+  if c == ``Float then return some "double"
   if c == ``UInt8 || c == ``Bool || (← isChoice c) then return some "uint8_t"
   if ← isValueType type then return if borrowed then some "lean_object*" else none
   if let some i ← onlyField? c then return ← Meta.withLocalDeclD `x type fun x => do seenByC (← Meta.inferType (.proj c i x)) borrowed
@@ -237,22 +239,32 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
     Meta.forallTelescope claim fun all said => do
       let mut ys := all.toList
       let mut target := mkConst ``linux
-      unless trusts.isEmpty do
-        let real :: rest := ys | no
-        unless (← Meta.inferType real).isConstOf ``RealChip do no
-        ys := rest
+      let real? ← match ys with
+        | real :: _ => do if (← Meta.inferType real).isConstOf ``RealChip then pure (some real) else pure none
+        | _ => pure none
+      if let some real := real? then
+        ys := ys.drop 1
         target := mkApp (mkConst ``linuxOn) real
-        for c in trusts do
+      else unless trusts.isEmpty do no
+      let mut left := trusts.toList
+      repeat
+        let h :: rest := ys | break
+        let is ← Meta.inferType h
+        -- A `USize` has 64 bits in every program that this can be in, because the C compiler stops for any other kind of computer. Lean's logic leaves that open, so here the Lean that's running right now says what it has.
+        if is == usizeIsWide then
+          unless System.Platform.numBits == 64 do throwError "The claim is about a Lean where a `USize` has 64 bits, and here it has {System.Platform.numBits}."
+        -- Linux starts every program with the usual setting for numbers with a decimal point, and by the rules for calls, C puts it back before it calls anybody.
+        else if real?.any fun real => is == mkApp (mkConst ``RealChip.Points) real then pure ()
+        else
+          let c :: more := left | break
+          let some real := real? | no
           let some callee := x64.callee? (← getEnv) c | throwError "The claim trusts '{c}', and I don't know what that is."
-          let h :: rest := ys | no
           let does ← conditionAt real c callee.stack
-          unless ← agree (← Meta.inferType h) does do no
+          unless ← agree is does do no
           if let some by_ ← byHandIn? does |>.run' {} then throwError "What '{c}' should do is said with '{by_}', and somebody wrote that by hand. So I can't tell if the C could ever do it."
-          ys := rest
-      -- A `USize` has 64 bits in every program that this can be in, because the C compiler stops for any other kind of computer. Lean's logic leaves that open, so here the Lean that's running right now says what it has.
-      if let h :: rest := ys then if (← Meta.inferType h) == usizeIsWide then
-        unless System.Platform.numBits == 64 do throwError "The claim is about a Lean where a `USize` has 64 bits, and here it has {System.Platform.numBits}."
+          left := more
         ys := rest
+      unless left.isEmpty do no
       let count ← Meta.forallTelescope type fun xs _ => return xs.size
       let params := (ys.take count).toArray
       ys := ys.drop count
@@ -288,6 +300,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
       let is := match t? with
         | some (.const ``UInt64 _) | some (.const ``USize _) => "uint64_t"
         | some (.const ``UInt8 _) => "uint8_t"
+        | some (.const ``Float _) => "double"
         | some t => if [Compiler.LCNF.ImpureType.object, Compiler.LCNF.ImpureType.tobject, Compiler.LCNF.ImpureType.tagged].contains t then "lean_object*" else toString t
         | none => "nothing"
       unless is == c do throwError "Lean's compiler hands over {what} of '{name}' as '{is}', and the code is for '{c}'."
@@ -296,8 +309,11 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
     for c in trusts do
       unless trusting.contains c do
         throwError "This is right only if the C code of '{c}' does what it should, and nobody has proved that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
-    let types := ", ".intercalate (args.toList.map fun (_, c) => if c == "uint8_t" then "uint64_t" else c)
-    return (← asC s!"{answer} (*)({types})" code) ++ "(" ++ ", ".intercalate (args.toList.map fun (i, _) => s!"#{i + 1}") ++ ")"
+    let bits (c : String) := if c == "double" || c == "uint8_t" then "uint64_t" else c
+    let types := ", ".intercalate (args.toList.map fun (_, c) => bits c)
+    let given := args.toList.map fun (i, c) => if c == "double" then s!"lean_float_to_bits(#{i + 1})" else s!"#{i + 1}"
+    let call := (← asC s!"{if answer == "double" then bits answer else answer} (*)({types})" code) ++ "(" ++ ", ".intercalate given ++ ")"
+    return if answer == "double" then s!"lean_float_of_bits({call})" else call
   let named (n : Name) := mkIdentFrom f (`_root_ ++ n)
   let text := Syntax.mkStrLit c
   elabCommand (← `(@[extern $(mkIdent `c):ident inline $text:str] def $(named (name ++ `native)) : type_of% @$(named name) := @$(named name)))

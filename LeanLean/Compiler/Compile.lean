@@ -1018,10 +1018,11 @@ where
       unless e.isApp && (← isProjectionFn f) do return none
       return (← go e.appArg! more).map (s!"{·}_{f.getString!}")
 
-/-- What the claim takes for granted about a C function: it does what the Lean function of that name says. For `numBits`, it's that a `USize` has 64 bits, and that has nothing to do with the chip. -/
+/-- What the claim takes for granted about a C function: it does what the Lean function of that name says. For `numBits`, it's that a `USize` has 64 bits, and that has nothing to do with the chip. For `RealChip.Points`, it's the chip's usual setting for numbers with a decimal point. -/
 def conditionFor (b : Backend) (real? : Option Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   if f == sizeOfUSize then return usizeIsWide
-  let some real := real? | throwError "'{f}' is C, and this isn't about a real chip."
+  let some real := real? | throwError "'{f}' is about a real chip, and this isn't."
+  if f == usualPoints then return mkApp (mkConst f) real
   let info ← getConstInfo f
   forallTelescope info.type fun xs answer => onlyOurs do
     for (x, _) in ← realArgs xs do getReady (← inferType x)
@@ -1035,15 +1036,17 @@ def conditionFor (b : Backend) (real? : Option Expr) (f : Name) (stack : Nat) : 
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
 
 /-- What that condition is called in a claim. -/
-def conditionName (f : Name) : Name := if f == sizeOfUSize then `usize_is_64 else .mkSimple s!"trust_{f.getString!}"
+def conditionName (f : Name) : Name := if f == sizeOfUSize then `usize_is_64 else if f == usualPoints then `usual_points else .mkSimple s!"trust_{f.getString!}"
 
 /-- What a claim says in words, with its conditions in front. -/
 def claimWords (trusts : Array Name) (says : String) : String :=
-  let c := trusts.toList.filter (· != sizeOfUSize)
-  let ifs := (if c.isEmpty then [] else [s!"the C code of {", ".intercalate (c.map (s!"`{·}`"))} does what it should"]) ++ if trusts.contains sizeOfUSize then ["a `USize` has 64 bits"] else []
+  let c := trusts.toList.filter (!isSetting ·)
+  let ifs := (if c.isEmpty then [] else [s!"the C code of {", ".intercalate (c.map (s!"`{·}`"))} does what it should"]) ++ (if trusts.contains sizeOfUSize then ["a `USize` has 64 bits"] else []) ++
+    if trusts.contains usualPoints then ["the chip has its usual setting for numbers with a decimal point"] else []
   if ifs.isEmpty then says.capitalize else
     s!"IF {" and ".intercalate ifs}, then {says}" ++ (if c.isEmpty then "" else " Nobody has proved that condition about the C.") ++
-      if trusts.contains sizeOfUSize then " Lean says that a `USize` has as many bits as the computer's addresses, and its logic leaves open which computer that is." else ""
+      (if trusts.contains sizeOfUSize then " Lean says that a `USize` has as many bits as the computer's addresses, and its logic leaves open which computer that is." else "") ++
+      if trusts.contains usualPoints then " Linux starts every program with that setting." else ""
 
 /-- With the conditions for these. For C, the claim is about any real chip. -/
 def withTrust {m : Type → Type} [Monad m] [MonadControlT MetaM m] [MonadLiftT MetaM m] {α : Type} [Inhabited α] (b : Backend) (cs : Array (Name × Nat)) (k : Option Trust → m α) : m α := do
@@ -1168,7 +1171,7 @@ partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident :=
   if (backend.callee? (← getEnv) name).any (·.isC) then throwError "'{name}' is C. It has code already."
   unless info.value?.isSome do throwError "I can't look into '{name}'. If it's marked partial, nobody has proved that it ends. The claim about such a function comes with LeanLean.Compiler.Within, so import that, or all of LeanLean."
   let trusted ← trusting.mapM fun c => do
-    if c.getId == sizeOfUSize then return (sizeOfUSize, 0)
+    if isSetting c.getId then return (c.getId, 0)
     let c' ← realizeGlobalConstNoOverloadWithInfo c
     let some { isC := true, stack, .. } := backend.callee? (← getEnv) c' | throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
     return (c', stack)
@@ -1181,13 +1184,13 @@ where
     if ((parts.getState (← getEnv)).contains (name ++ backend.names)) then
       let (has, needs) := (((trust?.map (·.that)).getD #[]).map (·.1), ((backend.callee? (← getEnv) name).map (·.trusts)).getD #[])
       if let some c := needs.find? (!has.contains ·) then
-        if c == sizeOfUSize then nowTrusts.set needs; throw (.internal needsTrust)
+        if isSetting c then nowTrusts.set needs; throw (.internal needsTrust)
         if (← asked.get).any (·.may.contains c) then
           nowTrusts.modify (·.push c)
           throw (.internal needsTrust)
         throwError "'{name}' calls '{c}', or a function that it calls does. That's C, and nobody has proved what it does.\nTo use it anyway, say so: compile_def {name}{backend.after} trusting {MessageData.joinSep (needs.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
       if let some c := has.find? (!needs.contains ·) then
-        if (← asked.get).isSome || c == sizeOfUSize then
+        if (← asked.get).isSome || isSetting c then
           nowTrusts.set needs
           throw (.internal needsTrust)
         throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
@@ -1282,6 +1285,8 @@ where
           unless hyps.contains c do fits := fits.push c
     let named ← fits.zipIdx.mapM fun (c, i) => return (← nameFor c i, c)
     let lib? ← params.findM? fun x => return (← inferType x).isAppOf ``Lib
+    if lib?.isSome && trust?.any (·.that.any (·.1 == usualPoints)) then
+      throwError "So far a function that gets another function, or makes one, can't calculate with numbers with a decimal point. What only looks at their bits works, like -x, x.abs and x.isNaN."
     if lib?.isSome && (trust?.any (·.real?.isSome) || new?.isSome) then throwError "So far a function that gets another function can't call C, and it can't ask for memory itself."
     let (target, speaks) ← backend.proof trust? lib?
     withLocalDeclsDND named fun fitsAre => do
@@ -1353,12 +1358,16 @@ where
     let mut ks ← ms.mapM (readIt around trust? ms)
     let env ← getEnv
     let calls (c : Name) : Bool := ks.any (·.fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c))
-    -- How wide a `USize` is only stands in front of the claim if a proof needs it.
+    -- How wide a `USize` is and the chip's setting only stand in front of the claim if a proof needs them.
     let trust? := trust?.bind fun t =>
-      let that := t.that.filter fun (c, h) => c != sizeOfUSize || calls c || ks.any (·.ways.uses h)
+      let that := t.that.filter fun (c, h) => !isSetting c || calls c || ks.any (·.ways.uses h)
       if that.isEmpty then none else some { t with that }
+    -- Without the chip's setting, it may not have to be about a real chip at all.
+    if let some t := trust? then if t.real?.isSome && t.that.all (·.1 == sizeOfUSize) then
+      nowTrusts.set (t.that.map (·.1))
+      throw (.internal needsTrust)
     if let (some t, false) := (trust?, made) then
-      let calls (c : Name) : Bool := c == sizeOfUSize || calls c
+      let calls (c : Name) : Bool := isSetting c || calls c
       if (← asked.get).isSome && !t.that.all (calls ·.1) then
         nowTrusts.set ((t.that.map (·.1)).filter calls)
         throw (.internal needsTrust)
@@ -2001,13 +2010,18 @@ def conditionAt (real : Expr) (f : Name) (stack : Nat) : MetaM Expr :=
 /-- What `compile_def` does. -/
 def compile (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
   let _ : Size := ⟨backend.bits⟩
-  -- A function that needs to know how wide a `USize` is gets a condition for that, and nobody has to ask for it. If it's a part of another function, then whoever asked for that one starts again.
-  let before ← saveState
-  try compileAt backend f trusting catch e =>
-    let .internal id _ := e | throw e
-    unless id == needsTrust && (← asked.get).isNone && !trusting.any (·.getId == sizeOfUSize) do throw e
-    before.restore
-    compileAt backend f (#[mkIdent sizeOfUSize] ++ trusting)
+  -- A function that needs to know how wide a `USize` is, or the chip's setting for numbers with a decimal point, gets a condition for that, and nobody has to ask for it. If it's a part of another function, then whoever asked for that one starts again.
+  let rec go (settings : Array Name) : Nat → MetaM Unit
+    | 0 => throwError "I can't find out what '{f.getId}' goes by."
+    | more + 1 => do
+      let before ← saveState
+      nowTrusts.set settings
+      try compileAt backend f (settings.map mkIdent ++ trusting) catch e =>
+        let .internal id _ := e | throw e
+        unless id == needsTrust do throw e
+        before.restore
+        go ((← nowTrusts.get).filter isSetting) more
+  if (← asked.get).isSome || trusting.any (isSetting ·.getId) then compileAt backend f trusting else go #[] 4
   Costs.withCost backend.toComputer f (← realizeGlobalConstNoOverload f)
 
 /-- `compile_def f` turns the Lean function `f` into machine code for a 64-bit PC or server with Linux. It makes these things:

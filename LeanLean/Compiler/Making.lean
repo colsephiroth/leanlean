@@ -7264,6 +7264,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
   let hard {α : Type} : TermElabM α := tooDeep low
   -- It can go by a `USize` having 64 bits. But it can't call C so far, because nobody would say what that does.
   let trusts := trustsOf backend (← getEnv) low.name
+  if trusts.contains usualPoints then throwError "So far a new function can't calculate with numbers with a decimal point. What only looks at their bits works, like -x, x.abs and x.isNaN."
   if let some c := trusts.find? (· != sizeOfUSize) then throwError "So far a new function can't call C, and this one calls '{c}'."
   let _ : Size := ⟨backend.bits⟩
   controlAt MetaM fun run => onlyLib way <| run do

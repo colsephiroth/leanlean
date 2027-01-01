@@ -418,6 +418,7 @@ def usualNum (a : Num) : Num :=
   .two .xor (.two .mul (.two .shr (.two .add (.two .and a (.two .shr (.not (.lit 0)) (.lit 1))) (.two .shr (.not (.lit 0)) (.lit 12))) (.lit 63)) (.two .xor a (.two .shl (.lit 0x7ff80000) (.lit 32)))) a
 theorem usual_num {v : Word} (ha : a.eval xs gs = v) : (usualNum a).eval xs gs = (Point.fast ⟨v⟩).toBitVec := by
   simp only [usualNum, Num.eval, ha]; rfl
+theorem along_usual {α : Type} [Along α] {x : α} {n : UInt64} (is : plain x = Point.fast n) (ha : a.eval xs gs = n.toBitVec) : (usualNum a).eval xs gs = (plain x).toBitVec := by rw [usual_num ha, is]
 /-- What the function loaded are bits for this `Float`. Lean's own ones come out of them. -/
 theorem float_there {x : Float} {v : Word} (h : (Special.float.reads ⟨v⟩).toNat = (plain x).toNat) (ha : a.eval xs gs = v) : (usualNum a).eval xs gs = (plain x).toBitVec := by
   rw [← UInt64.toNat_inj.1 h, usual_num ha, ← Point.usual_fast]; rfl

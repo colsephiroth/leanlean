@@ -325,7 +325,7 @@ def deep (gets more high : Nat) (later : Bool) : Module :=
 def loop : Module := [⟨2, 0, 1, [.get 0, .const 0, .work .eq, .when, .get 1, .ret, .done, .get 0, .const 1, .work .sub, .get 1, .const 3, .work .add, .jump 0]⟩]
 
 def main : IO Unit := do
-  IO.setRandSeed 1
+  newNumbers
   for _ in [0:60] do tryOne
   -- All of the 4 GB that there can be. The very last box doesn't count for us, so nothing here ends right there.
   for i in [Instr.load, .loadWord, .store, .storeWord] do

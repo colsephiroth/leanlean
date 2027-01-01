@@ -109,6 +109,7 @@
    "goal": "Lean's source is ordinary Lean, and it won't get written again in an easier style for us. So each way of writing things that shows up in it has to work here.",
    "kids": [
     "numbers",
+    "points",
     "choices",
     "loops",
     "ends",
@@ -535,6 +536,87 @@
      "name": "any_right",
      "purpose": "The proof that those instructions give Lean's answer, zero included."
     }
+   ]
+  },
+  {
+   "id": "points",
+   "name": "Numbers with a decimal point",
+   "state": "built",
+   "does": "Add, subtract, multiply, divide, take the square root and compare for a `Float`, and turn whole numbers into one and back. The answer is Lean's, down to the last bit. It works on x86-64. What only looks at the bits, like `-x` or `x.isNaN`, works on Arm too.",
+   "why": "Such a number has only 64 bits, so nearly every step rounds. Lean says which number comes out each time, and so do our claims. How a chip rounds goes by a setting, so each claim says in front that it's the usual one.",
+   "goal": "Lean itself hardly calculates with these, but it reads and writes them, and plenty of ordinary programs use them.",
+   "gap": "`floor`, `sin` and printing. Calculating in a function that gets handed around, or in a whole program without Lean. And all of the calculating on Arm.",
+   "proof": [
+    {
+     "of": "LeanLean.X86.reckon_right",
+     "show": "The code for `+`, `-`, `*` and `/` gives the bits that Lean says, for all numbers, also for ∞ and for what isn't a number.",
+     "start": "The 64 bits of `x` in one register and those of `y` in another one, and a chip that has the usual setting for these numbers.",
+     "steps": [
+      {
+       "say": "Copy the bits to the registers for such numbers, and calculate.",
+       "why": "The description of the chip says what comes out: the same as in Lean, if it's a number.",
+       "code": "calculated op a b"
+      },
+      {
+       "say": "If it isn't a number, put Lean's own bits for that there.",
+       "why": "Many patterns of bits mean “not a number”. The chip makes one of them, and Lean only has one, and it's another one. So the code compares the answer with itself: only what isn't a number is different from itself.",
+       "code": "if NaN v then one else v",
+       "by": [
+        "LeanLean.X86.leansOwn_does"
+       ]
+      },
+      {
+       "say": "So the answer is right in each case.",
+       "why": "If `x` or `y` isn't a number, then what Lean says isn't one either. In all other cases the chip's bits are Lean's bits.",
+       "by": [
+        "LeanLean.X86.calculated_is",
+        "LeanLean.Point.lean_NaN"
+       ]
+      },
+      {
+       "say": "And the code does nothing else.",
+       "why": "It never touches memory and never jumps, and it leaves the registers alone that it has to keep.",
+       "by": [
+        "LeanLean.X86.figures_right"
+       ]
+      }
+     ]
+    }
+   ],
+   "on": [
+    "LeanLean/Programs/Points.lean",
+    "LeanLean/Runtime/Core/PointMath.lean"
+   ],
+   "tried": [
+    "Tests/Points.lean | def largerRoot",
+    "Tests/X86/Points.lean",
+    "Tests/X86/PointsClaims.lean",
+    "Tests/Arm/Points.lean",
+    "Tests/X86/NativePoints.lean"
+   ],
+   "defs": [
+    {
+     "lean": "LeanLean.X86.RealChip.Points",
+     "name": "RealChip.Points",
+     "purpose": "The one condition in a claim about a function that calculates with these numbers.",
+     "goal": "A chip can round in other ways too. Without the condition, a claim would be about those as well, and it would be false.",
+     "math": "usual(r) for every state r that a program can be in",
+     "english": "Whenever our code gets called, the chip has the usual setting: it rounds to the nearest number, it doesn't skip very small ones, and it doesn't stop at 0 / 0."
+    },
+    {
+     "lean": "LeanLean.Point.pack_unpack",
+     "name": "pack_unpack",
+     "purpose": "Says that Lean's own way to take such a number apart and to put it together again loses nothing.",
+     "goal": "Lean says what + does with a number that is taken apart, and the chip only has its 64 bits. So this is what connects the two, also for turning the sign around and for looking if two numbers are equal.",
+     "math": "pack(unpack(v)) = v, unless v isn't a number",
+     "english": "Take the 64 bits apart, put them together again, and it's the same 64 bits."
+    }
+   ],
+   "rests": [
+    "point-setting"
+   ],
+   "kids": [
+    "along-values"
    ]
   },
   {
@@ -1265,7 +1347,7 @@
    "does": "A value can have a `USize` or a `Float` in it. A function can load such a number, hand it on, put it in a new value, or use one that's written in the program. Lean puts every `USize` in front of all other numbers, and the code looks there.",
    "why": "If the code looked in the wrong place, it would get a wrong number, and nothing would warn about it.",
    "goal": "Many of the values that Lean's own compiler takes from function to function have a number like that in them somewhere. If one part can't be described, no function can look at any other part either.",
-   "gap": "No function can calculate with a `Float` yet. A `Float32` can only be handed on.",
+   "gap": "A `Float32` can only be handed on.",
    "proof": [
     {
      "of": "LeanLean.Point.usual_fast",
@@ -3395,6 +3477,23 @@
    "tried": [
     "Tests/Trusts.lean",
     "Tests/X86/MapsClaims.lean"
+   ]
+  },
+  {
+   "id": "point-setting",
+   "name": "The chip's setting for decimal numbers",
+   "state": "trusted",
+   "how": "A condition, not proved",
+   "does": "Whenever somebody calls our code, the chip rounds numbers with a decimal point to the nearest one, and doesn't skip the very small ones. Where a claim needs that, it says so in front: `real.Points`. Only functions that calculate with a `Float` need it.",
+   "why": "A chip can round in other ways too, and any code in the same program can ask it to. Lean only says what comes out with the usual setting.",
+   "goal": "Lean itself only measures time with these numbers. Ordinary programs calculate with them.",
+   "wrong": "For a call with another setting, the claim says nothing, and the answer could be rounded in another way than Lean says. Linux starts every program with the usual one. So that only happens if C in the same program changes it and doesn't put it back.",
+   "tested": "We tried five other settings on a real chip, and with each of them it does something else than our description. `#trusts` says for each function if its claim has this condition. Nothing looks at the setting while a program runs.",
+   "by": [
+    "real-chips"
+   ],
+   "tried": [
+    "Tests/X86/PointsClaims.lean"
    ]
   },
   {

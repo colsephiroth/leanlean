@@ -3,6 +3,7 @@ import LeanLean
 import Tests.Functions
 import Tests.Many
 import Tests.New
+import Tests.Points
 import Tests.Values
 import Tests.Handed
 import Tests.Rules
@@ -100,6 +101,8 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   let env ← getEnv
   if let some (_, why) := notCalledAt.find? fun (layout, _) => (addedTo? env f (· == layout)).isSome then return .out why
   if let some (_, why) := notCalled.find? (·.1.isPrefixOf f) then return .out why
+  -- `Float.toUInt64` and its relatives have the code of the steps that they come to.
+  if let .str g "steps" := (if f matches .str _ "arm" then f.getPrefix else f) then if env.contains (g ++ `code) then return .out s!"its code is the one of {g}, and that one runs"
   if !c.isC && !env.contains (mainOf env f ++ `compiled) then return .out "compile_def says no to it, and this is what it had until then"
   -- A loop, or a new function that somebody makes.
   if mainOf env f != f then return .inside
@@ -108,7 +111,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
   if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.components matches `Lean :: _ && f.components[1]?.any fun n => "mk".isPrefixOf n.toString) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
-  if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt] then return .inside
+  if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned] then return .inside
   if c.isC then return .called "code" none
   let claim := (← getConstInfo (f ++ `compiled)).type
   let kind ← forallTelescope claim fun xs said => do
@@ -183,14 +186,14 @@ elab "called_on " chip:ident : term => do
     rows := rows.push (← mkAppM ``Called.mk #[toExpr kind, toExpr (".".intercalate (short.map toString)), toExpr (plain.foldl (· ++ ·) .anonymous), mkConst (f ++ `code), block, stack])
   mkListLit (mkConst ``Called) rows.toList
 
-/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep`, `upTo` and `Many.goesDown` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
+/-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep`, `upTo`, `Many.goesDown` and `Points.steps` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def Called.stacks (c : Called) : String :=
   let small : List (List Nat) :=
     -- For one that nobody proved to end, the second number says how many calls there may be inside of each other.
     if (`Tests.Ending).isPrefixOf c.function then (List.range 24).flatMap fun m => (List.range 24).map fun n => [m, m + n + 2]
     -- And here it's the only one that matters: 0, 8, 16 and so on.
     else if (`Tests.Partly).isPrefixOf c.function || (`Tests.Mutual).isPrefixOf c.function then (List.range 24).map fun n => List.replicate 9 (8 * n)
-    else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo, ``Many.goesDown] then (List.range 100).map fun n => [n]
+    else if c.function ∈ [``sumTo, ``fib, ``factorial, ``deep, ``upTo, ``Many.goesDown, ``Points.steps] then (List.range 100).map fun n => [n]
     else if c.function = ``sumBoth then (List.range 100).flatMap fun m => (List.range 100).map fun n => [m, n]
     else if c.function ∈ [``Values.both, ``Values.longer] then (List.range 40).flatMap fun m => (List.range 40).map fun n => [m, n]
     else if c.kind = "value" then (List.range 40).map fun n => [n]
