@@ -50,7 +50,7 @@ def Role.isInside : Role → Bool
 /-- Numbers that come with Lean, and how many boxes they take. -/
 def sizeOfNumber : List (Name × Nat) := [(``UInt8, 1), (``Bool, 1), (``UInt16, 2), (``UInt32, 4), (``Char, 4), (``UInt64, 8)]
 
-/-- Numbers that nobody here can work with yet, but that can come along: `Machine/Along.lean` says how. They're 64 bits in a register too. -/
+/-- Numbers that Lean says nothing certain about: how many bits a `USize` has, and which ones a `Float` that isn't a number has. `Machine/Along.lean` says which bits stand for them. They're 64 bits in a register too. -/
 def alongTypes : List (Name × Special) := [(``USize, .usize), (``Float, .float)]
 
 /-- Types that Lean's compiler treats in a way of its own. What's written about them in Lean says nothing about what's in memory. -/
@@ -344,25 +344,23 @@ def fieldsLikeIt (ctor : Name) : MetaM (Array Nat) := do
       if let some found := found? then return found
     return #[]
 
-/-- Is this a type, or a type for each value of another one, like the `β : α → Type` of a tree map, where the key says what belongs to it? Then `k` gets a value for each of those, and the type for them. -/
-def typeIn? {α : Type} (x : Expr) (k : Array Expr → Expr → MetaM α) : MetaM (Option α) := do
-  forallTelescope (← inferType x) fun ks sort => do
-    unless sort == .sort 1 && (← ks.allM fun k => return (← inferType (← inferType k)) == .sort 1) do return none
-    some <$> k ks (x.beta ks)
+/-- Is this a type of values, or one for each of something, like the `β : α → Type` of a hash map whose values can have a type that depends on the key? -/
+def isFamily (p : Expr) : MetaM Bool := do
+  let type ← inferType p
+  return if type.isForall then type.getForallBody == .sort 1 else type == .sort 1
 
 /-- Say something about a type with all its parameters: `k` gets those, and the type. For every parameter that's a type, there's something known about what it's made of. -/
 def forType {α : Type} [Inhabited α] (info : InductiveVal) (us : List Level) (k : Array Expr → Array Expr → Expr → MetaM α) : MetaM α := do
   let type := info.type.instantiateLevelParams info.levelParams us
   forallBoundedTelescope type (some info.numParams) fun params result => do
     unless ← isDefEq result (.sort 1) do throwError "So far I can't describe values of type '{info.name}'."
-    let known ← params.filterMapM fun p => typeIn? p fun ks α => do mkForallFVars ks (← mkAppM ``MadeOf #[α])
-    withLocalDeclsD (known.map fun goal => (`made, .instImplicit, fun _ => return goal)) fun insts =>
+    let types ← params.filterM isFamily
+    withLocalDeclsD (← types.mapM fun p => return (`made, .instImplicit, fun _ => do forallTelescope (← inferType p) fun xs _ => do mkForallFVars xs (← mkAppM ``MadeOf #[mkAppN p xs]))) fun insts =>
       k params insts (mkAppN (mkConst info.name us) params)
 where withLocalDeclsD {β : Type} [Inhabited β] (ds : Array (Name × BinderInfo × (Array Expr → MetaM Expr))) (k : Array Expr → MetaM β) : MetaM β := withLocalDecls ds k
 
 /-- This type, with other names for types in it opened up. -/
-def withoutNames (type : Expr) : MetaM Expr := return mkAppN type.getAppFn (← type.getAppArgs.mapM fun a => do
-  return (← typeIn? a fun ks α => do if ks.isEmpty then whnf α else return (← mkLambdaFVars ks (← whnf α)).eta).getD a)
+def withoutNames (type : Expr) : MetaM Expr := return mkAppN type.getAppFn (← type.getAppArgs.mapM fun a => do if (← inferType a) == .sort 1 then whnf a else return a)
 
 /-- What the instance for an array inside another type says is the same as what the one for arrays says. The proof has the name of the instance with this behind it. -/
 def sameItems : Name := `_items
@@ -492,7 +490,7 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
   if info.numIndices > 0 || info.isUnsafe then return none
   unless (← inferType type) == .sort 1 do return none
   -- What's in it first.
-  for a in (← whnf type).getAppArgs do if let some none ← typeIn? a fun _ α => madeOf? α working then return none
+  for a in (← whnf type).getAppArgs do if ← isFamily a then unless ← inFamily a working do return none
   if let some i ← find then return some i
   -- What's in it can have another name too, and only without that Lean finds what's written down.
   let plain ← withoutNames type
@@ -500,6 +498,22 @@ partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Exp
   if (← lib?).isSome then anyLib do describe info (← whnf type).getAppFn.constLevels! (c :: working)
   else describe info (← whnf type).getAppFn.constLevels! (c :: working)
   find
+
+/-- Get ready for each type in here, like for `Nat` in `fun _ => Nat`. If it's another type for each `x`, then nobody knows which one it is when the program runs, and it's only something that somebody links to. -/
+partial def inFamily (a : Expr) (working : List Name) : MetaM Bool := do
+  unless (← inferType a).isForall do return (← madeOf? a working).isSome
+  forallTelescope (← inferType a) fun xs _ => do
+    let type := (mkAppN a xs).headBeta
+    unless xs.any (type.containsFVar ·.fvarId!) do return (← madeOf? type working).isSome
+    let goal ← mkForallFVars xs (← mkAppM ``MadeOf #[type])
+    if (← synthInstance? goal).isSome then return true
+    if goal.hasMVar || goal.hasFVar then return false
+    let write : MetaM Unit := do
+      let value ← withLocalDeclD `v type fun v => do mkLambdaFVars xs (mkApp2 (mkConst ``MadeOf.mk [0]) type (← mkLambdaFVars #[v] (← leftOut v)))
+      let value ← if let some lib ← lib? then mkLambdaFVars ((← inferType lib).getAppArgs.push lib) value else pure value
+      addInstance (← define (.mkSimple s!"_others_{hash goal}{if (← lib?).isSome then "_other" else ""}") (← inferType value) value) .global (if (← lib?).isSome then eval_prio high else eval_prio default)
+    if (← lib?).isSome then anyLib write else write
+    return true
 
 /-- What to say about a part that nobody can describe. -/
 partial def leftOut (x : Expr) : MetaM Expr := do
@@ -676,7 +690,7 @@ partial def getReady (type : Expr) : MetaM Unit := do
   let type ← whnf name
   let some c := type.getAppFn.constName? | return
   if ← numberReady name type then return
-  for a in type.getAppArgs do discard <| typeIn? a fun _ α => getReady α
+  for a in type.getAppArgs do if (← inferType a) == .sort 1 then getReady a
   unless (← isChoice c) || (← onlyField? c).isSome do return
   if (← synthInstance? (← mkAppM ``MadeOf #[type])).isNone then discard <| madeOf? type
   -- If a name in it hides from Lean what it is, as in the iterators that `map` makes, this type gets a line of its own.
@@ -704,11 +718,11 @@ def deepWith (parts : Array Expr) : MetaM Expr := do
 /-- How deep the values of a type are. If there's no `Deep` for it yet, this makes one. -/
 def deepOf? (type : Expr) : MetaM (Option Expr) := do
   unless ← isDefEq (← inferType type) (.sort 1) do return none
-  -- What a step of a loop gives back in `Id` is what's in there, and only without that name Lean finds what's written down.
-  let plain ← whnf type
-  let goal ← mkAppM ``Deep #[plain]
-  if let some i ← synthInstance? goal then return some i
-  let some c := plain.getAppFn.constName? | return none
+  let goal ← mkAppM ``Deep #[type]
+  -- A type can have a name that hides from Lean what it is, like the `DHashMap` inside a `HashMap`.
+  let find : MetaM (Option Expr) := do if let some i ← synthInstance? goal then return some i else synthInstance? (← mkAppM ``Deep #[← whnf type])
+  if let some i ← find then return some i
+  let some c := (← whnf type).getAppFn.constName? | return none
   let .inductInfo info ← getConstInfo c | return none
   if info.numIndices > 0 || info.isUnsafe then return none
   let nat := mkConst ``Nat
@@ -718,7 +732,7 @@ def deepOf? (type : Expr) : MetaM (Option Expr) := do
     for ((type, deep), j) in (← byCases info us params (fun _ _ => return nat) fun _ fields same _ _ => deepWith (fields.filterMap same)).zipIdx do
       let value ← mkLambdaFVars params (mkApp2 (mkConst ``Deep.mk) type deep)
       addInstance (← define (c ++ if j == 0 then `_deep else .mkSimple s!"_deep_{j}") (← inferType value) value) .global (eval_prio default)
-  synthInstance? goal
+  find
 
 /-- How deep a value is that one constructor makes, from how deep these fields of it are. `d` is the `Deep` of its type. Types can have each other in them, like a tree with a list of trees in it, and then the parts of the other
 types count too. -/
@@ -727,7 +741,8 @@ def deepNow (d : Expr) (fields : Array Expr) : MetaM Expr := do
   let parts ← fields.filterMapM fun x => do
     let type ← inferType x
     unless ← isDefEq (← inferType type) (.sort 1) do return none
-    let some i ← synthInstance? (← mkAppM ``Deep #[← whnf type]) | return none
+    -- In a loop that's written for any monad, the rest of a list can have the type `Id (List α)`.
+    let some i ← do if let some i ← synthInstance? (← mkAppM ``Deep #[type]) then pure (some i) else synthInstance? (← mkAppM ``Deep #[← whnf type]) | return none
     let some (.str c' _) := i.getAppFn.constName? | return none
     return if c == c' then some (mkApp3 (mkConst ``Deep.deep) type i x) else none
   deepWith parts

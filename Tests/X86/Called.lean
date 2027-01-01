@@ -46,6 +46,8 @@ import Tests.X86.ActingMore
 import Tests.X86.ActingInside
 import Tests.X86.Refs
 import Tests.X86.Steps
+import Tests.X86.Maps
+import Tests.X86.MapsInsert
 import Tests.X86.Inside
 import Tests.X86.Fresh
 import Tests.X86.FreshMore

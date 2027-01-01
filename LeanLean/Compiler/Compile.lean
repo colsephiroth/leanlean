@@ -641,6 +641,15 @@ partial def prove (w : Ways) (goal : Expr) (leaf : Leaf → MetaM Expr) (answers
     let b ← no.prove goal leaf (answers.push h')
     return mkApp4 (mkConst ``Classical.byCases) p goal (.lam `h p a .default) (.lam `h (not p) b .default)
 
+/-- Is this in any of the proofs? -/
+def uses (w : Ways) (x : Expr) : Bool := w.leaves.any fun l =>
+    mentions x l.account || mentions x l.value || l.same?.any (mentions x) || l.goes?.any (mentions x ·.1) || l.selves.any (fun s => mentions x s.less) ||
+    l.events.any (fun | .step _ act does kind => mentions x act || mentions x does || (match kind with | .call a n | .note a n => mentions x a || mentions x n | .load b | .loadWord b => mentions x b | _ => false)
+                      | .chose _ _ r => mentions x r) ||
+    match l.finish with
+      | .done answer _ _ _ _ whole? => answer.any (mentions x ·.2) || whole?.any (mentions x)
+      | .again _ gives _ _ _ _ _ _ => mentions x gives
+
 end Ways
 
 /-! ## How much of the stack does it need? -/
@@ -919,10 +928,15 @@ def measuresOf (f : Name) (us : List Level) (nested : Bool := false) : MetaM (Li
   let type := (← typeAt f).instantiateLevelParams info.levelParams us
   if let some (measure, _) := forLoop? (← getEnv) f then return [measure]
   if let some s := Structural.eqnInfoExt.find? (← getEnv) f then
-    return ← forallTelescope type fun xs _ => onlyOurs do
+    let measureFor (type : Expr) (last : Bool) : MetaM (Option Expr) := forallTelescope type fun xs _ => onlyOurs do
       let x := (← withSize f xs)[s.recArgPos]!
-      let some n ← sizeFor? x | throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
-      return [← mkLambdaFVars xs n]
+      if let some n ← sizeFor? x then return some (← mkLambdaFVars xs n)
+      if last then throwError "'{f}' calls itself with a smaller{indentExpr (← whnf (← inferType x))}\nSo far I need a number that gets smaller. You can say which one with termination_by."
+      return none
+    if !type.hasLevelParam then return (← measureFor type true).toList
+    if let some m ← measureFor type false then return [m]
+    -- A function for types in any universe does the same for ordinary types, and only those have values when a program runs.
+    return (← measureFor (type.instantiateLevelParams info.levelParams (info.levelParams.map fun _ => .zero)) true).toList
   forallTelescope type fun xs _ => onlyOurs do
     -- Lean keeps the measure in the function's definition.
     let mut e := ((info.value?.getD (mkConst f (info.levelParams.map .param))).instantiateLevelParams info.levelParams us).beta (← withSize f xs)
@@ -1006,8 +1020,10 @@ where
       unless e.isApp && (← isProjectionFn f) do return none
       return (← go e.appArg! more).map (s!"{·}_{f.getString!}")
 
-/-- What the claim takes for granted about a C function: it does what the Lean function of that name says. -/
-def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Expr := do
+/-- What the claim takes for granted about a C function: it does what the Lean function of that name says. For `numBits`, it's that a `USize` has 64 bits, and that has nothing to do with the chip. -/
+def conditionFor (b : Backend) (real? : Option Expr) (f : Name) (stack : Nat) : MetaM Expr := do
+  if f == sizeOfUSize then return usizeIsWide
+  let some real := real? | throwError "'{f}' is C, and this isn't about a real chip."
   let info ← getConstInfo f
   forallTelescope info.type fun xs answer => onlyOurs do
     for (x, _) in ← realArgs xs do getReady (← inferType x)
@@ -1019,6 +1035,26 @@ def conditionFor (b : Backend) (real : Expr) (f : Name) (stack : Nat) : MetaM Ex
     let named ← conditions.zipIdx.mapM fun (c, i) => return (← nameFor c i, c)
     let claim ← mkAppM ``Returns #[mkApp (mkConst b.onto) real, mkConst (f ++ b.names ++ `code), came, y, toExpr stack]
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
+
+/-- What that condition is called in a claim. -/
+def conditionName (f : Name) : Name := if f == sizeOfUSize then `usize_is_64 else .mkSimple s!"trust_{f.getString!}"
+
+/-- What a claim says in words, with its conditions in front. -/
+def claimWords (trusts : Array Name) (says : String) : String :=
+  let c := trusts.toList.filter (· != sizeOfUSize)
+  let ifs := (if c.isEmpty then [] else [s!"the C code of {", ".intercalate (c.map (s!"`{·}`"))} does what it should"]) ++ if trusts.contains sizeOfUSize then ["a `USize` has 64 bits"] else []
+  if ifs.isEmpty then says.capitalize else
+    s!"IF {" and ".intercalate ifs}, then {says}" ++ (if c.isEmpty then "" else " Nobody has proved that condition about the C.") ++
+      if trusts.contains sizeOfUSize then " Lean says that a `USize` has as many bits as the computer's addresses, and its logic leaves open which computer that is." else ""
+
+/-- With the conditions for these. For C, the claim is about any real chip. -/
+def withTrust {m : Type → Type} [Monad m] [MonadControlT MetaM m] [MonadLiftT MetaM m] {α : Type} [Inhabited α] (b : Backend) (cs : Array (Name × Nat)) (k : Option Trust → m α) : m α := do
+  if cs.isEmpty then return ← k none
+  withLocalDeclsD (if cs.all (·.1 == sizeOfUSize) then #[] else #[(`real, fun _ => pure (mkConst b.real))]) fun real => do
+    let conditions ← cs.mapM fun (c, stack) => return (conditionName c, ← conditionFor b real[0]? c stack)
+    withLocalDeclsDND conditions fun that => k (some { real? := real[0]?, that := (cs.map (·.1)).zip that })
+/-- All of those, in the order in which a claim has them. -/
+def Trust.all (t : Trust) : Array Expr := t.real?.toArray ++ t.that.map (·.2)
 
 def outOfRegisters {α : Type} (backend : Backend) (name : Name) : MetaM α := do
   throwError "'{name}' has too much to remember on the way. A part of that can go on the stack, but there's something in here that takes too many registers at once: there are only {backend.limits.room 0}, and \
@@ -1134,14 +1170,11 @@ partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident :=
   if (backend.callee? (← getEnv) name).any (·.isC) then throwError "'{name}' is C. It has code already."
   unless info.value?.isSome do throwError "I can't look into '{name}'. If it's marked partial, nobody has proved that it ends. The claim about such a function comes with LeanLean.Compiler.Within, so import that, or all of LeanLean."
   let trusted ← trusting.mapM fun c => do
+    if c.getId == sizeOfUSize then return (sizeOfUSize, 0)
     let c' ← realizeGlobalConstNoOverloadWithInfo c
     let some { isC := true, stack, .. } := backend.callee? (← getEnv) c' | throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
     return (c', stack)
-  if trusted.isEmpty then compileWith name none
-  else
-    withLocalDeclD `real (mkConst backend.real) fun real => do
-      let conditions ← trusted.mapM fun (c, stack) => return (Name.mkSimple s!"trust_{c.getString!}", ← conditionFor backend real c stack)
-      withLocalDeclsDND conditions fun that => compileWith name (some { real, that := (trusted.map (·.1)).zip that })
+  withTrust backend trusted fun trust? => compileWith name trust?
 where
   /-- `made` is for a function that the reader made. That one gets the same conditions as the one that it was made for, whether it needs them or not. -/
   compileWith (name : Name) (trust? : Option Trust) (made := false) : MetaM Unit := do
@@ -1150,16 +1183,17 @@ where
     if ((parts.getState (← getEnv)).contains (name ++ backend.names)) then
       let (has, needs) := (((trust?.map (·.that)).getD #[]).map (·.1), ((backend.callee? (← getEnv) name).map (·.trusts)).getD #[])
       if let some c := needs.find? (!has.contains ·) then
+        if c == sizeOfUSize then nowTrusts.set needs; throw (.internal needsTrust)
         if (← asked.get).any (·.may.contains c) then
           nowTrusts.modify (·.push c)
           throw (.internal needsTrust)
         throwError "'{name}' calls '{c}', or a function that it calls does. That's C, and nobody has proved what it does.\nTo use it anyway, say so: compile_def {name}{backend.after} trusting {MessageData.joinSep (needs.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
       if let some c := has.find? (!needs.contains ·) then
-        if (← asked.get).isSome then
+        if (← asked.get).isSome || c == sizeOfUSize then
           nowTrusts.set needs
           throw (.internal needsTrust)
         throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
-      return ← sayAll name (needs.toList.map fun c => s!"`{c}`")
+      return ← sayAll name needs
     -- A function that the reader makes stands on its own, so it's compiled with nothing around it but what's trusted.
     let around := (← getLCtx, ← getLocalInstances)
     let group ← togetherWith name
@@ -1250,7 +1284,7 @@ where
           unless hyps.contains c do fits := fits.push c
     let named ← fits.zipIdx.mapM fun (c, i) => return (← nameFor c i, c)
     let lib? ← params.findM? fun x => return (← inferType x).isAppOf ``Lib
-    if lib?.isSome && (trust?.isSome || new?.isSome) then throwError "So far a function that gets another function can't call C, and it can't ask for memory itself."
+    if lib?.isSome && (trust?.any (·.real?.isSome) || new?.isSome) then throwError "So far a function that gets another function can't call C, and it can't ask for memory itself."
     let (target, speaks) ← backend.proof trust? lib?
     withLocalDeclsDND named fun fitsAre => do
     withLocalDeclD `LeanLean.tidy (← mkForallFVars params answerType) fun tidy => do
@@ -1313,22 +1347,20 @@ where
       outOfRegisters backend m.name
     let (ways, frame) ← allocated
     -- Which conditions does it need? One that it only needs to keep that same condition going isn't needed.
-    let leaves := ways.leaves
-    let used (x : Expr) : Bool := leaves.any fun l =>
-      mentions x l.account || mentions x l.value || l.same?.any (mentions x) || l.goes?.any (mentions x ·.1) || l.selves.any (fun s => mentions x s.less) ||
-      l.events.any (fun | .step _ act does kind => mentions x act || mentions x does || (match kind with | .call a n => mentions x a || mentions x n | _ => false)
-                        | .chose _ _ r => mentions x r) ||
-      match l.finish with
-        | .done answer _ _ _ _ whole? => answer.any (mentions x ·.2) || whole?.any (mentions x)
-        | .again _ gives _ _ _ _ _ _ => mentions x gives
+    let used := ways.uses
     return { m with body, unfolds?, ways, frame, fns := (← shared.get).fns, need := m.fitsAre.zipIdx.map fun (x, i) => i < m.always || used x }
 
   /-- All the functions that call each other, one after the other: first what each of them does, then the proofs. Usually it's one function. -/
   together_ (around : LocalContext × LocalInstances) (trust? : Option Trust) (made : Bool) (asked_ : Name) (base : Array Expr) (ms : Array Member) : MetaM Unit := do
     let mut ks ← ms.mapM (readIt around trust? ms)
     let env ← getEnv
+    let calls (c : Name) : Bool := ks.any (·.fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c))
+    -- How wide a `USize` is only stands in front of the claim if a proof needs it.
+    let trust? := trust?.bind fun t =>
+      let that := t.that.filter fun (c, h) => c != sizeOfUSize || calls c || ks.any (·.ways.uses h)
+      if that.isEmpty then none else some { t with that }
     if let (some t, false) := (trust?, made) then
-      let calls (c : Name) : Bool := ks.any (·.fns.any fun f => f == c || (backend.callee? env f).any (·.trusts.contains c))
+      let calls (c : Name) : Bool := c == sizeOfUSize || calls c
       if (← asked.get).isSome && !t.that.all (calls ·.1) then
         nowTrusts.set ((t.that.map (·.1)).filter calls)
         throw (.internal needsTrust)
@@ -1357,8 +1389,7 @@ where
           ks := ks.set! i { k with need }
     try
       finish trust? base ks
-      let trusts := (trust?.map (·.that.toList.map fun (c, _) => s!"`{c}`")).getD []
-      sayAll asked_ trusts
+      sayAll asked_ ((trust?.map (·.that.map (·.1))).getD #[])
     catch e =>
       setEnv env
       throw e
@@ -1513,7 +1544,7 @@ where
     check name (code ++ `linked) (mkApp2 (mkConst (self ++ `linked)) whole (mkNatLit 0)) (← go 0 #[] {})
 
   /-- What's said to somebody who asks: the code of one function with everything that it needs, and the claim about it. -/
-  sayAll (name : Name) (trusts : List String) : MetaM Unit := do
+  sayAll (name : Name) (trusts : Array Name) : MetaM Unit := do
     let self := name ++ backend.names
     let (code, compiled, anywhere) := (self ++ `code, self ++ `compiled, self ++ `anywhere)
     join name self
@@ -1539,10 +1570,7 @@ where
         check name (self ++ `keeps) (← mkForallFVars hyps (← inferType keeps)) (← mkLambdaFVars hyps keeps)
         addDocStringCore (self ++ `keeps) s!"`{name}` gives back all the memory that it gets."
     addDocStringCore code s!"The {backend.name} machine code of `{name}`."
-    addDocStringCore compiled <| if trusts.isEmpty then
-        s!"The {backend.name} machine code of `{name}` always gives the same answer as `{name}`, and it's Safe."
-      else s!"IF the C code of {", ".intercalate trusts} does what it should, then the {backend.name} machine code of `{name}` always gives the same \
-        answer as `{name}`, and it's Safe. Nobody has proved that condition."
+    addDocStringCore compiled (claimWords trusts s!"the {backend.name} machine code of `{name}` always gives the same answer as `{name}`, and it's Safe.")
 
   /-- The code, and the proof that it's right. -/
   finish (trust? : Option Trust) (base : Array Expr) (ks : Array Taken) : MetaM Unit := do
@@ -1583,7 +1611,7 @@ where
       return needs.isEmpty || k.ways.leaves.all fun l => match l.finish with | .done _ _ _ _ _ whole? => whole?.isSome | .again .. => true
     let kept := ks.all (·.ways.leaves.all (·.keeps?.isSome))
     let claims ← (ks.zip stacks).mapM fun (k, s) => claimingOf k s clear kept
-    let conditions := (trust?.map fun t => #[t.real] ++ t.that.map (·.2)).getD #[]
+    let conditions := (trust?.map (·.all)).getD #[]
     -- By how big the measure is: if the claim holds for everything smaller, it holds.
     let statement (c : Claiming) (k : Expr) : MetaM Expr := do
       let params := c.known.params
@@ -1975,7 +2003,13 @@ def conditionAt (real : Expr) (f : Name) (stack : Nat) : MetaM Expr :=
 /-- What `compile_def` does. -/
 def compile (backend : Backend) (f : Ident) (trusting : Array Ident := #[]) : MetaM Unit := do
   let _ : Size := ⟨backend.bits⟩
-  compileAt backend f trusting
+  -- A function that needs to know how wide a `USize` is gets a condition for that, and nobody has to ask for it. If it's a part of another function, then whoever asked for that one starts again.
+  let before ← saveState
+  try compileAt backend f trusting catch e =>
+    let .internal id _ := e | throw e
+    unless id == needsTrust && (← asked.get).isNone && !trusting.any (·.getId == sizeOfUSize) do throw e
+    before.restore
+    compileAt backend f (#[mkIdent sizeOfUSize] ++ trusting)
   Costs.withCost backend.toComputer f (← realizeGlobalConstNoOverload f)
 
 /-- `compile_def f` turns the Lean function `f` into machine code for a 64-bit PC or server with Linux. It makes these things:

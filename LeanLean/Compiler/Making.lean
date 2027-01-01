@@ -5,6 +5,7 @@ import LeanLean.Runtime.RowWays
 import LeanLean.Runtime.BigText
 import LeanLean.Runtime.BigSteps
 import LeanLean.Runtime.Whole
+import LeanLean.Runtime.Maps
 import LeanLean.Compiler.Does
 
 /-! # Layer 5: functions that make values
@@ -648,6 +649,8 @@ where
   /-- Does it go from values to a value? -/
   plain (c : Name) : MetaM Bool := do
     let info ← getConstInfo c
+    -- That's only another way to look at what's in the register.
+    if c == ``USize.toNat then return false
     if (← getsCalled c) || !info.levelParams.isEmpty || !(info matches .defnInfo _) || (← isReducible c) || (← isInstance c) then return false
     forallTelescope info.type fun xs r => do
       let isData (t : Expr) : MetaM Bool := do
@@ -716,6 +719,7 @@ partial def plainLimit (e : Expr) : Expr := e.replace fun e =>
 /-- Prove something about numbers from what's been noted. -/
 partial def byNumbers? (p : Expr) (without : Array Expr := #[]) : MetaM (Option Expr) := do
   let p := plainLimit (← instantiateMVars p).headBeta
+  if let some h := usizeFits? p then return some h
   -- A part of a structure that's written out is that part.
   let env ← getEnv
   let part? (e : Expr) : Option Expr := match e with
@@ -1622,7 +1626,7 @@ def mattersFor (type : Expr) : MetaM Matters := do
 /-- Is it just a name or a small number? -/
 partial def isSmall (e : Expr) : Bool :=
   e.isFVar || e.isLit || e.isAppOfArity ``OfNat.ofNat 3 || e.isConst || (e.isAppOfArity ``UInt64.ofBitVec 1 && isSmall e.appArg!) ||
-    ((e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``UInt64.toNat 1 || e.isAppOfArity ``UInt8.toNat 1 || e.isAppOfArity ``Char.val 1 || shortTypes.any fun c => e.isAppOfArity (c ++ `toNat) 1) && isSmall e.appArg!)
+    ((e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``UInt64.toNat 1 || e.isAppOfArity ``UInt8.toNat 1 || e.isAppOfArity ``USize.toNat 1 || e.isAppOfArity ``Char.val 1 || shortTypes.any fun c => e.isAppOfArity (c ++ `toNat) 1) && isSmall e.appArg!)
 
 /-- Where is the thing that a `casesOn` or a recursor looks at? -/
 def majorOf? (f : Name) : MetaM (Option Nat) := do
@@ -1711,7 +1715,9 @@ def isPure (s : Now) (e : Expr) : Bool :=
 
 /-- Lean's compiler knows faster ways to do some things, with a proof that they're the same. -/
 def faster? (f : Name) : MetaM (Option Name) := do
-  if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus), (``Int.ediv, ``int_div), (``Int.emod, ``int_mod)].find? (·.1 == f) then return some thm
+  if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus), (``Int.ediv, ``int_div), (``Int.emod, ``int_mod),
+    (``Std.DHashMap.Internal.AssocList.erase, ``Maps.erase_eq), (``Std.DHashMap.Internal.AssocList.replace, ``Maps.replace_eq), (``Std.DHashMap.Internal.Raw₀.expandIfNecessary, ``Maps.expandIfNecessary_eq), 
+    (``Std.DHashMap.insert, ``Maps.insert_eq), (``Std.DHashMap.insertIfNew, ``Maps.insertIfNew_eq), (``Std.DHashMap.erase, ``Maps.remove_eq), (``Nat.nextPowerOfTwo, ``Maps.power_eq)].find? (·.1 == f) then return some thm
   let env ← getEnv
   let some entry := (Lean.Compiler.CSimp.ext.getState env).map.find? f | return none
   -- Some of them go by way of an array, and we don't have those yet.
@@ -1748,6 +1754,8 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   let args := e.getAppArgs
   if [``noted, ``twoBytes, ``fourBytes, ``OfNat.ofNat].contains c then return true
   if [``ite, ``dite, ``cond, ``Min.min, ``Max.max, ``min, ``max].contains c then return false
+  -- The number of lists for a hash map can get too big for a register, so it comes back as a value.
+  if [``Nat.nextPowerOfTwo, ``Maps.power, ``Maps.powerFrom].contains c then return false
   if let (``HSub.hSub, #[_, _, _, _, a, b]) := e.getAppFnArgs then if (← whnfR type).isConstOf ``Nat then
     unless (← byNumbers? (← mkAppM ``LE.le #[b, a])).isSome do return false
   let env ← getEnv
@@ -1768,9 +1776,19 @@ where
       let .const f _ := e.getAppFn | return false
       return [``ite, ``dite, ``cond].contains f || (← getMatcherInfo? f).isSome
 
+/-- Lean's own functions can have a small one that only they know, and Lean writes that out right there. `Std.HashMap` has one that says how many lists there should be: `capacity * 4 / 3`. What it says is clear only once it's written out. -/
+def withoutPrivate (e : Expr) : MetaM Expr := do
+  let env ← getEnv
+  let small (c : Name) : Bool := isPrivateName c && Lean.Compiler.hasInlineAttribute env c && (env.find? c).any fun i => i matches .defnInfo _ && i.type.getForallBody.isConstOf ``Nat
+  unless (e.find? fun | .const c _ => small c | _ => false).isSome do return e
+  Core.transform e (pre := fun x => do
+    let .const c _ := x.getAppFn | return .continue
+    if small c then if let some x' ← delta? x then return .visit x'.headBeta
+    return .continue)
+
 /-- What `e` is, once the structure that it's a field of is there. -/
 def opened (e : Expr) : MetaM Expr := do
-  let e ← withDefaults e.headBeta
+  let e ← withoutPrivate (← withDefaults e.headBeta)
   match e.getAppFn with
   | .proj .. =>
     let f ← headFirst e.getAppFn
@@ -2302,6 +2320,11 @@ def fieldIn? (s : Now) (e : Expr) : MetaM (Option Expr) := do
   return none
 
 
+/-- The number that the 64 bits of a `USize` say. -/
+def bitsSay (x : Expr) : Expr := mkApp (mkConst ``UInt64.toNat) (mkApp (mkConst ``USize.toUInt64) x)
+/-- It's the same number. -/
+def bitsSay_is (x : Expr) : MetaM Expr := mkExpectedTypeHint (mkApp (mkConst ``Along.usize_nat) x) (eqOf natType (mkApp (mkConst ``USize.toNat) x) (bitsSay x))
+
 mutual
 
 /-- Find the first thing that isn't worked out yet. `linked` says that somebody links to it, so a number has to go in a word that isn't an address, or in a box. -/
@@ -2433,6 +2456,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     return ← ready (.again (mkApp4 (mkConst ``applied) α β g (mkApp2 (mkConst ``Held.mk [0]) α args.back!)) none)
   let .const c us := f | throwError "I don't know how to work this out:{indentExpr e}"
   let env ← getEnv
+  -- Lean puts this one right here, and it only keeps it closed for its own proofs. The type of what comes out can speak of what goes in, like a place that's below the size of a hash map. So it's opened up before any of that gets another name.
+  if Lean.Compiler.hasInlineAttribute env c then if let some (e', same) ← unlocked? e then return ← ready (.again e' (some same))
   -- What decides this isn't about numbers, so it goes by what the function for that says.
   if [``ite, ``dite].contains c && args.size ≥ 5 then if ← asksOwn args[1]! then
     let same ← over args[5:] (mkApp5 (mkConst (if c == ``ite then ``ite_by else ``dite_by) us) args[0]! args[1]! args[2]! args[3]! args[4]!)
@@ -2642,8 +2667,8 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     if _ : info.numParams < args.size then
       if info.fromClass then
         let some e' ← (do if let some e' ← unfoldProjInst? e then return some e' else unfoldDefinition? e) | throwError "I can't look into this:{indentExpr e}"
-        -- It's an operation on numbers, and one of them is still in a box.
-        if native then if let some spot ← boxedIn s e args then return spot
+        -- It's an operation on numbers, and one of them is still in a box. A hash isn't one: that of a large number comes from its lowest word, so nobody has to ask if the number is small.
+        if native && c != ``Hashable.hash then if let some spot ← boxedIn s e args then return spot
         return ← ready (.again (← opened e') none)
       -- The number of a letter: that's nothing to take out, because a letter is that number.
       if native then if ← isNative (← inferType args[info.numParams]) then if let some spot ← boxedIn s e args then return spot
@@ -2698,7 +2723,9 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     | .done => if m == .native && !isSmall args[i]! then return { todo := .bind, e := args[i]!, fill := put, whole := false }
     | _ => return spot.inside put
   if ← getsCalled c then return ← ready .call
-  let some e' ← unfoldDefinition? e | cantLook c
+  let some e' ← unfoldDefinition? e |
+    let some (e', same) ← unlocked? e | cantLook c
+    return ← ready (.again (← opened e') (some same))
   ready (.again (← opened e') none)
 where
   /-- Is the `Bool` `x` true or false? From there on, `put x` is `put true` or `put false`. -/
@@ -2841,6 +2868,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     let n := 2 ^ 62
     let parts ← addOf (← mkAppM ``HMul.hMul #[mkNatLit (k / n), mkNatLit n]) (mkNatLit (k % n))
     return ← ready (.again parts (some (mkApp3 (mkConst ``Nat.eq_of_beq_eq_true) e parts rflTrue)))
+  -- As a value, a `USize` is the number that its 64 bits say. Those can be too many for a word.
+  if linked then if let (``USize.toNat, #[x]) := e.getAppFnArgs then unless ← isBelow e s.bits do return ← ready (.again (bitsSay x) (some (← bitsSay_is x)))
   let pure_ := isPure s e
   let bits := if linked || !pure_ then s.bits else 64
   if let some e' ← (match e.getAppFnArgs with
@@ -2890,6 +2919,8 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     let same := mkApp2 (mkConst thm) args[2]! args[3]!
     let some (_, _, e') := (← inferType same).eq? | throwError "no equation"
     return ← ready (.again e' (some same))
+  -- If it still has to be worked out, like for a `USize`, then it gets a register first.
+  if linked && pure_ then if let (``UInt64.toNat, #[x]) := e.getAppFnArgs then unless isSmall x || (← isBelow e s.bits) do return some { todo := .bind, e := x, fill := put 0, whole := false }
   -- Any number that's in a register, and it may be too big for a word.
   if linked && pure_ && isSmall e then unless ← isBelow e s.bits do return ← ready .row
   return none
@@ -3019,6 +3050,7 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
     match spot.todo with
     | .done => if isSmall x then ready .row else return some { todo := .bind, e := x, fill := put, whole := false }
     | _ => return some (spot.inside put)
+  | ``Nat.repr, #[.app (.const ``USize.toNat _) x] => ready (.again (mkApp f (bitsSay x)) (some (← mkCongrArg f (← bitsSay_is x))))
   | ``Nat.repr, #[n] =>
     if (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return ← generic
     ready (.again (mkApp (mkConst ``bigText) n) (some (mkApp (mkConst ``nat_repr) n)))
@@ -3285,7 +3317,8 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
   if e' != e then return { todo := .again e' none, e }
   -- Lean would also run what `b` calls. For an instance that's what it takes, but anything else is work for the program, like a loop, and `find` knows that better as it stands.
   -- An iterator, a piece of a string and a place in one only say where something is. Nobody has to make them just to ask for a part.
-  let says := (← whnfR (← inferType b)).getAppFn.constName?.any fun c => [`Std, `String].contains c.getRoot
+  -- A hash map isn't like that: it has things in it, and what makes one is work.
+  let says := (← whnfR (← inferType b)).getAppFn.constName?.any fun c => [`Std, `String].contains c.getRoot && ![`Std.DHashMap, `Std.HashMap, `Std.HashSet].any (·.isPrefixOf c)
   if says || (← mattersFor (← inferType b)) == .gone then
     let e' ← headFirst e
     if e' != e then return { todo := .again e' none, e }
@@ -3377,6 +3410,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
         continue
       let spot ← findIn s a (m == .linked && !(← isNative (← inferType a)))
       unless spot.todo matches .done do return spot.inside (there i)
+      -- A place in a hash map comes with a proof that it's in there. It's worked out once, before it's used for looking and for putting something back.
+      if a != args[i]! && !isSmall a then if (← whnfR (← inferType a)).isConstOf ``USize then return { todo := .bind, e := a, fill := there i, whole := false }
   -- Now Lean can say where it gets stuck.
   let stuck ← match ← withConfig (fun c => { c with zetaDelta := false }) (reduceMatcher? inner) with
     | .reduced e' => return { todo := .again (out e') none, e }
@@ -4721,6 +4756,15 @@ def binding (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
   if type'.isConstOf ``UInt64 then
     return ← naming `n wordType (mkApp (mkConst ``noted) (mkApp (mkConst ``UInt64.toBitVec) e)) fun c => do
       k (← s.swap type spot.fill e (mkApp (mkConst ``UInt64.ofBitVec) c) (some (mkApp (mkConst ``noted_u64) e)))
+  -- A `USize` is worked out as 64 bits, and then it has a name too.
+  if type'.isConstOf ``USize then
+    let bits ← plainOf e
+    return ← naming `n wordType (mkApp (mkConst ``noted) (mkApp (mkConst ``UInt64.toBitVec) bits)) fun c => do
+      let is ← mkAppM ``Along.named_is #[saying (← mkEq bits (mkApp (mkConst ``UInt64.ofBitVec) c)) (mkApp (mkConst ``noted_u64) bits)]
+      naming `i type (← mkEqRhs is) fun n => do
+        noting (← mkEq e n) (saying (← mkEq e n) is) fun is => do
+          let now ← s.swap type spot.fill e n (some is)
+          k { now with said := (e, n, is) :: s.said }
   unless type'.isConstOf ``Nat do return ← naming `n type e fun n => do
     noting (← mkEq e n) (saying (← mkEq e n) (← mkEqRefl e)) fun is => do
       let now ← s.swap type spot.fill e n (some is)
@@ -7068,10 +7112,10 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
   let trusts := trustsOf backend (← getEnv) low.name
   controlAt MetaM fun run => onlyLib way <| run do
   -- For each bit of C that it calls there's a condition, and then it's about any real chip.
-  withLocalDeclsD (if trusts.isEmpty then #[] else #[(`real, fun _ => pure (mkConst backend.real))]) fun real => do
-  withLocalDeclsDND (← trusts.mapM fun c => do
-    return (Name.mkSimple s!"trust_{c.getString!}", ← conditionFor backend real[0]! c (((backend.callee? (← getEnv) c).map (·.stack)).getD 0))) fun that => do
-  let named (part : Name) : Expr := let c := mkAppN (mkConst (low.name ++ backend.names ++ part)) (real ++ that); if low.lib then mkApp c libVar else c
+  let env ← getEnv
+  withTrust backend (trusts.map fun c => (c, ((backend.callee? env c).map (·.stack)).getD 0)) fun trust? => do
+  let that := (trust?.map (·.all)).getD #[]
+  let named (part : Name) : Expr := let c := mkAppN (mkConst (low.name ++ backend.names ++ part)) that; if low.lib then mkApp c libVar else c
   let proof := named `compiled
   lambdaTelescope (withNames what) fun xs v => onlyOurs do
     let (type, isNew, onRefs) ← answerOf_ v
@@ -7203,7 +7247,7 @@ partial def claiming (way : Way) (backend : Backend) (low : Low) (what : Expr) (
           let bare := bareGhosts claim
           let some value ← sameBare claim bare value | throwError "I can't say this in a simpler way:{indentExpr claim}"
           let claim := bare
-          let hyps := real ++ that ++ (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R₀, P, fine] ++ ending ++ small ++ kept ++ conditions
+          let hyps := that ++ (if low.lib then #[libVar] else #[]) ++ xs ++ #[desk] ++ words ++ home ++ spare ++ #[R₀, P, fine] ++ ending ++ small ++ kept ++ conditions
           let whole ← instantiateMVars (← mkLambdaFVars hyps value)
           let claim ← instantiateMVars (← mkForallFVars hyps claim)
           withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := compiled, levelParams := [], type := claim, value := whole }
@@ -7214,7 +7258,13 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
   if (← getEnv).contains (of `promise) then return
   claiming way backend low low.what (of `code) (of `claim)
   let hard {α : Type} : TermElabM α := tooDeep low
+  -- It can go by a `USize` having 64 bits. But it can't call C so far, because nobody would say what that does.
+  let trusts := trustsOf backend (← getEnv) low.name
+  if let some c := trusts.find? (· != sizeOfUSize) then throwError "So far a new function can't call C, and this one calls '{c}'."
+  let _ : Size := ⟨backend.bits⟩
   controlAt MetaM fun run => onlyLib way <| run do
+  withTrust backend (trusts.map (·, 0)) fun trust? => do
+  let that := (trust?.map (·.all)).getD #[]
   withLocalDeclD `a wordType fun a => do
   let goal ← closing.keptBy way low a
   let f ← low.new
@@ -7260,7 +7310,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
         pure (Sw.push (mkApp2 (mkConst ``Classical.choice [1]) void (← synthInstance (mkApp (mkConst ``Nonempty [1]) void))))
       let c ← mkAppM ``Prod.mk #[number, e]
       let small ← mkAppM ``Enough.small #[enough]
-      let mut h := mkAppN (mkConst (of `claim)) (#[libVar, c, ← mkAppM ``Held.mk #[x]] ++ Sw ++ #[desk, w, v] ++ (if low.spare then #[spare, others, P, fine] ++ ending ++ #[small] else #[consHolder (noteHolder spare) others, P, fine] ++ ending))
+      let mut h := mkAppN (mkConst (of `claim)) (that ++ #[libVar, c, ← mkAppM ``Held.mk #[x]] ++ Sw ++ #[desk, w, v] ++ (if low.spare then #[spare, others, P, fine] ++ ending ++ #[small] else #[consHolder (noteHolder spare) others, P, fine] ++ ending))
       if low.kept?.isSome then
         let .forallE _ d _ _ ← whnfR (← inferType h) | throwError "I didn't expect this type."
         let is ← mkAppM ``Eq.mpr #[← mkCongrArg (← withLocalDeclD `z wordType fun z => do mkLambdaFVars #[z] (mkApp2 (mkConst low.kept?.get!) libVar z)) (← mkAppM ``its_own #[a]), inner[0]!]
@@ -7279,7 +7329,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
       let q := p.beta #[stack]
       let (``Exists, #[_, p']) := q.getAppFnArgs | throwError "I didn't expect this claim."
       mkLambdaFVars xs (mkApp4 (mkConst ``Exists.intro [1]) natType p stack (mkApp4 (mkConst ``Exists.intro [1]) natType p' roomIs (saying (p'.beta #[roomIs]) proof)))
-    let hyps := #[libVar, a, there, low_] ++ inner ++ #[room]
+    let hyps := that ++ #[libVar, a, there, low_] ++ inner ++ #[room]
     let value ← instantiateMVars (← mkLambdaFVars hyps (mkApp start right))
     let type ← instantiateMVars (← mkForallFVars hyps goal)
     withOptions (Elab.async.set · false) <| addDecl <| .thmDecl { name := of `promise, levelParams := [], type, value }
@@ -8082,8 +8132,8 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   let own := after ++ `making ++ backend.names
   unless ((callees.getState (← getEnv)).find? own).isSome do modifyEnv (callees.addEntry · (own, { stack := 0, isC := false, trusts }))
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
-  addDocStringCore (after ++ `compiled) s!"The {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
-    were, and no cell gets lost, as `Makes` says."
+  addDocStringCore (after ++ `compiled) (claimWords trusts s!"the {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
+    were, and no cell gets lost, as `Makes` says.")
   Costs.withCost backend.toComputer f name other
 
 /-- A function can answer `Decidable p`: yes or no, with the proof. In a running program that's a `Bool`, as in Lean's own. So what gets compiled is `f.decided`, which gives that `Bool`, and its claim says that it's what `f` decides. For Arm it's `f.arm.decided`, so that two files can do this for two chips.
