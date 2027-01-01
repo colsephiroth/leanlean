@@ -38,6 +38,7 @@ import Tests.X86.Answers
 import Tests.X86.WhichWay
 import Tests.X86.Arrays
 import Tests.X86.ArrayLoops
+import Tests.X86.Sorting
 import Tests.X86.Texts
 import Tests.X86.Catching
 import Tests.X86.Handed

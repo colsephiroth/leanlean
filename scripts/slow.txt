@@ -35,6 +35,7 @@ Tests.Arm.Proofs
 Tests.Arm.Refs
 Tests.Arm.Settings
 Tests.Arm.SmallWords
+Tests.Arm.Sorting
 Tests.Arm.Steps
 Tests.Arm.Texts
 Tests.Arm.Whole
@@ -81,6 +82,7 @@ Tests.X86.Places
 Tests.X86.Proofs
 Tests.X86.Settings
 Tests.X86.SmallWords
+Tests.X86.Sorting
 Tests.X86.Steps
 Tests.X86.Texts
 Tests.X86.Whole

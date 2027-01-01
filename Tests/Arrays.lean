@@ -70,6 +70,11 @@ def sink (xs : Array Nat) (i : Nat) : Array Nat :=
 def sortFrom (xs : Array Nat) (n i : Nat) : Array Nat := if i < n then sortFrom (sink xs i) n (i + 1) else xs
 def sort (xs : Array Nat) : Array Nat := sortFrom xs xs.size 1
 
+/-- Lean's own `qsort`. -/
+def ranked (xs : Array Nat) : Array Nat := xs.qsort (· < ·)
+/-- Only from place `i` up to `j`, and the largest one first. -/
+def rankedPart (xs : Array UInt64) (i j : Nat) : Array UInt64 := xs.qsort (· > ·) i j
+
 /-! ## Arrays in other values, and the other way around -/
 
 /-- Put `x` in row `i`. -/

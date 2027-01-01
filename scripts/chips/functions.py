@@ -2539,6 +2539,8 @@ MAKES = {
     "after": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[i:], lambda xs, i: room_for(0) + pushes(max(len(xs) - i, 0)), None),
     "bump": ([ARRAY, "nat"], ARRAY, lambda xs, i: xs[:i] + [x + 1 for x in xs[i:]], lambda xs, i: room_for(len(xs)) * max(len(xs) - i, 0) + adds(xs[i:], 1), lambda xs, i: adds(xs[i:], 1)),
     "sort": ([ARRAY], ARRAY, sorted, lambda xs: room_for(len(xs)) * sum(x > y for i, x in enumerate(xs) for y in xs[i + 1:]), 0),
+    "ranked": ([ARRAY], ARRAY, sorted, lambda xs: sorting(xs, int.__lt__, 0, len(xs))[1], CONS),
+    "rankedPart": ([WORDS_ARRAY, "nat", "nat"], WORDS_ARRAY, lambda xs, i, j: part_sorted(xs, i, j), lambda xs, i, j: sorting(xs, int.__gt__, i, j)[1], CONS),
     "inRow": ([("array", ARRAY), "nat", "nat"], ("array", ARRAY), lambda t, i, x: t[:i] + [t[i] + [x]] + t[i + 1:] if i < len(t) else t,
               lambda t, i, x: room_for(len(t)) + max([room_for(len(r) + 1) for r in t], default=0), None),
     # Something may be missing here, and then it's what Lean has as the default. `check_defaults` compares this with what Lean's own code says.
@@ -2734,6 +2736,44 @@ def joins(first, *more):
         n += len(text.encode())
         out += text_room(n)
     return out
+
+
+def sorting(xs, comes_first, lo, hi):
+    """How much memory `qsort` may ask for from place `lo` up to `hi`, and how many calls there are inside of each other at most. Each time two things change places it can need a new array, and each round gives back a pair."""
+    xs, room, hi = xs[:], 0, min(hi, len(xs) - 1)
+
+    def trade(i, j):
+        nonlocal room
+        xs[i], xs[j] = xs[j], xs[i]
+        room += room_for(len(xs))
+
+    def sort(lo, hi):
+        nonlocal room
+        if lo >= hi:
+            return 1
+        for i, j in ((lo, (lo + hi) // 2), (lo, hi), (hi, (lo + hi) // 2)):
+            if comes_first(xs[j], xs[i]):
+                trade(i, j)
+        at_ = lo
+        for k in range(lo, hi):
+            if comes_first(xs[k], xs[hi]):
+                trade(at_, k)
+                at_ += 1
+        trade(at_, hi)
+        room += CONS
+        return max(1 + sort(lo, at_), sort(at_ + 1, hi)) if at_ < hi else 1
+
+    return sort(lo, hi), room
+
+
+def part_sorted(xs, i, j):
+    """From place `i` up to `j`, the largest one first. Everything else stays where it is."""
+    return xs[:i] + sorted(xs[i:j + 1], reverse=True) + xs[max(i, j + 1):]
+
+
+# Functions that look on the way how much of the stack is left, and how many calls of them there are inside of each other. Each one can take 256 boxes of it, and the last one wants 1280.
+LOOKS_AT_STACK = {"build": lambda xs, t: deep(functools.reduce(insert, xs, t)), "listed": lambda m: 0, "ranked": lambda xs: 2 + sorting(xs, int.__lt__, 0, len(xs))[0],
+                  "rankedPart": lambda xs, i, j: 2 + sorting(xs, int.__gt__, i, j)[0]}
 
 
 def exchange(xs, i, j):
@@ -3115,7 +3155,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] = "".join(random.choice("0123456789_" if random.random() < 0.3 else "0123456789") for _ in range(few()))
                 if name in ("Making.power", "Making.raised", "Making.shifted"):
                     xs[1] = random.randrange(8) if name != "Making.shifted" else random.choice([few(), 64, random.randrange(100)])
-                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow") or name.startswith("Making.Bang.") and gets[0][0] in ("array", "list") and random.random() < 0.9:
+                if name in ("Making.setAt", "Making.exchange", "Making.lookUp", "Making.bump", "Making.after", "Making.inRow", "Making.rankedPart") or name.startswith("Making.Bang.") and gets[0][0] in ("array", "list") and random.random() < 0.9:
                     # A place in the array, or one that's just behind it.
                     xs[1:] = [random.randrange(len(xs[0]) + 2) for _ in xs[1:]]
                 if name == "Making.farDown":
@@ -3288,7 +3328,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             if name.startswith(("Partly.", "Mutual.")):
                 m, n = 0, -(-INSIDE[name_[7:]](*xs) // 8)
             # These look at the note, to see how much of the stack is left.
-            spare = 3584 if name in ("Making.build", "Making.listed") else 0
+            spare = 3584 if name_ in LOOKS_AT_STACK else 0
             pool.put(BLOCKS + NOTE, spare.to_bytes(8, "little"))
             before = bytes(blocks_memory)
             w = call(name, max(stacks[24 * m + n], spare), code, BLOCKS, *map(pool.where, words))[0]
@@ -3313,8 +3353,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 caught += got != can[0] and got is not None
             elif w == 0:
                 ran_out += 1
-                # Each level of a tree can take 256 boxes of the stack, and the last one wants 1280.
-                if unused >= most and not (spare and deep(can) > 8):
+                if unused >= most and not (spare and LOOKS_AT_STACK[name_](*xs) > 8):
                     sys.exit(f"{name} said that memory ran out, and there was enough.")
             elif pool.read(gives, w) != can:
                 sys.exit(f"{name} gave a wrong answer.")

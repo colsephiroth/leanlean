@@ -6,6 +6,7 @@ import LeanLean.Runtime.Core.TextWays
 import LeanLean.Runtime.Core.MoreIters
 import LeanLean.Runtime.Core.PieceWays
 import LeanLean.Runtime.Alloc.RowFill
+import LeanLean.Runtime.Alloc.RowSort
 import LeanLean.Runtime.Alloc.IterFill
 import LeanLean.Runtime.Alloc.TextFill
 import LeanLean.Runtime.Alloc.BigText
@@ -119,7 +120,7 @@ def Doer.ran (d : Doer) (t S w : Expr) : Expr := match d.ε? with | none => mkAp
 def Doer.is (d : Doer) (t e : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) d.type (d.real t) e
 
 /-- Loops that are written another way here, with the proof that it's the same. -/
-def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.mapIdx, ``mapIdx_way), (``Array.insertIdx, ``insertIdx_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
+def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.mapIdx, ``mapIdx_way), (``Array.insertIdx, ``insertIdx_way), (``Array.qsort, ``qsort_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
   (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``Std.Legacy.Range.forIn', ``step_way), (``Std.Legacy.Range.forIn', ``step_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
   (``ForIn'.forIn', ``closed_dots), (``ForIn'.forIn', ``over_dots), (``ForIn'.forIn', ``over_closed_dots), (``ForIn'.forIn', ``up_dots), (``ForIn'.forIn', ``up_closed_dots),
