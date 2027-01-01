@@ -238,7 +238,7 @@ private def fromAnywhere (line : String) : List String :=
   let (what, all) := pieces line
   -- These read only 8 or 4 boxes, or they're fine with any address.
   let fine := ["sd", "ss", "sd2si", "ss2si", "sd2siq", "ss2siq", "sd2sil", "ss2sil", "si2sd", "si2ss", "si2sdq", "si2ssq", "si2sdl", "si2ssl"].any (fun e => what.endsWith e)
-    || ["movq", "movd", "movups", "movupd", "movdqu", "movhps", "movlps", "movhpd", "movlpd"].contains what
+    || ["movq", "movd", "movups", "movupd", "movdqu", "movhps", "movlps", "movhpd", "movlpd", "cvtdq2pd", "cvtps2pd"].contains what
   match all.reverse with
   | to :: froms =>
     match froms.find? (·.contains '(') with

@@ -587,6 +587,8 @@
     "LeanLean/Programs/Points.lean",
     "LeanLean/Runtime/Core/PointMath.lean",
     "LeanLean/Runtime/Alloc/PointText.lean",
+    "LeanLean/Programs/Pool/PointText.lean",
+    "LeanLean/Programs/Pool/PointTextArm.lean",
     "LeanLean/Compiler/LeansPoints.lean"
    ],
    "tried": [
