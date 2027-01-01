@@ -151,18 +151,19 @@ def written (e : Expr) : MetaM String := do
   let said ← withOptions (·.setBool `pp.proofs false) <| ppExpr e
   return " ".intercalate ((said.pretty 100000).split Char.isWhitespace |>.toStringList.filter (· ≠ ""))
 
-/-- What one way through a function comes to: so many boxes, so many blocks for an array, so many for a string, and so many for a number that's too big for a word. How big such a block has to be depends on what's in it. -/
+/-- What one way through a function comes to: so many boxes, so many blocks for an array, so many for a string, so many for a `ByteArray`, and so many for a number that's too big for a word. How big such a block has to be depends on what's in it. -/
 structure Sum where
   boxes  : Nat := 0
   blocks : Nat := 0
   texts  : Nat := 0
+  bytes  : Nat := 0
   numbers : Nat := 0
   deriving BEq, Inhabited
-def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks, max a.texts b.texts, max a.numbers b.numbers⟩
-def Sum.add (a b : Sum) : Sum := ⟨a.boxes + b.boxes, a.blocks + b.blocks, a.texts + b.texts, a.numbers + b.numbers⟩
+def Sum.most (a b : Sum) : Sum := ⟨max a.boxes b.boxes, max a.blocks b.blocks, max a.texts b.texts, max a.bytes b.bytes, max a.numbers b.numbers⟩
+def Sum.add (a b : Sum) : Sum := ⟨a.boxes + b.boxes, a.blocks + b.blocks, a.texts + b.texts, a.bytes + b.bytes, a.numbers + b.numbers⟩
 def Sum.words (s : Sum) : String :=
   let blocks (n : Nat) (one many : String) : List String := if n == 0 then [] else [if n == 1 then s!"a block for {one}" else s!"{n} blocks for {many}"]
-  match (if s.boxes == 0 then [] else [toString s.boxes]) ++ blocks s.blocks "an array" "arrays" ++ blocks s.texts "a string" "strings" ++ blocks s.numbers "a number, if it's too big for a word" "numbers that are too big for a word" with
+  match (if s.boxes == 0 then [] else [toString s.boxes]) ++ blocks s.blocks "an array" "arrays" ++ blocks s.texts "a string" "strings" ++ blocks s.bytes "a `ByteArray`" "`ByteArray`s" ++ blocks s.numbers "a number, if it's too big for a word" "numbers that are too big for a word" with
   | [] => "0"
   | [a] => a
   | [a, b] => s!"{a} and {b}"
@@ -223,6 +224,9 @@ where
       if let (some a, some k) := (a.nat? <|> a.rawNatLit?, k.nat? <|> k.rawNatLit?) then return [({ boxes := rowNeed a k }, false)]
       return [({ blocks := 1 }, false)]
     | .const ``textNeed _, _ => return [({ texts := 1 }, false)]
+    | .const ``bytesNeed _, #[a, k] =>
+      if let (some a, some k) := (a.nat? <|> a.rawNatLit?, k.nat? <|> k.rawNatLit?) then return [({ boxes := bytesNeed a k }, false)]
+      return [({ bytes := 1 }, false)]
     -- Is there enough of the stack left for a function that somebody handed over?
     | .const ``dite _, #[_, .app (.app (.app (.app (.const ``LE.le _) _) _) (.app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal 1280))) _)) _, _, a, _] => through self a
     | .const ``numberNeed _, #[limit, _, _, n, _] =>

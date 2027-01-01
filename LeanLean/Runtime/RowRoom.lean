@@ -17,6 +17,9 @@ def rowNeed (at_ k : Nat) : Nat := rowRoom (at_ + 8 * k)
 /-- How many boxes a string of `k` bytes needs, if it gets a block that's a power of 2. `at_` is where the bytes start, and `more` is how many come at the end. -/
 def textNeed (at_ more k : Nat) : Nat := rowRoom (at_ + (k + more))
 
+/-- How many boxes a new block for a `ByteArray` of `k` bytes can take. `at_` is where the bytes start. -/
+def bytesNeed (at_ k : Nat) : Nat := rowRoom (at_ + k)
+
 theorem rowRoom_is {n k : Nat} (k5 : 5 ≤ k) (le : n ≤ 2 ^ k) (least : ∀ j, 5 ≤ j → j < k → 2 ^ j < n) : rowRoom n = 2 ^ k := by
   have next {m : Nat} (h : n ≤ 2 ^ m) : n.nextPowerOfTwo ≤ 2 ^ m := (Nat.nextPowerOfTwo_eq_iff.1 rfl).2.2 _ h ⟨m, rfl⟩
   by_cases e : k = 5

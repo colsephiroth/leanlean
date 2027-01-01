@@ -366,9 +366,9 @@ def lib? : MetaM (Option Expr) := return ((← getLocalInstances).findRev? (·.c
 /-- Which descriptions leave something out, as far as anybody asked. -/
 initialize leaving : EnvExtension (NameMap Bool) ← registerEnvExtension (pure {})
 
-/-- Does this description say `other` about a part of the value? Then any word stands for that part, and nobody can hand it on. It's the same for a `ByteArray`: so far a function can only look at one. -/
+/-- Does this description say `other` about a part of the value? Then any word stands for that part, and nobody can hand it on. -/
 partial def leavesOut (inst : Expr) : MetaM Bool := inst.getUsedConstants.anyM fun c => do
-  if c == ``Made.other || c == ``Made.bytes then return true
+  if c == ``Made.other then return true
   if let some b := (leaving.getState (← getEnv)).find? c then return b
   let info ← getConstInfo c
   unless info.type.getForallBody.getAppFn.isConstOf ``MadeOf do return false

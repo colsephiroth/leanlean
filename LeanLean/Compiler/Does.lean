@@ -6,6 +6,7 @@ import LeanLean.Runtime.TextWays
 import LeanLean.Runtime.MoreIters
 import LeanLean.Runtime.PieceWays
 import LeanLean.Runtime.BigText
+import LeanLean.Runtime.BytesMade
 import LeanLean.Compiler.Compile
 
 /-! # `f.does`: what a function does with references
@@ -118,7 +119,7 @@ def Doer.is (d : Doer) (t e : Expr) : Expr := mkApp3 (mkConst ``Eq [1]) d.type (
 /-- Loops that are written another way here, with the proof that it's the same. -/
 def rowWays : List (Name × Name) := [(``Array.foldl, ``foldl_way), (``Array.foldr, ``foldr_way), (``Array.forIn', ``forIn_way), (``Array.any, ``any_way), (``Array.all, ``all_way), (``Array.map, ``map_way), (``Array.mapIdx, ``mapIdx_way), (``Array.filter, ``filter_way), (``Array.filterMap, ``filterMap_way),
   (``Array.toList, ``toList_way), (``List.toArray, ``toArray_way), (``Array.mk, ``toArray_way), (``Array.replicate, ``replicate_way), (``Array.range, ``range_way), (``Array.extract, ``extract_way), (``Array.reverse, ``reverse_way),
-  (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``Std.Legacy.Range.forIn', ``step_way), (``Std.Legacy.Range.forIn', ``step_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
+  (``ByteArray.forIn, ``byte_way), (``ByteArray.mk, ``bytes_of_array), (``Std.Legacy.Range.forIn', ``count_way), (``Std.Legacy.Range.forIn', ``count_way_in), (``Std.Legacy.Range.forIn', ``step_way), (``Std.Legacy.Range.forIn', ``step_way_in), (``ForIn'.forIn', ``dots_way), (``ForIn'.forIn', ``dots_way_in),
   (``ForIn'.forIn', ``closed_dots), (``ForIn'.forIn', ``over_dots), (``ForIn'.forIn', ``over_closed_dots), (``ForIn'.forIn', ``up_dots), (``ForIn'.forIn', ``up_closed_dots),
   (``List.forIn', ``each_way), (``Array.forIn', ``item_way), (``Std.Legacy.Range.forIn', ``number_way), (``Std.Legacy.Range.forIn', ``number_step_way), (``ForIn'.forIn', ``between_way),
   (``Std.IteratorLoop.forIn, ``letters_way), (``Std.IteratorLoop.forIn, ``closed_way), (``Std.IteratorLoop.forIn, ``open_way), (``Std.IteratorLoop.forIn, ``pieces_way), (``Std.IteratorLoop.forIn, ``cut_way), (``Std.IteratorLoop.forIn, ``part_way),

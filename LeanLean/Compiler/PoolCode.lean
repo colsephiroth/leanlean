@@ -3,6 +3,7 @@ import LeanLean.Runtime.Refs
 import LeanLean.Runtime.TextMade
 import LeanLean.Runtime.LetterMade
 import LeanLean.Runtime.LetterText
+import LeanLean.Runtime.Bytes
 import LeanLean.Runtime.BigMade
 import LeanLean.Runtime.BigBits
 import LeanLean.Runtime.BigInt
@@ -25,6 +26,8 @@ def natFunctions : List Name := [``LeanLean.take, ``LeanLean.back, ``LeanLean.sp
   ``LeanLean.copyWords, ``LeanLean.shareRow, ``LeanLean.newRow, ``LeanLean.ownArray,
   ``LeanLean.closeArray, ``LeanLean.noArray, ``LeanLean.emptyArray, ``LeanLean.getArray, ``LeanLean.pushArray, ``LeanLean.swapIn, ``LeanLean.setArray, ``LeanLean.popArray, ``LeanLean.swapLinks, ``LeanLean.swapArray,
   ``LeanLean.copyBytes, ``LeanLean.closeText, ``LeanLean.letGoBoth, ``LeanLean.ownText, ``LeanLean.sealText, ``LeanLean.pourText, ``LeanLean.appendText, ``LeanLean.putDigits, ``LeanLean.numberText, ``LeanLean.putLetter, ``LeanLean.oneText, ``LeanLean.sameBytesFrom, ``LeanLean.sameText, ``LeanLean.sixText, ``LeanLean.letterStarts, ``LeanLean.letterText, ``LeanLean.afterText,
+  ``LeanLean.moveBytes, ``LeanLean.roomBytes, ``LeanLean.copyPart, ``LeanLean.ownBytes, ``LeanLean.closeBytes, ``LeanLean.noBytes, ``LeanLean.emptyBytes, ``LeanLean.pushBytes, ``LeanLean.setBytes, ``LeanLean.pourBytes, ``LeanLean.appendBytes,
+  ``LeanLean.cutBytes, ``LeanLean.partBytes, ``LeanLean.textToBytes,
   ``LeanLean.countWords, ``LeanLean.readWord, ``LeanLean.closeBig, ``LeanLean.trimBig, ``LeanLean.smallBig, ``LeanLean.settleBig, ``LeanLean.finishBig, ``LeanLean.newBig, ``LeanLean.finishNat, ``LeanLean.addTurn, ``LeanLean.addFrom, ``LeanLean.subTurn, ``LeanLean.subFrom, ``LeanLean.orderFrom, ``LeanLean.orderNat, ``LeanLean.lessNat,
   ``LeanLean.sameNat, ``LeanLean.zerosFrom, ``LeanLean.rowTurn, ``LeanLean.rowFrom, ``LeanLean.mulFrom, ``LeanLean.noBig, ``LeanLean.endBig, ``LeanLean.wordNat, ``LeanLean.addInto, ``LeanLean.addBig, ``LeanLean.addNat, ``LeanLean.subInto, ``LeanLean.subBig,
   ``LeanLean.subNat, ``LeanLean.mulInto, ``LeanLean.mulBig, ``LeanLean.zeroNat, ``LeanLean.mulNat,
@@ -282,7 +285,7 @@ def cellFor (way : Way) (tag? : Option Nat) (kinds : List LeanLean.Kind) : MetaM
   return name
 
 /-- Functions that these use and that have nothing to do with a layout. -/
-def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf, ``LeanLean.powerFor, ``LeanLean.addWords, ``LeanLean.subWords, ``LeanLean.mulHigh, ``LeanLean.mulWords]
+def poolHelpers : List Name := [``LeanLean.slotFrom, ``LeanLean.slotWord, ``LeanLean.roomFrom, ``LeanLean.roomWord, ``LeanLean.biggerOf, ``LeanLean.smallerOf, ``LeanLean.powerFor, ``LeanLean.addWords, ``LeanLean.subWords, ``LeanLean.mulHigh, ``LeanLean.mulWords]
 
 /-- Make machine code for all of them. -/
 def compilePool (b : Backend) (c : Name) : MetaM Unit := withTheReader Core.Context ({ · with maxHeartbeats := 0 }) do

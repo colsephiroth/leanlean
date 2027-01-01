@@ -2,6 +2,7 @@ import LeanLean.Compiler.PoolCode
 import LeanLean.Compiler.LeansC
 import LeanLean.Runtime.RowMade
 import LeanLean.Runtime.RowWays
+import LeanLean.Runtime.BytesMade
 import LeanLean.Runtime.BigText
 import LeanLean.Runtime.BigSteps
 import LeanLean.Runtime.Whole
@@ -1609,7 +1610,7 @@ def mattersFor (type : Expr) : MetaM Matters := do
 
 /-- Is it just a name or a small number? -/
 partial def isSmall (e : Expr) : Bool :=
-  e.isFVar || e.isLit || e.isAppOfArity ``OfNat.ofNat 3 || e.isConst || (e.isAppOfArity ``UInt64.ofBitVec 1 && isSmall e.appArg!) ||
+  e.isFVar || e.isLit || e.isAppOfArity ``OfNat.ofNat 3 || (e.isConst && !e.isConstOf ``ByteArray.empty) || (e.isAppOfArity ``UInt64.ofBitVec 1 && isSmall e.appArg!) ||
     ((e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``UInt64.toNat 1 || e.isAppOfArity ``UInt8.toNat 1 || e.isAppOfArity ``Char.val 1 || shortTypes.any fun c => e.isAppOfArity (c ++ `toNat) 1) && isSmall e.appArg!)
 
 /-- Where is the thing that a `casesOn` or a recursor looks at? -/
@@ -1858,10 +1859,10 @@ partial def settled (s : Now) (a : Expr) : MetaM Bool := do
     if (← mattersFor (← inferType x)) == .gone then return true
     settled s x
 
-/-- Is this a step with an array or a string that needs a proof? -/
+/-- Is this a step with an array, a `ByteArray` or a string that needs a proof? -/
 def isRowStep (f : Name) (args : Array Expr) : MetaM Bool := do
-  if f == ``GetElem.getElem then return (← whnfR args[0]!).isAppOf ``Array
-  return [``Array.getInternal, ``Array.set, ``Array.swap, ``String.Pos.Raw.get', ``String.Pos.Raw.next', ``String.decodeChar].contains f
+  if f == ``GetElem.getElem then return [``Array, ``ByteArray].any (← whnfR args[0]!).isAppOf
+  return [``Array.getInternal, ``Array.set, ``Array.swap, ``ByteArray.get, ``ByteArray.set, ``String.Pos.Raw.get', ``String.Pos.Raw.next', ``String.decodeChar].contains f
 
 /-- One side of `if h : p then … else …`, without the `h`. Often only a function that asks for a rule needs that proof, and it's gone once that function is opened up. There's nothing if something
 else needs it. -/
@@ -2118,7 +2119,7 @@ where
     let e ← headFirst (← if ← isMatcherApp e then made e else pure e)
     if let .fvar x := e then if let some v ← x.getValue? then if (v.getAppFn.constName?.bind (← getEnv).find?) matches some (.ctorInfo _) then return v
     if [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HMod.hMod].any e.isAppOf then return mkAppN e.getAppFn (← e.getAppArgs.mapIdxM fun i a => if i ≥ 4 then plain a else pure a)
-    if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize then return e
+    if e.isAppOf ``OfNat.ofNat || e.isAppOf ``BitVec.toNat || e.isAppOf ``String.utf8ByteSize || e.isAppOf ``ByteArray.size then return e
     -- What's known about how long an array is says it this way.
     if e.isAppOfArity ``Array.size 2 && !(e.appArg!.isAppOf ``Array.mk) then return e
     if let .proj c i b := e then
@@ -2205,10 +2206,22 @@ def Now.smaller? (s : Now) (p : Expr) (without : Array Expr := #[]) : MetaM (Opt
   let found ← withLocalDeclsDND (twice.map fun (q, _) => (`same, q)) fun hs => do (← byNumbers? p'' without).mapM fun h => return mkAppN (← mkLambdaFVars hs h) (twice.map (·.2))
   return found.map fun h => mkApp4 (mkConst ``Eq.mpr [0]) p p' is (mkApp4 (mkConst ``Eq.mpr [0]) p' p'' is' h)
 
+/-- Is this the bytes of a string? Then this is the string. -/
+def spelledBy? : Expr → Option Expr
+  | .app (.const ``String.toByteArray _) t | .proj ``String 0 t => some t
+  | _ => none
+
 /-- `#[x, y, …]` as one `push` after the other. -/
 partial def pushes? (α l done : Expr) : Option Expr := match l.getAppFnArgs with
   | (``List.nil, _) => some done
   | (``List.cons, #[_, x, l]) => pushes? α l (mkApp3 (mkConst ``Array.push [0]) α done x)
+  | _ => none
+
+/-- The same for a `ByteArray`, like `⟨#[1, 2]⟩`. -/
+partial def bytePushes? (xs : Expr) (done : Expr := mkConst ``ByteArray.empty) : Option Expr := match xs.getAppFnArgs with
+  | (``List.nil, _) | (``Array.empty, _) | (``Array.emptyWithCapacity, _) | (``Array.mkEmpty, _) => some done
+  | (``List.cons, #[_, x, l]) => bytePushes? l (mkApp2 (mkConst ``ByteArray.push) done x)
+  | (``List.toArray, #[_, l]) | (``Array.mk, #[_, l]) => bytePushes? l done
   | _ => none
 
 /-- Does this put `x`, just as it is, into an array or another value? It's the body of a `let`, so `x` has no name in there. -/
@@ -2739,6 +2752,12 @@ partial def mayBeFar (s : Now) (t i : Expr) (bits : Nat) : MetaM Bool := do
   if ← isBelow i bits then return false
   return (← byNumbers? (← ltOf i (← mkAppM ``String.utf8ByteSize #[t]))).isNone
 
+/-- The same for the place `i` in the `ByteArray` `b`. Nobody has to ask that about where it ends. -/
+partial def mayBeFarIn (s : Now) (b i : Expr) : MetaM Bool := do
+  if i.isAppOf ``ByteArray.size || (isSmall i && !s.isValue i) then return false
+  if ← isBelow i 64 then return false
+  return (← byNumbers? (← ltOf i (mkApp (mkConst ``ByteArray.size) b))).isNone
+
 /-- Something with a `Nat` that may be too big for a register. There's nothing if it's small for sure, or if it's something else. -/
 partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) := do
   let ready (todo : Todo) : MetaM (Option Spot) := return some { todo, e }
@@ -2925,6 +2944,58 @@ partial def yesOrNo (s : Now) (e q inst : Expr) : MetaM Spot := do
   let some inst' ← unfoldDefinition? inst | cantLook c
   again (get q (← opened inst')) none
 
+/-- Something with a `ByteArray`. The bytes of a string are where the string is, so looking at them makes nothing new. -/
+partial def onBytes (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (Option Spot) := do
+  let f := e.getAppFn
+  let ready (todo : Todo) : MetaM (Option Spot) := return some { todo, e }
+  let again (is : Expr) : MetaM (Option Spot) := do
+    let some (_, _, e') := (← inferType is).eq? | throwError "no equation"
+    ready (.again e' (some is))
+  let less (i b : Expr) : MetaM Expr := ltOf i (mkApp (mkConst ``ByteArray.size) b)
+  -- The arguments in `places`, each with whether it's a value, and then the step itself. A number has to be in a register. If it's the place of a byte, then it's small.
+  let all (places : List (Nat × Bool)) (last : Todo) : MetaM (Option Spot) := do
+    for (i, linked) in places do
+      let a := args[i]!
+      let put (z : Expr) := mkAppN f (args.set! i z)
+      if !linked && c != ``bytesPart && s.isValue a && !s.sized.contains args[0]! && (← whnfR (← inferType a)).isConstOf ``Nat then
+        unless ← isBelow a s.bits do return ← ready (.short args[0]!)
+      let spot ← find s a linked
+      match spot.todo with
+      | .done => if !linked && !isSmall a then return some { todo := .bind, e := a, fill := put, whole := false }
+      | _ => return some (spot.inside put)
+    ready last
+  match c, args with
+  | ``ByteArray.size, #[b] =>
+    if let some t := spelledBy? b then return ← ready (.again (mkApp (mkConst ``String.utf8ByteSize) t) none)
+    all [(0, true)] .text
+  | ``ByteArray.get, #[b, i, h] =>
+    if let some t := spelledBy? b then
+      let p ← ltOf i (mkApp (mkConst ``String.utf8ByteSize) t)
+      return ← ready (.first p h fun h => do
+        let e' := mkApp2 (mkConst ``textByte) t i
+        return (e', saying (← mkEq e e') (mkApp3 (mkConst ``byteIn_eq) b i h)))
+    ready (.first (← less i b) h fun h => return (mkApp2 (mkConst ``byteIn) b i, mkApp3 (mkConst ``byteIn_eq) b i h))
+  | ``ByteArray.set, #[b, i, x, h] => ready (.first (← less i b) h fun h => return (mkApp3 (mkConst ``setByteAt) b i x, mkApp4 (mkConst ``setByteAt_eq) b i x h))
+  | ``ByteArray.get!, #[b, i] => again (mkApp2 (mkConst ``byte_or_default) b i)
+  | ``ByteArray.set!, #[b, i, x] => again (mkApp3 (mkConst ``set_or_same) b i x)
+  | ``byteIn, #[_, _] | ``textByte, #[_, _] => all [(0, true), (1, false)] .text
+  | ``ByteArray.empty, #[] => ready .row
+  | ``ByteArray.emptyWithCapacity, #[_] => ready (.again (mkConst ``ByteArray.empty) none)
+  | ``ByteArray.mk, #[xs] => match bytePushes? xs with
+    | some e' => ready (.again e' none)
+    | none => return none
+  | ``ByteArray.push, #[_, _] => all [(0, true), (1, false)] .row
+  | ``setByteAt, #[_, _, _] => all [(0, true), (1, false), (2, false)] .row
+  | ``ByteArray.append, #[_, _] => all [(0, true), (1, true)] .row
+  | ``ByteArray.copySlice, #[_, _, _, _, _, _] => again (mkAppN (mkConst ``slice_parts) args)
+  | ``ByteArray.extract, #[b, i, j] => ready (.again (mkApp3 (mkConst ``bytesPart) b i j) none)
+  | ``bytesPart, #[b, i, j] =>
+    if ← mayBeFarIn s b i then return ← again (mkApp3 (mkConst ``bytesPart_from) b i j)
+    if ← mayBeFarIn s b j then return ← again (mkApp3 (mkConst ``bytesPart_near) b i j)
+    all [(0, true), (1, false), (2, false)] .row
+  | ``String.toByteArray, #[_] => all [(0, true)] .row
+  | _, _ => return none
+
 /-- Something with an array. -/
 partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (Option Spot) := do
   let f := e.getAppFn
@@ -2932,6 +3003,7 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   -- The proof that a number is in range speaks of that number, so it has to go first.
   let noted (p h e' : Expr) (same : Name) (hs : Array Expr) : MetaM (Option Spot) := do ready (.first p h fun _ => return (e', ← mkAppM same hs))
   let less (i xs : Expr) : MetaM Expr := do mkAppM ``LT.lt #[i, ← mkAppM ``Array.size #[xs]]
+  if let some spot ← onBytes s e c args then return spot
   match c, args with
   | ``Array.size, #[α, xs] =>
     let spot ← find s xs true
@@ -3258,7 +3330,7 @@ partial def field (s : Now) (e b : Expr) (put : Expr → Expr) : MetaM Spot := d
   if says || (← mattersFor (← inferType b)) == .gone then
     let e' ← headFirst e
     if e' != e then return { todo := .again e' none, e }
-  if (← whnfR (← inferType b)).isConstOf ``String then throwError "So far I can't look at the bytes of a string one by one, only at its letters:{indentExpr e}"
+  if (← whnfR (← inferType b)).isConstOf ``String then if e.isProj then return { todo := .again (mkApp (mkConst ``String.toByteArray) b) none, e }
   let spot ← find s b true
   match spot.todo with
   | .done =>
@@ -3885,6 +3957,11 @@ def notingSizes (v now is : Expr) (k : MakeM Expr) : MakeM Expr := do
       let (r, h) := (← shorter? e).getD (e, mkApp2 (mkConst ``rfl [1]) natType e)
       let p := eqOf natType (← sizeOf v) r
       return ← noting p (saying p (← mkEqTrans (← mkCongrArg (← withLocalDeclD `z type fun z => do mkLambdaFVars #[z] (← sizeOf z)) is) h)) fun _ => k
+    if type.isConstOf ``ByteArray then
+      let sizeOf (e : Expr) : Expr := mkApp (mkConst ``ByteArray.size) e
+      let (r, h) := (← shorter? (sizeOf now)).getD (sizeOf now, mkApp2 (mkConst ``rfl [1]) natType (sizeOf now))
+      let p := eqOf natType (sizeOf v) r
+      return ← noting p (saying p (← mkEqTrans (mkApp6 (mkConst ``congrArg [1, 1]) type natType v now (mkConst ``ByteArray.size) is) h)) fun _ => k
     unless type.isAppOfArity ``List 1 do return ← k
     let lenOf (e : Expr) : MetaM Expr := mkAppM ``List.length #[e]
     let r ← if now.isAppOfArity ``List.cons 3 then mkAppM ``HAdd.hAdd #[← lenOf now.appArg!, mkNatLit 1]
@@ -5694,6 +5771,9 @@ def literal (way : Way) (e : Expr) : MetaM (Nat × List UInt8 × Nat) := do
 /-- A block for the text of a number that fits in a register. It has 20 digits at most, and what comes at the end is written as one word. -/
 def numberRoom (way : Way) : MetaM Nat := return 8 * (((← textAt way) + 28 + 7) / 8)
 
+/-- Where the bytes of a `ByteArray` start, in the words of the layout. -/
+def Way.bytesAt (way : Way) : Expr := mkApp (mkConst ``Rows.bytesAt) (mkApp (mkConst ``Layout.rows) way.layout)
+
 /-- Make the function that writes this literal. -/
 def textFor (way : Way) (e : Expr) : MetaM Name := do
   let .lit (.strVal t) := e | throwError "That's no string literal:{indentExpr e}"
@@ -5746,6 +5826,18 @@ def rowNeedFor (way : Way) (e : Expr) : MetaM (Option Expr) := do
   if e.isAppOf ``String.append then
     let bytes (s : Expr) : Expr := mkApp (mkConst ``String.utf8ByteSize) s
     return some (mkApp3 (mkConst ``textNeed) (mkNatLit (← textAt way)) (mkNatLit (← endsOf way.layout).length) (← addOf (bytes args[0]!) (bytes args[1]!)))
+  let many (b : Expr) : Expr := mkApp (mkConst ``ByteArray.size) b
+  let count? : Option (MetaM Expr) := match e.getAppFnArgs with
+    | (``ByteArray.empty, #[]) => some (pure (mkNatLit 0))
+    | (``ByteArray.push, #[b, _]) => some (addOf (many b) (mkNatLit 1))
+    | (``setByteAt, #[b, _, _]) => some (pure (many b))
+    | (``ByteArray.append, #[a, b]) => some (addOf (many a) (many b))
+    | (``bytesPart, #[b, i, j]) => some do mkAppM ``HSub.hSub #[← mkAppM ``Min.min #[j, many b], i]
+    | (``String.toByteArray, #[t]) => some (pure (mkApp (mkConst ``String.utf8ByteSize) t))
+    | _ => none
+  if let some count := count? then
+    let some at_ ← number? way.bytesAt | throwError "I can't work out where the bytes of a `ByteArray` are."
+    return some (mkApp2 (mkConst ``bytesNeed) at_ (← count))
   let some at_ ← number? (mkApp (mkConst ``Rows.linksAt) (mkApp (mkConst ``Layout.rows) way.layout)) | throwError "I can't work out where the links of an array are."
   let need (k : Expr) : Option Expr := some (mkApp2 (mkConst ``rowNeed) at_ k)
   let size (xs : Expr) : MetaM Expr := mkAppM ``Array.size #[xs]
@@ -5788,6 +5880,8 @@ def shortening (s : Now) (xs : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let some kn := s.knownFor xs | throwError "I don't know what this is:{indentExpr xs}"
   let some i := s.has.findIdx? (·.isFor xs) | throwError "I lost this value:{indentExpr xs}"
   let s ← s.front i
+  if (← whnfR kn.type).isConstOf ``ByteArray then
+    return ← noting (← below (mkApp (mkConst ``ByteArray.size) xs) 63) (← mkAppM ``many_small #[s.fine]) fun _ => k { s with sized := xs :: s.sized }
   let is ← itemwiseFor kn.type
   noting (← below (← mkAppM ``Array.size #[xs]) 61) (← mkAppM ``size_small #[is, s.fine]) fun _ => k { s with sized := xs :: s.sized }
 
@@ -5906,11 +6000,21 @@ def reading (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
     return ← calling (← poolFn ``sameText) #[m.desk, ← wordFor a, ← wordFor b, bytes a, bytes b, letters a, letters b, ← s.rest 0, s.P] pre fun r _ h => do
       naming `same (mkConst ``Bool) r fun x => do
         noting (← mkEq spot.e x) (← mkAppM ``same_got #[h]) fun is => do k (← s.swap (mkConst ``Bool) spot.fill spot.e x (some is))
+  if c == ``byteIn || c == ``textByte then
+    let (b, i) := (args[0]!, args[1]!)
+    let (iw, hi) ← rawNat i
+    let (size, place, can) := if c == ``byteIn then (``ByteArray.size, ``Rows.bytesAt, ``byteIn_can) else (``String.utf8ByteSize, ``Rows.textAt, ``textByte_can)
+    let less ← byNumbers (← ltOf i (mkApp (mkConst size) b))
+    let can ← mkAppM can #[s.fine, ← s.holding b, hi, less]
+    let u8 := mkConst ``UInt8
+    let x := mkAppN (mkConst ``Pool.getByte) #[s.P, ← mkAppM ``HAdd.hAdd #[← wordFor b, iw], mkApp (mkConst place) (mkApp (mkConst ``Layout.rows) m.way.layout), ghost u8 spot.e, can]
+    return ← naming `x u8 x fun x => do
+      noting (eqOf u8 spot.e x) (← mkAppM ``Pool.getByte_is #[can]) fun is => do k (← s.swap u8 spot.fill spot.e x (some is))
   let s ← there args[0]!
-  let (place, can, got, small) := if c == ``String.length then (``Rows.lettersAt, ``letters_can, ``letters_got, ``letters_small) else (``Rows.sizeAt, ``bytes_can, ``bytes_got, ``bytes_small)
+  let (place, can, got, small) := if c == ``ByteArray.size then (``Rows.sizeAt, ``many_can, ``many_got, ``many_small) else if c == ``String.length then (``Rows.lettersAt, ``letters_can, ``letters_got, ``letters_small) else (``Rows.sizeAt, ``bytes_can, ``bytes_got, ``bytes_small)
   let can ← mkAppM can #[s.fine]
   let w := mkAppN (mkConst ``Pool.get) #[mkNatLit 64, s.P, ← wordFor args[0]!, mkApp (mkConst place) (mkApp (mkConst ``Layout.rows) m.way.layout), can]
-  let w ← if c == ``String.length then pure w else mkAppM ``HSub.hSub #[w, wordIs (← endsOf m.way.layout).length]
+  let w ← if c == ``String.length || c == ``ByteArray.size then pure w else mkAppM ``HSub.hSub #[w, wordIs (← endsOf m.way.layout).length]
   naming `n wordType w fun n => do
     let n := mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) n
     noting (eqOf natType spot.e n) (← mkAppM got #[s.fine, can]) fun is => do
@@ -5983,17 +6087,19 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
             noting (← s.fineFor has) fine fun fine => do k (← (← { s with has, fine }.itself).swap type spot.fill e v none)
   let some need ← rowNeedFor m.way e | throwError "I don't know how much room this needs:{indentExpr e}"
   let (before, is') ← s.before need
-  let vs : List Expr := match c with | ``Array.empty => [] | ``Array.push => [args[1]!, args[2]!] | ``String.append => [args[0]!, args[1]!] | ``putAt => [args[1]!, args[3]!] | _ => [args[1]!]
+  let vs : List Expr := if [``Array.empty, ``ByteArray.empty].contains c then [] else if [``String.append, ``ByteArray.append].contains c then [args[0]!, args[1]!] else if c == ``Array.push then [args[1]!, args[2]!]
+    else if c == ``putAt then [args[1]!, args[3]!] else if [``ByteArray.push, ``setByteAt, ``bytesPart, ``String.toByteArray].contains c then [args[0]!] else [args[1]!]
   gathering s vs later fun s => do
     let made ← madeOfValue type e
     let l ← s.left
-    let is ← if type.isConstOf ``String then pure rflTrue else itemwiseFor type
+    let is ← if type.isConstOf ``String || type.isConstOf ``ByteArray then pure rflTrue else itemwiseFor type
     s.spending need before is' fun s n => do
       let count := vs.length
       let few (n : Nat) : MakeM Expr := do fewWith (s.has.drop count) m.tail (mkNatLit n)
       let more := #[ghost madeType made, ← s.rest count, ghost natType l, ghost natType need, s.P]
       let room := Now.le_refl (← addOf l need)
       let array (_ : Unit) : MetaM (Array Expr) := return #[ghost listType (← itemsOf args[1]!), ← wordFor args[1]!]
+      let bytes (b : Expr) : Expr := ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``allBytes) b)
       let item (x : Expr) : MetaM (Array Expr) := return #[ghost madeType (← madeOfValue (← inferType x) x), ← wordFor x]
       let (f, own, pre) ← show MakeM (Name × Array Expr × Expr) from match c with
         | ``Array.empty => return (``emptyArray, #[], ← mkAppM ``empty_pre #[is, s.fine, room])
@@ -6001,6 +6107,23 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         | ``String.append =>
           let text (v : Expr) : MetaM (Array Expr) := return #[ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) v), ghost natType (mkApp (mkConst ``String.length) v), ← wordFor v]
           return (``appendText, (← text args[0]!) ++ (← text args[1]!), ← mkAppM ``append_pre #[s.fine, room])
+        | ``ByteArray.empty => return (``emptyBytes, #[], ← mkAppM ``emptied_pre #[s.fine, room])
+        | ``ByteArray.push => return (``pushBytes, #[bytes args[0]!, ← wordFor args[0]!, args[1]!], ← mkAppM ``pushed_pre #[args[1]!, s.fine, room])
+        | ``setByteAt => do
+          let (i, x) := (args[1]!, args[2]!)
+          let (iw, hi) ← rawNat i
+          let less ← byNumbers (← ltOf i (mkApp (mkConst ``ByteArray.size) args[0]!))
+          return (``setBytes, #[bytes args[0]!, ← wordFor args[0]!, ghost natType i, iw, x], ← mkAppM ``put_pre #[x, s.fine, hi, less, room])
+        | ``ByteArray.append => return (``appendBytes, #[bytes args[0]!, ← wordFor args[0]!, bytes args[1]!, ← wordFor args[1]!], ← mkAppM ``joined_pre #[s.fine, room])
+        | ``bytesPart => do
+          let (iw, hi) ← rawNat args[1]!
+          let (jw, hj) ← rawNat args[2]!
+          let si ← byNumbers (← below args[1]! 64)
+          let sj ← byNumbers (← below args[2]! 64)
+          return (``partBytes, #[bytes args[0]!, ← wordFor args[0]!, ghost natType args[1]!, ghost natType args[2]!, iw, jw], ← mkAppM ``part_pre #[s.fine, hi, si, hj, sj, room])
+        | ``String.toByteArray => do
+          let t := args[0]!
+          return (``textToBytes, #[ghost (mkApp (mkConst ``List [0]) (mkConst ``UInt8)) (mkApp (mkConst ``textBytes) t), ghost natType (mkApp (mkConst ``String.length) t), ← wordFor t], ← mkAppM ``spelled_pre #[s.fine, room])
         | ``Array.pop => return (``popArray, ← array (), ← mkAppM ``pop_pre #[is, s.fine, room, ← few 1])
         | ``putAt => do
           let (iw, hi) ← rawNat args[2]!
@@ -6565,7 +6688,9 @@ partial def costing (s : Now) : MakeM Expr := do
     let n ← m.way.refRoom
     plus (mkNatLit n) rest
   | .size _ => do assuming (← below spot.e 61) (number spot.e true spot.fill)
-  | .short v => do assuming (← below (← mkAppM ``Array.size #[v]) 61) (costing { s with sized := v :: s.sized })
+  | .short v => do
+    let small ← if (← whnfR (← inferType v)).isConstOf ``ByteArray then below (mkApp (mkConst ``ByteArray.size) v) 63 else below (← mkAppM ``Array.size #[v]) 61
+    assuming small (costing { s with sized := v :: s.sized })
   | .text =>
     unless (← withoutId (← inferType spot.e)).isConstOf ``Nat do return ← number spot.e true spot.fill
     if let (``afterAt, #[t, i]) := spot.e.getAppFnArgs then

@@ -18,6 +18,8 @@ import LeanLean.Runtime.Text
 import LeanLean.Runtime.TextMore
 import LeanLean.Runtime.TextMade
 import LeanLean.Runtime.TextWays
+import LeanLean.Runtime.Bytes
+import LeanLean.Runtime.BytesMade
 import LeanLean.Runtime.LetterMade
 import LeanLean.Runtime.LetterText
 import LeanLean.Runtime.IterWays
