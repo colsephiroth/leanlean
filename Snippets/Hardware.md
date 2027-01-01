@@ -115,6 +115,15 @@ def Core.Can (usual : Bool) (c : Core) (i : Instr) : Prop := c.Able i ∨ usual 
 - **Math:** can(usual, c, i) means that c is able to run i, or that the setting is the usual one and i is about numbers with a point
 - **English:** if nobody knows the setting, these instructions have no meaning. `linux` says nothing about it, so no claim about `linux` can rest on them. In `linuxOn real`, `real.usual` says if it's the usual one.
 
+Such a register has 128 bits, and a `Float` only takes the lower 64. Our instructions don't look at the others. `movq` sets them to 0, and the rest leave them as they are. The description says that too, because C that our code calls can count on it:
+
+```lean
+def Core.clearUpper (c : Core) (d : Reg) : Core := { c with upper := fun q => if q = d then 0 else c.upper q }
+```
+
+- **Math:** upper[d ↦ 0]
+- **English:** the upper half of this register is 0 now, and all the other ones stay.
+
 ## Our Arm
 
 **The target is any 64-bit Arm core that follows Arm's own rules for calls (AAPCS64).** Nothing about it needs an operating system, and Linux on Arm follows the same rules, so the same bytes are right for both.

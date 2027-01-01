@@ -274,6 +274,10 @@ Tests.Ending.merge | 4652 | 320 | Tests.Ending.merge.room xs ys k ends: 24 for e
 Tests.Ending.merge.arm | 6036 | 384 | Tests.Ending.merge.arm.room xs ys k ends: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Ending.nextPrime | 9798 | 704 | Tests.Ending.nextPrime.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
 Tests.Ending.nextPrime.arm | 14480 | 1120 | Tests.Ending.nextPrime.arm.room n k ends: a block for a number, if it's too big for a word once, a block for a number, if it's too big for a word for each turn of `loop`, 3 blocks for numbers that are too big for a word for each turn of `loop_2` and 24 and 2 blocks for numbers that are too big for a word at its end
+Tests.Ending.outOfBoth | 4197 | 320 | Tests.Ending.outOfBoth.room n k ends: 0 for each turn of `loop` and 16 at its end, 0 for each turn of `loop_2` and 112 at its end
+Tests.Ending.outOfBoth.arm | 5244 | 384 | Tests.Ending.outOfBoth.arm.room n k ends: 0 for each turn of `loop` and 16 at its end, 0 for each turn of `loop_2` and 112 at its end
+Tests.Ending.outOfThree | 6533 | 320 | Tests.Ending.outOfThree.room n k ends: 0 for each turn of `loop` and 16 at its end, 0 for each turn of `loop_2` and 80 at its end, 0 for each turn of `loop_3` and 112 at its end
+Tests.Ending.outOfThree.arm | 10328 | 448 | Tests.Ending.outOfThree.arm.room n k ends: 0 for each turn of `loop` and 16 at its end, 0 for each turn of `loop_2` and 80 at its end, 0 for each turn of `loop_3` and 112 at its end
 Tests.Ending.path | 9826 | 624 | Tests.Ending.path.room n seen k ends: 24 and 3 blocks for numbers that are too big for a word for each turn of `path`
 Tests.Ending.path.arm | 14692 | 1024 | Tests.Ending.path.arm.room n seen k ends: 24 and 3 blocks for numbers that are too big for a word for each turn of `path`
 Tests.Ending.shrink | 8682 | 704 | Tests.Ending.shrink.room n xs k ends: a block for a number, if it's too big for a word for each turn of `loop`, 2 blocks for numbers that are too big for a word for each turn of `loopOver`
@@ -288,6 +292,8 @@ Tests.Ending.triangle | 151 | 64 | 0
 Tests.Ending.triangle.arm | 192 | 48 | 0
 Tests.Ending.turned | 7317 | 528 | Tests.Ending.turned.room xs k ends: a block for an array and 2 blocks for numbers that are too big for a word for each turn of `loop` and a block for a number, if it's too big for a word at its end
 Tests.Ending.turned.arm | 10504 | 832 | Tests.Ending.turned.arm.room xs k ends: a block for an array and 2 blocks for numbers that are too big for a word for each turn of `loop` and a block for a number, if it's too big for a word at its end
+Tests.Ending.untilInside | 3233 | 304 | Tests.Ending.untilInside.room n k ends: 0 for each turn of `loop`, 0 for each turn of `loop_2` and 72 at its end
+Tests.Ending.untilInside.arm | 3780 | 352 | Tests.Ending.untilInside.arm.room n k ends: 0 for each turn of `loop`, 0 for each turn of `loop_2` and 72 at its end
 Tests.Ending.waysOut | 308 | 32 | 0
 Tests.Ending.waysOut.arm | 260 | 32 | 0
 Tests.Exprs.bothData | 718 | 0 | 0

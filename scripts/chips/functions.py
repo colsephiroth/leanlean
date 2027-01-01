@@ -242,7 +242,7 @@ ON_NUMBERS |= {
 # C with small numbers, and what uses it. C may leave anything in the part of a register that a small number doesn't fill, so here all of the register counts.
 SIGNED = lambda x: (x % 256 ^ 128) - 128
 ON_NUMBERS |= {
-    "lowByte": ([A], lambda x: x % 2**8), "lowTwo": ([A], lambda x: x % 2**16), "lowFour": ([A], lambda x: x % 2**32), "atMost64": ([HALF] * 2, lambda x, y: x <= y),
+    "upperHalf": ([A], lambda x: 0), "lowByte": ([A], lambda x: x % 2**8), "lowTwo": ([A], lambda x: x % 2**16), "lowFour": ([A], lambda x: x % 2**32), "atMost64": ([HALF] * 2, lambda x, y: x <= y),
     "nextByte": ([BYTE], lambda x: (x + 1) % 256), "withSign": ([BYTE], SIGNED), "lowOnes": ([A], lambda x: x % 2**8 * 3 + x % 2**16 * 5 + x % 2**32 * 7),
     "smallOnes": ([A] * 2, lambda x, y: (x <= y) * 11 + (y + 1) % 256 * 13 + SIGNED(y))}
 # The ones whose names say what happens if the answer doesn't fit.
@@ -387,7 +387,7 @@ DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
-    "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
+    "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
 
@@ -2675,11 +2675,49 @@ def halvings(n):
     return n.bit_length() * (number_room(n, words_of(n)) + 16)
 
 
+def out_of_both(n):
+    s = 0
+    for i in range(n, 0, -1):
+        for j in range(i, 0, -1):
+            if j == 9:
+                return s
+            s += 1
+    return s
+
+
+def out_of_three(n):
+    s = 0
+    for i in range(n, 0, -1):
+        for j in range(i, 0, -1):
+            if j == 7:
+                break
+            k = j
+            while k > 1:
+                if k == 9:
+                    return s
+                k, s = k // 2, s + 1
+    return s
+
+
+def until_inside(n):
+    i = n | 1
+    while True:
+        j = i
+        while j > 3:
+            if j == 7:
+                return i
+            j //= 2
+        i += j
+
+
 # Functions that nobody proved to end. Each of these calls does.
 MAKES |= {
     "Ending.stepsBig": (["nat"], "nat", steps, lambda n: 200 * steps(n), None),
     "Ending.digits": (["nat"], ARRAY, lambda n: [int(d) for d in str(n)[::-1]] if n else [], lambda n: room_for(0) + pushes(len(str(n))) + 2 * halvings(n), None),
     "Ending.nextPrime": (["nat"], "nat", next_prime, lambda n: CONS + 16, None),
+    "Ending.outOfBoth": (["bare word"], "word", out_of_both, lambda n: 400, None),
+    "Ending.outOfThree": (["bare word"], "word", out_of_three, lambda n: 400, None),
+    "Ending.untilInside": (["bare word"], "word", until_inside, lambda n: 400, None),
     "Ending.allBelow": (["nat", ARRAY], ARRAY, all_below, lambda k, xs: room_for(0) + pushes(len(xs)) + sum(map(halvings, xs)), None),
     "Ending.turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
     "Ending.shrink": (["nat", ARRAY], "nat", shrink, lambda n, xs: 16 + 2 * adds(xs, 1), None),
@@ -3019,7 +3057,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                         xs[0][random.randrange(len(xs[0]))] = 0
                 if name.startswith("Ending."):
                     # These loops go on until something is small, and that shouldn't take thousands of turns.
-                    few_turns = {"stepsBig": 10**6, "nextPrime": 3000, "shrink": 300, "path": 20, "countDown": 60, "countIO": 60, "both": 10**6}
+                    few_turns = {"stepsBig": 10**6, "outOfBoth": 30, "outOfThree": 30, "untilInside": 1000, "nextPrime": 3000, "shrink": 300, "path": 20, "countDown": 60, "countIO": 60, "both": 10**6}
                     if name_[7:] in few_turns:
                         xs[0] = random.randrange(few_turns[name_[7:]])
                     if name_ == "Ending.firstUpTo":

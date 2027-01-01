@@ -159,6 +159,7 @@ Whoever merges a pull request does both parts, on a computer of our own. The che
 
 - **Always:** `lake build`. It goes over every proof.
 - **If the compiler, a description of a chip or a compiled function changes:** [the comparisons](scripts/README.md) for x86-64 and Arm, and `python3 -I scripts/corpus/corpus.py check` for the ordinary programs.
+- **If the demo or the compiler changes:** `lake build DemoChecks`. The normal build leaves Game of Life out, and this goes over its proofs.
 - **If the compiler as a program changes, or what makes whole programs:** `lake exe leanlean Demo/Program.lean --out /tmp/life`, then `/tmp/life > /tmp/film.txt`, and `gunzip -c site/film.txt.gz | cmp - /tmp/film.txt`. It has to show the same as the recording on the site.
 - **If the README, a chapter in `Snippets` or Lean that they show changes:** the snippets check, at the top of `scripts/Snippets.lean`.
 - **If a proof, a function or the words next to them change:** `lake exe explorer --project ..` in the folder `explorer`. It stops if the words [no longer fit](explorer/README.md#what-gets-checked-and-what-doesnt).
@@ -170,7 +171,7 @@ Whoever merges a pull request does both parts, on a computer of our own. The che
 python3 -I site/put.py
 ```
 
-It runs `lake build` first, and nothing goes online if that doesn't pass. When several merges come close together, once after the last one is enough.
+It runs `lake build` and `lake build DemoChecks` first, and nothing goes online if one of them doesn't pass. When several merges come close together, once after the last one is enough.
 
 ### Checks on GitHub
 

@@ -16,7 +16,7 @@ def memoryOf (code : List Byte) (memory : Nat) (other : Mem 64) : Mem 64 := fun 
 
 /-- One way to start a program that brings 16 boxes along. -/
 def started (code : List Byte) (r : Reg → Word) (replies : Nat → Reply) (other : Mem 64) : process.S :=
-  (⟨⟨r, codeAt, .unknown, fun _ => false, fun _ => 0⟩, replies, false⟩, memoryOf code 16 other)
+  (⟨⟨r, codeAt, .unknown, fun _ => false, fun _ => 0, fun _ => 0⟩, replies, false⟩, memoryOf code 16 other)
 
 def imageOf (code : List Byte) : Image := ⟨codeAt, [⟨BitVec.ofNat 64 fileAt, file code 16, false⟩, ⟨BitVec.ofNat 64 memoryAt, List.replicate 16 0, true⟩]⟩
 

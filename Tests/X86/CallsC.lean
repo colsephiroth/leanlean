@@ -593,6 +593,43 @@ theorem negative_is_right (x : UInt64) : Returns (linuxOn knowsNeg) negative.cod
 theorem minusOne_with_everything_proved (x : UInt64) : Returns (linuxOn knowsNeg) minusOne.code x (minusOne x) 32 :=
   minusOne.compiled knowsNeg negative_is_right x
 
+/-! C can also count on something that no code of ours looks at. A register for numbers with a point has 128 bits, and `movq` clears the upper 64. Our description once left those alone. Then this C didn't keep its promise
+there, though it's right on every chip, and a claim that trusts it would have said nothing. -/
+
+/-- The upper half of a register that just got `x`. That's 0. -/
+@[noinline] def upperHalf (_ : UInt64) : UInt64 := 0
+c_code upperHalf stack 0 := "
+  typedef uint64_t two __attribute__((vector_size(16)));
+  uint64_t upperHalf(uint64_t x) {
+    two v = {x, 0};
+    __asm__(\"punpckhqdq %0, %0\" : \"+x\"(v));
+    return v[0];
+  }"
+
+/-- A chip that knows one instruction more: `punpckhqdq xmm0, xmm0` copies the upper half of `xmm0` to the lower one. -/
+def knowsUpper : RealChip where
+  Rest := Unit
+  ready _ := True
+  usual _ := false
+  step := fun ((c, r), m) => if m c.pc = 0x66 ∧ m (c.pc + 1) = 0x0f ∧ m (c.pc + 2) = 0x6d ∧ m (c.pc + 3) = 0xc0 then some (({ c.setPoint 0 (c.upper 0) with pc := c.pc + 4 }, r), m) else none
+  reads := fun ((c, _), _) a => row c.pc 4 a
+  writes _ _ := False
+  notes := by
+    rintro ⟨⟨c, r⟩, m⟩ t a st h
+    dsimp only at st
+    split at st <;> cases st; exact .inl h
+
+/-- `n` steps on a real chip. -/
+def runsOn (real : RealChip) : Nat → real.chip.S → real.chip.S
+  | 0, s => s
+  | n + 1, s => match real.chip.step s with
+    | some (t, _) => runsOn real n t
+    | none => s
+
+/-- All the upper halves have a 7 in them when it gets called, and it comes back with 0. -/
+example : let t := runsOn knowsUpper 4 (({ (tryReal upperHalf.code).1 with upper := fun _ => 7 }, ()), (tryReal upperHalf.code).2)
+    t.1.1.pc = 100 ∧ t.1.1.r rax = 0 := by decide +kernel
+
 /-- What's proved for our own description holds on every real chip, with no condition. So a proved function can sit next to C. -/
 theorem nineTimes_on_every_chip (real : RealChip) (x : UInt64) : Returns (linuxOn real) nineTimes.code x (nineTimes x) 32 :=
   on_real real (nineTimes_compiled x)
