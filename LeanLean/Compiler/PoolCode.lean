@@ -126,6 +126,8 @@ def fillIn (c : Name) : MetaM Unit := do
     let loops ← callsItself f
     let value ← if loops then pure whole else short <$> writtenOut (info.value!.beta head)
     addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .regular 0, safety := .safe }
+    -- Nobody has to look into it to compile a call of it, and looking is slow.
+    setIrreducibleAttribute name
     let .ok env := Compiler.setInlineAttribute (← getEnv) name .noinline | throwError "'{name}' can't be marked."
     setEnv env
     if loops then

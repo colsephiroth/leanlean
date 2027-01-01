@@ -743,12 +743,12 @@ def hinted (type h : Expr) : Expr := mkApp2 (mkConst ``id [0]) type h
 def shortTypes : List Name := [``UInt16, ``UInt32, ``Char]
 
 /-- Everything like `x.toNat` in there, for such an `x`. If one is in another one, it's the outer one. The same thing can be in there many times over, so it remembers where it has been. -/
-def plainNumbers (found : Array Expr) (e : Expr) : Array Expr := ((go e).run (found, {})).run.2.1
+def plainNumbers (found : Array Expr) (e : Expr) (kinds : List Name := shortTypes) : Array Expr := ((go e).run (found, {})).run.2.1
 where
   go (e : Expr) : StateT (Array Expr × ExprSet) Id Unit := do
     if (← get).2.contains e then return
     modify fun (found, been) => (found, been.insert e)
-    if shortTypes.any (fun c => e.isAppOfArity (c ++ `toNat) 1) && !e.hasLooseBVars then
+    if kinds.any (fun c => e.isAppOfArity (c ++ `toNat) 1) && !e.hasLooseBVars then
       modify fun (found, been) => (if found.contains e then found else found.push e, been)
     else match e with
       | .app f a => go f; go a

@@ -562,10 +562,10 @@ where
   note (a b : Expr) (thm : Name) : StateM (List (Expr × Expr × Name)) Unit := do
     unless a.hasLooseBVars || b.hasLooseBVars || (b.nat? <|> b.rawNatLit?).isSome || (← get).any (fun (a', b', t) => a' == a && b' == b && t == thm) do modify ((a, b, thm) :: ·)
 
-/-- How big the letters and the smaller numbers in `e` can get, with the proofs. -/
-def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e).toList.map fun n =>
+/-- How big the letters, the bytes and the other smaller numbers in `e` can get, with the proofs. -/
+def plainSizes (e : Expr) : List (Expr × Expr) := (plainNumbers #[] e (``UInt8 :: shortTypes)).toList.map fun n =>
   let c := n.appFn!.constName!.getPrefix
-  let most := if c == ``UInt16 then 65536 else 4294967296
+  let most := if c == ``UInt8 then 256 else if c == ``UInt16 then 65536 else 4294967296
   (mkApp4 (mkConst ``LT.lt [0]) (mkConst ``Nat) (mkConst ``instLTNat) n (mkNatLit most), mkApp (mkConst (if c == ``Char then ``char_small else c ++ `toNat_lt)) n.appArg!)
 
 /-- Do this without looking at what those are, or at where a word came from. -/
@@ -3555,7 +3555,7 @@ partial def askedBefore (p : Expr) : MetaM Bool := do
 
 /-- A question about numbers. -/
 partial def asking (s : Now) (e p inst : Expr) (put : Expr → Expr → Expr) (yes no : Expr → MetaM (Expr × Option Expr)) : MetaM Spot := do
-  if p.getAppFn.isLambda then return ← asking s e p.headBeta inst put yes no
+  if p.getAppFn.isLambda || inst.getAppFn.isLambda then return ← asking s e p.headBeta inst.headBeta put yes no
   let plain ← plainly p
   if plain != p then
     -- What decides it has to speak of the same numbers. For a `BitVec` it still speaks of the `BitVec`s.
@@ -5875,13 +5875,17 @@ def numberStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := 
       let pre ← mkAppM ``And.intro #[s.fine, Now.le_refl (← addOf l need)]
       calling (← poolFn f) (own ++ #[← s.rest vs.length, ghost natType l, ghost natType need, s.P]) pre fun r _ h => s.receives spot l n (s.has.drop vs.length) r h k
 
-/-- Note that this array isn't too long to count its items. -/
+/-- How many bytes something of this type has, and why that's less than 2⁶³. -/
+def bytesOf? (type : Expr) : Option (Name × Name) :=
+  if type.isConstOf ``ByteArray then some (``ByteArray.size, ``many_small) else if type.isConstOf ``String then some (``String.utf8ByteSize, ``bytes_small) else none
+
+/-- Note that this array, or this row of bytes, isn't too long to count what's in it. -/
 def shortening (s : Now) (xs : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
   let some kn := s.knownFor xs | throwError "I don't know what this is:{indentExpr xs}"
   let some i := s.has.findIdx? (·.isFor xs) | throwError "I lost this value:{indentExpr xs}"
   let s ← s.front i
-  if (← whnfR kn.type).isConstOf ``ByteArray then
-    return ← noting (← below (mkApp (mkConst ``ByteArray.size) xs) 63) (← mkAppM ``many_small #[s.fine]) fun _ => k { s with sized := xs :: s.sized }
+  if let some (size, small) := bytesOf? (← whnfR kn.type) then
+    return ← noting (← below (mkApp (mkConst size) xs) 63) (← mkAppM small #[s.fine]) fun _ => k { s with sized := xs :: s.sized }
   let is ← itemwiseFor kn.type
   noting (← below (← mkAppM ``Array.size #[xs]) 61) (← mkAppM ``size_small #[is, s.fine]) fun _ => k { s with sized := xs :: s.sized }
 
@@ -6118,8 +6122,9 @@ def rowStep (s : Now) (spot : Spot) (k : Now → MakeM Expr) : MakeM Expr := do
         | ``bytesPart => do
           let (iw, hi) ← rawNat args[1]!
           let (jw, hj) ← rawNat args[2]!
-          let si ← byNumbers (← below args[1]! 64)
-          let sj ← byNumbers (← below args[2]! 64)
+          let fits (i : Expr) : MetaM Expr := do if let some x := i.app1? ``UInt64.toNat then return mkApp (mkConst ``UInt64.toNat_lt) x else byNumbers (← below i 64)
+          let si ← fits args[1]!
+          let sj ← fits args[2]!
           return (``partBytes, #[bytes args[0]!, ← wordFor args[0]!, ghost natType args[1]!, ghost natType args[2]!, iw, jw], ← mkAppM ``part_pre #[s.fine, hi, si, hj, sj, room])
         | ``String.toByteArray => do
           let t := args[0]!
@@ -6689,7 +6694,7 @@ partial def costing (s : Now) : MakeM Expr := do
     plus (mkNatLit n) rest
   | .size _ => do assuming (← below spot.e 61) (number spot.e true spot.fill)
   | .short v => do
-    let small ← if (← whnfR (← inferType v)).isConstOf ``ByteArray then below (mkApp (mkConst ``ByteArray.size) v) 63 else below (← mkAppM ``Array.size #[v]) 61
+    let small ← if let some (size, _) := bytesOf? (← whnfR (← inferType v)) then below (mkApp (mkConst size) v) 63 else below (← mkAppM ``Array.size #[v]) 61
     assuming small (costing { s with sized := v :: s.sized })
   | .text =>
     unless (← withoutId (← inferType spot.e)).isConstOf ``Nat do return ← number spot.e true spot.fill
