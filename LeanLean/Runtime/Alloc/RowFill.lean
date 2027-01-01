@@ -34,6 +34,10 @@ termination_by n - i
 def turnAround (xs : Array α) (i : Nat) : Array α := if h : 2 * i + 1 < xs.size then turnAround (xs.swap i (xs.size - 1 - i)) (i + 1) else xs
 termination_by xs.size - i
 
+/-- What's at place `j` goes down to place `i`, one place at a time, and each one that it passes goes up by one. -/
+def sinkTo (i : Nat) (xs : Array α) (j : Nat) : Array α := if h : i < j ∧ j < xs.size then sinkTo i (xs.swap (j - 1) j) (j - 1) else xs
+termination_by j
+
 /-- Places `i` up to `j` of `xs`, behind `ys`. -/
 def pushPart (xs : Array α) (i j : Nat) (ys : Array α) : Array α := if h : i < j ∧ i < xs.size then pushPart xs (i + 1) j (ys.push xs[i]) else ys
 termination_by j - i
@@ -77,6 +81,12 @@ theorem pushPart_is (xs : Array α) (i j : Nat) (ys : Array α) : pushPart xs i 
     have : xs.extract i j = #[] := by apply Array.toList_inj.1; simp [List.extract_eq_take_drop]; omega
     simp [this]
 
+theorem sinkTo_is (i : Nat) (xs : Array α) (j : Nat) (from_ : i ≤ j) (h : j < xs.size) (k : Nat) :
+    (sinkTo i xs j)[k]? = if k < i then xs[k]? else if k = i then xs[j]? else if k ≤ j then xs[k - 1]? else xs[k]? := by
+  fun_induction sinkTo i xs j with
+  | case1 xs j g ih => rw [ih (by omega) (by simp; omega)]; simp only [Array.getElem?_swap]; grind
+  | case2 xs j g => grind
+
 theorem turnAround_is (xs : Array α) (i : Nat) (j : Fin xs.size) (e : j.val = xs.size - 1 - i) : Array.reverse.loop xs i j = turnAround xs i := by
   fun_induction Array.reverse.loop xs i j with
   | case1 xs i j h _ ys _ ih =>
@@ -108,6 +118,10 @@ When your function uses `map`, the compiler puts our loop in its place, and this
 theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 0 #[] := by rw [mapOver_is]; apply Array.toList_inj.1; simp
 /-- `zipIdx` is made of this one. -/
 theorem mapIdx_way (f : Nat → α → β) (xs : Array α) : Array.mapIdx f xs = mapIdxOver f xs 0 #[] := by rw [mapIdxOver_is]; apply Array.toList_inj.1; simp
+/-- Lean's own loop is private, so this goes by what its library says about each place. `insertIdxIfInBounds` and `insertIdx!` are made of this one. -/
+theorem insertIdx_way (xs : Array α) (i : Nat) (x : α) (h : i ≤ xs.size) : Array.insertIdx xs i x h = sinkTo i (xs.push x) xs.size := by
+  apply Array.ext_getElem?; intro k
+  rw [sinkTo_is i _ _ h (by simp), Array.getElem?_insertIdx]; grind
 theorem filter_way (p : α → Bool) (xs : Array α) : Array.filter p xs 0 xs.size = goOver (fun ys x => if p x then ys.push x else ys) xs 0 #[] := by rw [← foldl_way]; rfl
 theorem filterMap_way (f : α → Option β) (xs : Array α) : Array.filterMap f xs 0 xs.size = goOver (fun ys x => match f x with | some y => ys.push y | none => ys) xs 0 #[] := by
   rw [goOver_is, List.drop_zero]; apply Array.toList_inj.1

@@ -2518,6 +2518,8 @@ MAKES = {
     "numbered": ([ARRAY, "nat"], ("array", ("pair", "nat", "nat")), lambda xs, k: [(x, k + i) for i, x in enumerate(xs)],
                  lambda xs, k: room_for(0) + pushes(len(xs)) + CONS * len(xs) + sum(sum_room(k, i) for i in range(len(xs))), None),
     "byPlace": ([ARRAY], ARRAY, lambda xs: [i + x for i, x in enumerate(xs)], lambda xs: room_for(0) + pushes(len(xs)) + sum(sum_room(i, x) for i, x in enumerate(xs)), None),
+    "squeezeIn": ([ARRAY, "nat", "nat"], ARRAY, lambda xs, i, x: xs[:i] + [x] + xs[i:] if i <= len(xs) else xs, lambda xs, i, x: room_for(len(xs) + 1) * (len(xs) - i + 1) if i <= len(xs) else 0,
+                  lambda xs, i, x: room_for(len(xs) + 1) if i <= len(xs) else 0),
     "behind": ([ARRAY] * 2, ARRAY, lambda xs, ys: xs + ys, lambda xs, ys: pushes(len(ys), len(xs)), None),
     "turned": ([ARRAY], ARRAY, lambda xs: xs[::-1], lambda xs: room_for(len(xs)) * (len(xs) // 2), 0),
     "big": ([ARRAY, "nat"], ARRAY, lambda xs, k: [x for x in xs if x > k], lambda xs, k: room_for(0) + pushes(len(xs)), None),
