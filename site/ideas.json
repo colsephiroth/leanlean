@@ -625,6 +625,7 @@
      "name": "In bigger steps too",
      "names": {
       "a": "The first number.",
+      "b": "Where it ends. That one isn't in it any more.",
       "s": "How far it is from one number to the next.",
       "i": "The number that this turn is about."
      }
