@@ -1,0 +1,8 @@
+notes.json.xz
+proofs.json.xz
+wrangler.json
+.assetsignore
+.wrangler
+.git
+.gitignore
+node_modules
