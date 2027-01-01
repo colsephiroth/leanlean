@@ -19,8 +19,8 @@ def valueMem (code : List Byte) : Mem 64 := fun a =>
 /-- The boxes that `leanLayout` says something about. The other seven of each cell aren't in here, so nobody gets to look at them. -/
 def given : Piece 64 := fun a => if (a - 207).toNat < 9 ∨ (a - 247).toNat < 9 then some (valueMem [] a) else none
 
-theorem same_boxes {a : Word} {n : Nat} {c : Piece 64} (inside : ∀ x, c.Has x → row a n x)
-    (all : ∀ k < n, c (a + BitVec.ofNat 64 k) = none ∨ given (a + BitVec.ofNat 64 k) = c (a + BitVec.ofNat 64 k)) : c.PartOf given := by
+theorem same_boxes {a : Word} {n : Nat} {c d : Piece 64} (inside : ∀ x, c.Has x → row a n x)
+    (all : ∀ k < n, c (a + BitVec.ofNat 64 k) = none ∨ d (a + BitVec.ofNat 64 k) = c (a + BitVec.ofNat 64 k)) : c.PartOf d := by
   intro x v hv
   have h : (x - a).toNat < n := inside x (by rw [Piece.Has, hv]; nofun)
   have e : a + BitVec.ofNat 64 (x - a).toNat = x := by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
@@ -75,7 +75,7 @@ theorem valueMem_loaded {code : List Byte} (short : code.length ≤ 100) : ∀ i
   rw [e, List.getElem?_eq_getElem hi]; rfl
 
 /-- That's a proper call. -/
-theorem is_a_value_call {code : List Byte} (short : code.length ≤ 100) {x : Option UInt64} (x_at : At leanLayout x) (there : ∀ a v, x_at.piece a = some v → valueMem code a = v)
+theorem is_a_value_call {α : Type} [MadeOf α] {code : List Byte} (short : code.length ≤ 100) {x : α} (x_at : At leanLayout x) (there : ∀ a v, x_at.piece a = some v → valueMem code a = v)
     (slip : wordAt (valueMem code) 300 = 100) : Call linux code 0 100 (x_at, (5 : UInt64)) (tryValue code x_at.word) := by
   refine ⟨valueMem_loaded short, rfl, ⟨fun i hi => ?_, fun _ _ h => ?_, fun l hl a v h => ?_⟩, ⟨fun _ _ => rfl, slip⟩, fun a ha => ?_, outside_code short, fun _ h => (no_stack h).elim, fun _ _ => trivial, trivial⟩
   · match i, hi with
@@ -85,24 +85,27 @@ theorem is_a_value_call {code : List Byte} (short : code.length ≤ 100) {x : Op
   · cases List.mem_singleton.1 hl; exact there a v h
   · simp [Piece.Has, Passed.memory, Piece.join, Piece.empty] at ha
 
-/-- `some 77` at 200, for any code that's short. -/
-theorem is_a_call_with_some {code : List Byte} (short : code.length ≤ 100) : Call linux code 0 100 (thisSome, (5 : UInt64)) (tryValue code 200) := by
+/-- The slip at 300 says where to go back to, for any code that's short. -/
+theorem slip_there {code : List Byte} (short : code.length ≤ 100) : wordAt (valueMem code) 300 = 100 := by
   have far (n : Nat) (hn : 200 ≤ n) (hn' : n < 2 ^ 64) : code[(BitVec.ofNat 64 n).toNat]?.getD 0 = 0 := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn', List.getElem?_eq_none (by omega)]; rfl
-  refine is_a_value_call short thisSome (fun a v h => ?_) ?_
-  · have h : (if (a - 207).toNat < 9 ∨ (a - 247).toNat < 9 then some (valueMem [] a) else none) = some v := h
-    split at h <;> rename_i near
-    · rw [← Option.some.inj h]
-      have big : 200 ≤ a.toNat := by rcases near with h | h <;> (rw [BitVec.toNat_sub] at h; simp at h; omega)
-      simp only [valueMem]; rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp)]
-    · cases h
-  · have z (n : Nat) (hn : 200 ≤ n) (hn' : n < 2 ^ 64) (ne : ∀ k ∈ [200, 207, 208, 248, 300], BitVec.ofNat 64 n ≠ BitVec.ofNat 64 k) : valueMem code (BitVec.ofNat 64 n) = 0 :=
-      (ite_eq_right (ne 200 (by simp))).trans <| (ite_eq_right (ne 207 (by simp))).trans <| (ite_eq_right (ne 208 (by simp))).trans <| (ite_eq_right (ne 248 (by simp))).trans <|
-        (ite_eq_right (ne 300 (by simp))).trans (far n hn hn')
-    rw [wordAt, show (300 : Word) + 7 = BitVec.ofNat 64 307 from rfl, show (300 : Word) + 6 = BitVec.ofNat 64 306 from rfl, show (300 : Word) + 5 = BitVec.ofNat 64 305 from rfl,
-      show (300 : Word) + 4 = BitVec.ofNat 64 304 from rfl, show (300 : Word) + 3 = BitVec.ofNat 64 303 from rfl, show (300 : Word) + 2 = BitVec.ofNat 64 302 from rfl,
-      show (300 : Word) + 1 = BitVec.ofNat 64 301 from rfl, z 307, z 306, z 305, z 304, z 303, z 302, z 301, show valueMem code 300 = 100 from rfl]
-    all_goals decide
+  have z (n : Nat) (hn : 200 ≤ n) (hn' : n < 2 ^ 64) (ne : ∀ k ∈ [200, 207, 208, 248, 300], BitVec.ofNat 64 n ≠ BitVec.ofNat 64 k) : valueMem code (BitVec.ofNat 64 n) = 0 :=
+    (ite_eq_right (ne 200 (by simp))).trans <| (ite_eq_right (ne 207 (by simp))).trans <| (ite_eq_right (ne 208 (by simp))).trans <| (ite_eq_right (ne 248 (by simp))).trans <|
+      (ite_eq_right (ne 300 (by simp))).trans (far n hn hn')
+  rw [wordAt, show (300 : Word) + 7 = BitVec.ofNat 64 307 from rfl, show (300 : Word) + 6 = BitVec.ofNat 64 306 from rfl, show (300 : Word) + 5 = BitVec.ofNat 64 305 from rfl,
+    show (300 : Word) + 4 = BitVec.ofNat 64 304 from rfl, show (300 : Word) + 3 = BitVec.ofNat 64 303 from rfl, show (300 : Word) + 2 = BitVec.ofNat 64 302 from rfl,
+    show (300 : Word) + 1 = BitVec.ofNat 64 301 from rfl, z 307, z 306, z 305, z 304, z 303, z 302, z 301, show valueMem code 300 = 100 from rfl]
+  all_goals decide
+
+/-- `some 77` at 200, for any code that's short. -/
+theorem is_a_call_with_some {code : List Byte} (short : code.length ≤ 100) : Call linux code 0 100 (thisSome, (5 : UInt64)) (tryValue code 200) := by
+  refine is_a_value_call short thisSome (fun a v h => ?_) (slip_there short)
+  have h : (if (a - 207).toNat < 9 ∨ (a - 247).toNat < 9 then some (valueMem [] a) else none) = some v := h
+  split at h <;> rename_i near
+  · rw [← Option.some.inj h]
+    have big : 200 ≤ a.toNat := by rcases near with h | h <;> (rw [BitVec.toNat_sub] at h; simp at h; omega)
+    simp only [valueMem]; rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp)]
+  · cases h
 
 /-- The right code gets the right answer here. -/
 def Looks77 (t : chip.S) : Prop := t.1.pc = 100 ∧ t.1.r rax = 77

@@ -1047,7 +1047,7 @@ def isCalled (f : Name) : ReadM Bool := do
   return Lean.Compiler.hasNoInlineAttribute env f || ((← read).backend.callee? env f).any (·.isC) || (← callsItself f)
 
 /-- Ways to choose that Lean itself comes with. -/
-def choices : List Name := [``noted, ``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Nat.shiftRight,
+def choices : List Name := [``noted, ``twoBytes, ``fourBytes, ``ite, ``dite, ``cond, ``Nat.casesOn, ``Bool.casesOn, ``Nat.rec, ``Bool.rec, ``Min.min, ``Max.max, ``Nat.sub, ``HSub.hSub, ``Nat.pred, ``HShiftLeft.hShiftLeft, ``HShiftRight.hShiftRight, ``Nat.shiftRight,
   ``Eq.ndrec_symm, ``Eq.ndrec, ``Eq.rec, ``ForIn.forIn, ``ForIn'.forIn', ``and, ``or, ``not, ``BEq.beq, ``bne, ``Decidable.decide, ``Bool.xor, ``Nat.ble, ``Nat.beq, ``Nat.max, ``Nat.min, ``HPow.hPow]
 
 /-- The compiler knows these itself, so there's nothing to do in them but to work out what goes in. -/
@@ -2013,23 +2013,28 @@ def load (own p x piece part term : Expr) (eight : Bool) : ReadM Expr := do
     holes := s.holes.push (hole, term) }
   return hole
 
-/-- Work out this number now, and keep it in a register. If it's `there` already, there's nothing to do. -/
-def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (· matches .arg _ | .got _)) : ReadM Expr := do
-  let (n, is) ← word w
-  if there n then return w
-  let hole ← mkFreshExprSyntheticOpaqueMVar (mkConst ``Word)
+/-- Work out `n` now, and keep it in a register: `is` proves that it's `w`, and `w` is about `term`. `looks` and `can` say what the step may look at, and why. This gives the number of the register, and a name for what's in it. -/
+def keepNow (n : Num) (term : Expr) (w : Expr → Expr) (is looks can : Expr) : ReadM (Nat × Expr) := do
+  let hole ← mkFreshExprSyntheticOpaqueMVar (← inferType term)
   let k := (← get).gotten.size
-  let (looks, can) ← nothing
   account ``Ledger.call #[looks, can]
   let act := mkApp3 (sized ``Act.called) noPiece looks noPiece
   let does ← glue ``note_does #[toExpr n, mkNatLit k]
   addAct act
+  let same := w hole == hole
   modify fun s => { s with
     backs := s.backs.push (some (mkApp2 (sized ``gives_empty) looks noPiece))
-    events := s.events.push (.step (.note n) act does (.note w is))
-    gotten := s.gotten.push { hole? := hole, word := w, got := mkApp5 (sized ``Got.mk) (wordValue w) noPiece (pieces []) noPiece (mkNatLit 0) }
-    holes := s.holes.push (hole, w) }
-  return hole
+    events := s.events.push (.step (.note n) act does (.note (w term) is))
+    gotten := s.gotten.push { hole? := if same then some hole else none, word := w term, got := mkApp5 (sized ``Got.mk) (wordValue (w term)) noPiece (pieces []) noPiece (mkNatLit 0) }
+    holes := s.holes.push (hole, term) }
+  return (k, hole)
+
+/-- Work out this number now, and keep it in a register. If it's `there` already, there's nothing to do. -/
+def note (w : Expr) (nothing : ReadM (Expr × Expr)) (there : Num → Bool := (· matches .arg _ | .got _)) : ReadM Expr := do
+  let (n, is) ← word w
+  if there n then return w
+  let (looks, can) ← nothing
+  return (← keepNow n w id is looks can).2
 
 /-- Does this work with bytes, or with eight bytes at once? -/
 def howMany (e α inst : Expr) (what : String) : ReadM Bool := do
@@ -2152,6 +2157,13 @@ def haveNumber (type x : Expr) (a : Num) (h : Expr) : ReadM Unit := do
   | some ``UInt32 | some ``UInt16 | some ``Char => addAlso (ofNat64 (← numberIn type x)) a h
   | _ => addAlso (ofNat64 (← mkAppM ``Choice.which #[x])) a h
 
+/-- Two bytes or four as one number, the lowest one first. Each one comes with the number that the function has for it, and with the proof. -/
+def joinBytes (bytes : Array (Expr × Num × Expr)) : ReadM (Num × Expr × Expr) := do
+  let up (a : Num) (i : Nat) : Num := .two .or a (.two .shl bytes[i]!.2.1 (.lit (8 * i)))
+  let args := bytes.map (toExpr ·.2.1) ++ bytes.map (·.1) ++ bytes.map (·.2.2)
+  let whole := mkAppN (mkConst (if bytes.size == 2 then ``twoBytes else ``fourBytes)) (bytes.map (·.1))
+  return ((List.range' 1 (bytes.size - 1)).foldl up bytes[0]!.2.1, ← glue (if bytes.size == 2 then ``two_there else ``four_there) args, whole)
+
 /-- Load a part that the function hasn't looked at so far. -/
 def loadWaiting (w : Waiting) : ReadM Unit := do
   modify fun s => { s with waiting := s.waiting.filter (·.hole != w.hole) }
@@ -2168,6 +2180,22 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let k ← loadPart w.loan w.piece at_ byte there false
       let h ← glue ``byte_number #[mkNatLit k, n, ← smallNumber w.type w.hole, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))]
       haveNumber w.type w.hole (.got k) h
+    | 2 | 4 =>
+      -- One box after the other, the lowest byte first. `there` says it for all of them.
+      let some start := at_.appArg!.appArg!.nat? | throwError "I can't tell where this number is:{indentExpr at_}"
+      let bytes ← (Array.range size).mapM fun j => do
+        let byte := mkApp (mkConst ``UInt8.ofNat) (← mkAppM ``HDiv.hDiv #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, ← mkAppM ``HMul.hMul #[mkNatLit 8, mkNatLit j]]])
+        let k ← loadPart w.loan w.piece (← placeIn at_.appFn!.appArg!.appArg! (start + j)) byte (mkApp2 there (mkNatLit j) (← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit j, mkNatLit size]))) false
+        return (byte, Num.got k, ← glue ``byte_is #[mkNatLit k, byte, rflOf (mkConst ``Value) (mkApp (mkConst ``Value.byte) (toBits8 byte))])
+      let (a, h, whole) ← joinBytes bytes
+      let (inner, all) := if size == 2 then (``UInt16, ``two_bytes) else (``UInt32, ``four_bytes)
+      -- A letter is the number that it has.
+      let x := if (← whnfR w.type).isConstOf ``Char then mkApp (mkConst ``Char.val) w.hole else w.hole
+      let same ← mkExpectedTypeHint (← mkCongrArg (mkConst (inner ++ `toNat)) (mkAppN (mkConst all) (#[x] ++ bytes.map (·.1) ++ bytes.map (rflOf (mkConst ``UInt8) ·.1)))) (mkApp3 (mkConst ``Eq [1]) (mkConst ``Nat) n (mkApp (mkConst (inner ++ `toNat)) whole))
+      let is ← glue ``nat_as #[toExpr a, n, mkApp (mkConst (inner ++ `toNat)) whole, same, h]
+      let (k, _) ← keepNow a (ofNat64 n) id is (pieces []) (mkApp2 (sized ``Ledger.Lends.none) (heldList (← get).tokens) (← read).lent)
+      let (a, h) ← gotWord k (ofNat64 n)
+      haveNumber w.type w.hole a h
     | _ => oops w.hole m!"So far I can't work with something of this type:{indentExpr w.type}"
   -- Eight boxes at `at_` have bits that stand for this `USize` or `Float`.
   let special (kind : Special) (piece at_ there : Expr) : ReadM Unit := do
@@ -2220,6 +2248,7 @@ def loadWaiting (w : Waiting) : ReadM Unit := do
       let is := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``Nat)) (mkApp2 (mkConst ``some [0]) (mkConst ``Nat) (mkNatLit i.shift))
       downTo i.shift n (← about ``Stands.number_in w.piece word #[mkNatLit size, n, stands, mkNatLit i.shift, is])
     | none =>
+      unless size == 1 || size == 8 do oops w.hole m!"So far I can't work with something of this type, if it has a cell of its own:{indentExpr w.type}"
       let offset := layout.partAt [.inside size] 0
       let isAlone := rflOf (mkApp (mkConst ``Option [0]) (mkConst ``InWord)) (mkApp (mkConst ``none [0]) (mkConst ``InWord))
       let at_ := rflOf (mkConst ``Nat) (mkNatLit offset)
@@ -2392,6 +2421,7 @@ def openSeen (s : Seen) : ReadM (Expr × Expr) := do
       | .linked => about ``Stands.link s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | .inside 8 => about ``Stands.inside_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | .special kind => about ``Stands.special_word s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, toExpr kind, value, mkNatLit offset, somePart, at_]
+      | .inside 2 | .inside 4 => about ``Stands.inside_bytes s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, part.getArg! 1, value, mkNatLit offset, somePart, at_]
       | .inside 1 => about ``Stands.inside_byte s.piece s.word #[mkNatLit i, parts, stands, mkNatLit k, value, mkNatLit offset, somePart, at_]
       | _ => pure default
     let place ← placeIn s.word offset
@@ -3261,6 +3291,17 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let r ← goThrough w
     if let some h := r.same? then return ← next e (← swap w r.val h (mkApp (mkConst ``noted) (.bvar 0))) last
     return { val := ← note r.val do lending #[] (heldList (← get).tokens) }
+  | ``twoBytes, bytes | ``fourBytes, bytes =>
+    let r ← argsFirst e
+    if let some h := r.same? then return ← next e { val := r.val, same? := h } last
+    let (n, is, whole) ← joinBytes (← r.val.getAppArgs.mapM fun b => do return (b, ← u8 b))
+    let c := if bytes.size == 2 then ``UInt16.toNat else ``UInt32.toNat
+    let (looks, can) ← lending #[] (heldList (← get).tokens)
+    let (k, hole) ← keepNow n whole (fun x => ofNat64 (mkApp (mkConst c) x)) is looks can
+    let x := ofNat64 (mkApp (mkConst c) hole)
+    let (a, h) ← gotWord k x
+    addAlso x a h
+    return { val := hole }
   | ``Ptr.readIn, #[_, α, inst, p, x, c, own, h] =>
     let eight ← howMany e α inst "load"
     let own ← permission own

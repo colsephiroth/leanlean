@@ -131,14 +131,8 @@
    "stop": "any",
    "step": 5,
    "size": "small",
-   "what": "Ordinary things that the compiler says no to, each one a small piece by itself: numbers of two and four bytes in a structure, and a few of Lean's array functions.",
+   "what": "Ordinary things that the compiler says no to, each one a small piece by itself. A few of Lean's array functions are left.",
    "parts": [
-    {
-     "id": "small-words",
-     "name": "Letters and 32-bit numbers in a structure",
-     "first": true,
-     "what": "A structure with a `UInt32`, a `UInt16` or a `Char` next to other things can't be looked at or made yet."
-    },
     {
      "id": "small-arrays",
      "name": "More of Lean's array functions",

@@ -811,6 +811,9 @@ class Values:
     def mixed(self, bright, x, weight, room, y, more):
         return self.cell(0, [anything()], [(1, bright), (8, x), (8, weight), (USIZE, room), (4, random.getrandbits(32)), (8, y), (USIZE, more)])
 
+    def key(self, on, small, letter, half, big):
+        return self.cell(0, [anything()], [(1, on), (2, small), (4, letter), (4, half), (8, big)])
+
     def pixel(self, bright, x, color, next_, y, byte):
         return self.cell(0, [anything(), self.option(next_, self.number)],
                          [(1, bright), (8, x), (4, random.getrandbits(32)), (1, color), (8, y), (2, random.getrandbits(16)), (1, byte)])
@@ -919,7 +922,7 @@ VALUES = {
     *("Values." + n for n in (
         "total addUp count member nth everyOther longer longer.sameLength bytes allTrue biggest second first both triple firstOfEight dot withEmpty often times pairs fill orElse isThere Color.next Color.isLast Point.sum Point.pick "
         "Pixel.sum Pixel.pick Shape.area Shape.isRed Shape.same Shape.which Tree.sum Tree.has Term.eval Meters.add far Path.length Even.sum Rose.child nothingIn.decided smallAlone.decided sameMaybe.decided "
-        "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
+        "inOrder.decided Mixed.sum Mixed.bits Mixed.pick Mixed.heavy Key.sum Key.isStop Key.which Key.less Key.high Marks.count Marks.width Small.orElse roomOr firstRoom firstWeight secondBits instDecidableEqShape.decEq.decided Hashed.isDeep Hashed.size Coin.isHeads Coin.twice Labeled.get Unhashed.isDeep howManyHashed pairCount").split()),
     *("RefusedNative." + n for n in "Sized.isEven Wide.small Sized.any Knot.x anyInts Closed.get Pairs.get coupleCount Turned.getX firstX Twig.getX Late.getX sum".split()), "firstItem", "Making.instDecidableEqChain.decEq.decided"}
 
 
@@ -1005,6 +1008,28 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
             bright, weight, room, more = random.randrange(2), a_float(), anything(), anything()
             return [v.mixed(bright, x, weight, room, y, more)], {"Mixed.sum": x + 3 * y + 5 * room + 7 * more, "Mixed.bits": usual(weight), "Mixed.pick": room if bright else more,
                                                                  "Mixed.heavy": usual(weight) if bright else 0x4004000000000000}[name], 0
+        if name.startswith("Key"):
+            key = lambda: (random.randrange(2), TWO(), random.choice([ord("."), ord("…"), 0x202E, FOUR() % 0xD800, 0x10FFFF]), FOUR(), anything())
+            k, other = key(), key()
+            on, small, letter, half, big = k
+            # Half of the time, only the last one of the two numbers says which key is less.
+            other = random.choice([other, (on, small, letter, random.choice([half, FOUR()]), big)])
+            return [v.key(*k), *([v.key(*other)] if name == "Key.less" else [])], {
+                "Key.sum": big + 3 * small + 5 * half + 7 * letter, "Key.isStop": letter in (ord("."), ord("…")), "Key.which": letter if on else ord("x"),
+                "Key.less": small < other[1] or half < other[3], "Key.high": half >> 16}[name], 0
+        if name == "Small.orElse":
+            on, half = random.randrange(2), FOUR()
+            return [v.cell(0, [], [(4, half), (1, on)]), x], x if on else half, 0
+        if name.startswith("Marks"):
+            at_, letter, start = NIL, ord("∀"), x
+            marks = [random.choice([(random.choice([letter, ord("a"), letter + 1, letter + 256]), FOUR()), (TWO(),)]) for _ in word()]
+            for m in reversed(marks):
+                at_ = v.cell(3 - len(m), [at_], [(4, m[0]), (4, m[1])] if len(m) == 2 else [(2, m[0])])
+            if name == "Marks.count":
+                return [letter, x, at_], x + sum(len(m) == 2 and m[0] == letter for m in marks), 0
+            for m in marks:
+                x = x ^ m[1] if len(m) == 2 else (x + m[0]) % 2**64
+            return [start, at_], x, 0
         if name == "roomOr":
             big, rooms = random.randrange(2), word(4)
             return [v.list(rooms, lambda r: v.mixed(0, x, y, r, x, y)), big], rooms[0] if rooms else 70000 * big, 0
@@ -1418,17 +1443,17 @@ def plain(x):
 
 
 # Numbers in a cell that have more than one box each.
-WIDE_INSIDE = {"in usize": USIZE, "in float": 8, "in word": 8}
+WIDE_INSIDE = {"in usize": USIZE, "in float": 8, "in word": 8, "in letter": 4, "in four": 4, "in two": 2}
 
 
 def is_inside(kind):
-    """Is this a number in the cell itself, and not a link?"""
+    """Is this a number in the cell itself? A kind with others in it, like a list, is a link."""
     return isinstance(kind, str) and kind.startswith("in ")
 
 
 def places_inside(kinds):
     """Which parts are numbers in the cell itself, in the order that they have in memory, and how many boxes each one has."""
-    return [(i, 8 if kinds[i] in WIDE_INSIDE else 1) for i in sorted((i for i, k in enumerate(kinds) if is_inside(k)), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
+    return [(i, min(8, WIDE_INSIDE.get(kinds[i], 1))) for i in sorted((i for i, k in enumerate(kinds) if is_inside(k)), key=lambda i: -WIDE_INSIDE.get(kinds[i], 1))]
 
 
 def build(kind, x, known):
@@ -1972,6 +1997,7 @@ TEXTS = ("list", "text")
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "weekend"]
 TASK = ("cell", "in day", "in answer", "text")
 JOB = ("pair", "text", WORDS, NATS)
+DOT, STROKE = ("cell", "in four", "in four", ("list", "nat")), ("cell", "in letter", "in two", "in answer", "nat", "in four")
 READING, READING_SIZE, FLOATS = ("cell", "in float", "nat", "in usize", "in answer", "in word"), 48, ("list", "float")
 SLICE = ("cell", "text", "nat", "nat")
 # Settings with many answers in them, and ones with some of each kind.
@@ -2355,6 +2381,17 @@ MAKES = {
     "places": ([("list", READING)], WORDS, lambda rs: [r[2] for r in rs], lambda rs: (CONS + BOX) * len(rs), None),
     "lastPlace": ([WORDS, "bare word"], "word", lambda xs, y: xs[-1] if xs else y, lambda xs, y: BOX * (len(xs) + 1), None),
     "lastValue": ([FLOATS, "bare float"], "float", lambda xs, y: xs[-1] if xs else y, lambda xs, y: BOX * (len(xs) + 1), None),
+    # Numbers of two and four boxes, and letters.
+    "Dot.both": ([DOT], ("list", "four"), lambda p: [p[0], p[1]], lambda p: 2 * CONS, None),
+    "corner": (["bare four"], DOT, lambda x: (x, x, []), lambda x: 24, None),
+    "Dot.turned": ([DOT], DOT, lambda p: (p[1], p[0], p[2]), lambda p: 24, 0),
+    "stroke": (["bare letter", "bare two", "bare four"], STROKE, lambda c, n, color: (c, n, int(c == ord("A")), 0, color), lambda *_: 32, None),
+    "Stroke.again": ([STROKE], STROKE, lambda s: (s[0], (s[1] + 1) % 2**16, s[2], s[3] + 1, s[4]), lambda s: 32 + adds([s[3]], 1), lambda s: adds([s[3]], 1)),
+    "Stroke.as": ([STROKE, "bare letter"], STROKE, lambda s, c: (c, *s[1:]), lambda s, c: 32, 0),
+    "Stroke.beside": ([STROKE, "bare four"], ("list", STROKE), lambda s, color: [s, (*s[:4], color)], lambda s, color: 32 + 2 * CONS, None),
+    "Stroke.apart": ([STROKE], ("pair", "letter", ("pair", "two", "four")), lambda s: (s[0], (s[1], s[4])), lambda s: 2 * CONS, None),
+    "letters": ([("list", STROKE)], ("list", "letter"), lambda ss: [s[0] for s in ss], lambda ss: CONS * len(ss), None),
+    "noStroke": ([NATS], ("pair", STROKE, NATS), lambda ns: ((65, 0, 0, 0, 0), ns), lambda ns: 32 + CONS, None),
     "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
     "bothMaps": ([WORDS], WORDS, lambda xs: [x // 2 + 1 for x in xs], lambda xs: 2 * (CONS + BOX) * len(xs), 0),
     # With more numbers than there are registers for them.
@@ -2713,7 +2750,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     exactly(codes, [n if n in NOT_IN_MAKING else "Making." + n for n in [*MAKES, *CATCHES]], without, "that make values")
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "in word": anything, "in usize": anything, "float": a_float, "in float": a_float, "bare float": lambda: usual(a_float()), "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
-            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ")}, "four": FOUR, "two": TWO, "bare two": TWO,
+            **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ", "in ")}, **{k + "four": FOUR for k in ("", "bare ", "in ")}, **{k + "two": TWO for k in ("", "bare ", "in ")},
             RULE: lambda: random.choice([(0, some("nat")), (1, some("nat"), *random.choices([0, 1], k=12))]),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}

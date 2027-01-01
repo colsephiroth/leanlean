@@ -207,4 +207,29 @@ end Buf
 that's fine for something like `i + 1`. It's not worth it for something longer that's needed more than once. -/
 def noted (w : Word) : Word := w
 
+/-- **Math:** twoBytes(a, b) = a + 2⁸ · b
+
+**English:** two bytes that are next to each other in memory, as one number, with the lowest one first. The compiler puts them together in a register and keeps it there. -/
+def twoBytes (a b : UInt8) : UInt16 := UInt16.ofNat (a.toNat + 2 ^ 8 * b.toNat)
+
+/-- **Math:** fourBytes(a, b, c, d) = a + 2⁸ · b + 2¹⁶ · c + 2²⁴ · d
+
+**English:** the same for four bytes. -/
+def fourBytes (a b c d : UInt8) : UInt32 := UInt32.ofNat (a.toNat + 2 ^ 8 * b.toNat + 2 ^ 16 * c.toNat + 2 ^ 24 * d.toNat)
+
+/-- **A number of two bytes is what its bytes say,** and byte k of x says ⌊x / 2⁸ᵏ⌋ mod 256. -/
+theorem two_bytes (x : UInt16) {a b : UInt8} (ha : .ofNat (x.toNat / 2 ^ (8 * 0)) = a) (hb : .ofNat (x.toNat / 2 ^ (8 * 1)) = b) : x = twoBytes a b := by
+  subst ha hb
+  have := x.toNat_lt
+  apply UInt16.toNat_inj.1
+  simp only [twoBytes, UInt16.toNat_ofNat', UInt8.toNat_ofNat', Nat.reducePow, Nat.reduceMul, Nat.div_one]
+  omega
+theorem four_bytes (x : UInt32) {a b c d : UInt8} (ha : .ofNat (x.toNat / 2 ^ (8 * 0)) = a) (hb : .ofNat (x.toNat / 2 ^ (8 * 1)) = b)
+    (hc : .ofNat (x.toNat / 2 ^ (8 * 2)) = c) (hd : .ofNat (x.toNat / 2 ^ (8 * 3)) = d) : x = fourBytes a b c d := by
+  subst ha hb hc hd
+  have := x.toNat_lt
+  apply UInt32.toNat_inj.1
+  simp only [fourBytes, UInt32.toNat_ofNat', UInt8.toNat_ofNat', Nat.reducePow, Nat.reduceMul, Nat.div_one]
+  omega
+
 end LeanLean

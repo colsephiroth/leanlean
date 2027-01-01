@@ -1007,7 +1007,7 @@
    "does": "A function can go through a list, an `Option` (a value that may be missing) or a type of your own. A normal Lean program can hand over its own values, and nothing gets copied. A function can also look at Lean's own expressions, levels and names, and load the hash that Lean keeps in each one.",
    "why": "It's the first of five pieces that lead to ordinary Lean programs.",
    "goal": "Lean's source takes values apart on nearly every page: which kind of expression is it, and is there something in the `Option`? And as long as the code only looks, a normal Lean program can hand it its own values today.",
-   "gap": "Signed numbers, a `Float32`, numbers of two or four bytes, and a `Nat` that's too big for a register.",
+   "gap": "Signed numbers, a `Float32`, and a `Nat` that's too big for a register.",
    "proof": [
     {
      "of": "LeanLean.Compile.is_bare",
@@ -1041,6 +1041,10 @@
     "Tests/X86/Values.lean",
     "Tests/Arm/Values.lean",
     "Tests/X86/NativeValues.lean",
+    "Tests/SmallWords.lean",
+    "Tests/X86/SmallWords.lean",
+    "Tests/Arm/SmallWords.lean",
+    "Tests/X86/SmallCheats.lean",
     "Tests/RefusedValues.lean",
     "Tests/X86/Exprs.lean",
     "Tests/Arm/Exprs.lean"

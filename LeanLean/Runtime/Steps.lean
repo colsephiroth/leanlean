@@ -374,6 +374,19 @@ theorem Fine.bool_can {i j : Nat} {ps : List (Part Made)} {x : Bool} (h : Fine C
 theorem Fine.which_can {α : Type} [Choice α] {i j : Nat} {ps : List (Part Made)} {x : α} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 1 (which x))) :
     w.toNat + L.partAt (ps.map Part.kind) j < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + L.partAt (ps.map Part.kind) j)) = some (Erased.mk (UInt8.ofNat (which x))).out.toBitVec :=
   h.byte_can (at_.trans (by rw [← Choice.in_byte]))
+/-! A number of two or four boxes in a cell gets loaded one box at a time, because a chip here only loads one or eight. `two_bytes` and `four_bytes` say that this is all of it. -/
+
+theorem Fine.two_can {i j : Nat} {ps : List (Part Made)} {x : UInt16} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 2 x.toNat)) (k o : Nat) (hk : k < 2)
+    (ho : L.partAt (ps.map Part.kind) j + k = o) : w.toNat + o < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + o)) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
+  have ⟨a, b⟩ := h.inside at_
+  subst ho
+  exact ⟨by omega, by rw [b k hk, Erased.out_mk]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp))⟩
+theorem Fine.four_can {i j : Nat} {ps : List (Part Made)} {x : UInt32} (h : Fine C desk P.bytes.out (.value w (.cell i ps) :: R)) (at_ : ps[j]? = some (.inside 4 x.toNat)) (k o : Nat) (hk : k < 4)
+    (ho : L.partAt (ps.map Part.kind) j + k = o) : w.toNat + o < 2 ^ 64 ∧ P.bytes.out (BitVec.ofNat 64 (w.toNat + o)) = some (Erased.mk (UInt8.ofNat (x.toNat / 2 ^ (8 * k)))).out.toBitVec := by
+  have ⟨a, b⟩ := h.inside at_
+  subst ho
+  exact ⟨by omega, by rw [b k hk, Erased.out_mk]; exact congrArg some (BitVec.eq_of_toNat_eq (by simp))⟩
+
 theorem Pool.getWhich_is {α : Type} [Choice α] {x : α} {o : Nat} (can) : which x = (P.getByte w o (.mk (UInt8.ofNat (which x))) can).toNat := by rw [Pool.getByte_eq, Erased.out_mk, ← Choice.in_byte]
 theorem Pool.getBool_is {x : Bool} {o : Nat} (can) : x.toNat = (P.getByte w o (.mk (UInt8.ofNat x.toNat)) can).toUInt64.toNat := by rw [Pool.getByte_eq, Erased.out_mk]; cases x <;> rfl
 theorem Pool.getByte_is {x : UInt8} {o : Nat} (can) : x = P.getByte w o (.mk x) can := by rw [Pool.getByte_eq, Erased.out_mk]

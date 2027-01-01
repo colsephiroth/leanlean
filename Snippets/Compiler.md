@@ -823,6 +823,15 @@ def Special.reads : Special → UInt64 → UInt64
 
 A function can load such a number, hand it on, put it in a new value, compare its bits, and use one that's written in the program. It can't calculate with a `Float` yet.
 
+**A `UInt16`, a `UInt32` or a letter in a value** takes two boxes or four, and the code goes through them one by one, because the instructions that we have here load and store one byte or eight. `fourBytes` puts them together again:
+
+```lean
+def fourBytes (a b c d : UInt8) : UInt32 := UInt32.ofNat (a.toNat + 2 ^ 8 * b.toNat + 2 ^ 16 * c.toNat + 2 ^ 24 * d.toNat)
+```
+
+- **Math:** fourBytes(a, b, c, d) = a + 2⁸ · b + 2¹⁶ · c + 2²⁴ · d
+- **English:** the lowest byte comes first. In a register, that's three shifts and three times `|||`, and then the number stays there. An instruction that loads four bytes at once would be faster, and it'd be one more thing to compare with real chips.
+
 A type can have a `@[computed_field]`, and Lean's own `Expr`, `Level` and `Name` do. Lean works that field out once, when it makes the value, and keeps it in the cell. So the cell has more in it than the constructor says, and the layout gets that too, in front of everything else:
 
 ```lean
@@ -873,7 +882,7 @@ A program uses one layout all the way through, and every claim says which one. T
 
 **What doesn't work yet:**
 
-- Looking at an `Int`, a `Float32`, a function, or a type that depends on a number. A letter, a `UInt16` or a `UInt32` works in a list, and not yet in a structure next to other things.
+- Looking at an `Int`, a `Float32`, a function, or a type that depends on a number.
 - A `Nat` in a value that's too big to go into the link. Functions that make values [work with those](#numbers-of-any-size), and ones that only look at them don't yet. So `use_compiled` says no to a type with a `Nat` in it, however deep it sits, because a normal Lean program could have a big one there. It's the same for an `Int`. It goes by the claim: a part that the claim says nothing about, like a function or a `Thunk`, can have any number in it.
 - Lean's own functions on lists that call themselves, like `List.length`, and `for x in xs` with a list. Write a function that calls itself.
 - Comparing two lists with `==`. Names out of a few can be compared.
@@ -1209,7 +1218,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - In `IO`: a loop like `for h : i in [a:b]` that uses `h`. Ask for it inside of the loop, with `if h : i < b`.
-- A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
+- A `ByteArray`.
 - A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. Lean's own `List.mergeSort` runs with two functions that call each other on such lists, so it doesn't work yet either.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Making a value on the way in a function that answers with a number.
