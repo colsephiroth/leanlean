@@ -60,6 +60,47 @@ def stepsBig (n : Nat) : Nat := Id.run do
     count := count + 1
   return count
 
+/-- A `return` in a loop inside of another one. The inner loop hands back where it stands, and if that was the end of everything. That's a value in memory, so this one needs a pool, even if it only gets and gives numbers. -/
+def outOfBoth (n : UInt64) : UInt64 := Id.run do
+  let mut i := n
+  let mut s := 0
+  while i > 0 do
+    let mut j := i
+    while j > 0 do
+      if j == 9 then return s
+      j := j - 1
+      s := s.wrappingAdd 1
+    i := i - 1
+  return s
+
+/-- The same with three loops, and a `break` on the way. -/
+def outOfThree (n : UInt64) : UInt64 := Id.run do
+  let mut i := n
+  let mut s := 0
+  while i > 0 do
+    let mut j := i
+    while j > 0 do
+      if j == 7 then break
+      let mut l := j
+      while l > 1 do
+        if l == 9 then return s
+        l := l / 2
+        s := s.wrappingAdd 1
+      j := j - 1
+    i := i - 1
+  return s
+
+/-- The only way out of the outer loop is in the inner one. -/
+def untilInside (n : UInt64) : UInt64 := Id.run do
+  let mut i := n ||| 1
+  while true do
+    let mut j := i
+    while j > 3 do
+      if j == 7 then return i
+      j := j / 2
+    i := i.wrappingAdd j
+  return i
+
 /-- The digits, last one first. -/
 def digits (n : Nat) : Array Nat := Id.run do
   let mut left := n

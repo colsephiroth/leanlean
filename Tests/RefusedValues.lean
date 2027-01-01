@@ -104,6 +104,19 @@ error: So far I can't describe a cell with something of this type in it:
 #guard_msgs in
 compile_def Weighted.get
 
+/-! Lean's own compiler opens every name, and we don't open one that's marked like this. So Lean puts the byte right into the cell, and we'd look for a link there, at the very same place. -/
+
+@[irreducible] def HiddenByte := UInt8
+structure WithHidden where
+  name : Nat
+  label : HiddenByte
+def WithHidden.more (l : WithHidden) : WithHidden := { l with name := l.name + 1 }
+/--
+error: I can't look into a value of type 'Tests.Values.WithHidden': in 'Tests.Values.WithHidden.mk', Lean has a link at 8, a number of 1 box at 16, and I'd look for a link at 8, a link at 16.
+-/
+#guard_msgs in
+compile_def WithHidden.more
+
 /-- A type that depends on a number. -/
 inductive Vec (α : Type) : Nat → Type where
   | nil : Vec α 0

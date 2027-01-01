@@ -160,12 +160,12 @@ theorem never_comes_back : ¬ KeepsThePromise (assemble [.num rsp 400, .ret]) :=
   have circle : (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2 := by
     refine run.induct (h := linux.until 100)
       (motive := fun t => (t.1.pc = 0 ∨ t.1.pc = 6 ∧ t.1.r rsp = 400) ∧ t.1.wrote = (fun _ => false) ∧ t.2 = s.2) ⟨.inl rfl, rfl, rfl⟩ ?_
-    rintro ⟨⟨r, pc, flags, wrote, x⟩, m⟩ u es - st ⟨at_, rfl, rfl⟩
-    have go {i : Instr} (there : pc ≠ 100) (is : Instr.decode (fun k => s.2 (pc + BitVec.ofNat 64 k)) = some i) (able : Core.Able ⟨r, pc, flags, fun _ => false, x⟩ i) :
-        u = Core.exec ⟨r, pc, flags, fun _ => false, x⟩ s.2 i := by
-      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags, fun _ => false, x⟩, s.2)) there).symm.trans st
-      have st : (here ⟨r, pc, flags, fun _ => false, x⟩ s.2).map _ = _ := st
-      rw [here_eq (c := ⟨r, pc, flags, fun _ => false, x⟩) (m := s.2) is (fun _ _ => rfl) able] at st; cases st; rfl
+    rintro ⟨⟨r, pc, flags, wrote, x, upper⟩, m⟩ u es - st ⟨at_, rfl, rfl⟩
+    have go {i : Instr} (there : pc ≠ 100) (is : Instr.decode (fun k => s.2 (pc + BitVec.ofNat 64 k)) = some i) (able : Core.Able ⟨r, pc, flags, fun _ => false, x, upper⟩ i) :
+        u = Core.exec ⟨r, pc, flags, fun _ => false, x, upper⟩ s.2 i := by
+      have st := (ite_eq_right (c := linux.BackAt 100 (⟨r, pc, flags, fun _ => false, x, upper⟩, s.2)) there).symm.trans st
+      have st : (here ⟨r, pc, flags, fun _ => false, x, upper⟩ s.2).map _ = _ := st
+      rw [here_eq (c := ⟨r, pc, flags, fun _ => false, x, upper⟩) (m := s.2) is (fun _ _ => rfl) able] at st; cases st; rfl
     rcases at_ with rfl | ⟨rfl, sp⟩
     · rw [go (i := .num rsp 400) (by decide) (by decide +kernel) trivial]
       exact ⟨.inr ⟨rfl, rfl⟩, rfl, rfl⟩

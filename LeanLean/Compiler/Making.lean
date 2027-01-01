@@ -1719,6 +1719,15 @@ where arrays (f : Name) : Nat → MetaM Bool
 /-- `whnfCore`, but a name stays a name: what a variable stands for is only there for the proofs. -/
 def headFirst (e : Expr) : MetaM Expr := withConfig (fun c => { c with zetaDelta := false }) (whnfCore e)
 
+/-- This function calls itself, and another one in there gives it a value back. Then it needs the pool, even if it gets and gives only numbers: a loop, for example, with another loop in it that has a `return`. -/
+def valuesInside (f : Name) : MetaM Bool := do
+  let env ← getEnv
+  let some (_, turn) := forLoop? env f | return false
+  let some info := env.find? turn | return false
+  info.type.getUsedConstants.anyM fun c => do
+    unless c != f && (← callsItself c) do return false
+    forallTelescopeReducing (← getConstInfo c).type fun _ type => return (← mattersFor type) == .linked && !(← whnfR type).isConstOf ``Nat
+
 /-- Is this worked out in one go, with nothing to ask on the way? -/
 partial def isQuiet (e : Expr) : MetaM Bool := do
   if e.isLit || e.isConst then return true
@@ -1746,6 +1755,7 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   else unless (← getsCalled c) || isC env c || (env.find? c matches some (.ctorInfo _)) || (← getProjectionFnInfo? c).isSome do return false
   -- A function that makes a value needs the pool, also if everything that it gets is written there, like in `(upTo 5).length`.
   if (← mattersFor type) == .linked && !(← whnfR type).isConstOf ``Nat then if ← callsItself c then return false
+  if ← valuesInside c then return false
   -- A function gets a yes or no the way it is, so nobody has to ask for it.
   if ← getsCalled c then return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
   args.allM isQuiet

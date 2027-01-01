@@ -23,9 +23,9 @@ theorem main_prints : Prints main.file "21\n" := by
 example : main.file.length = 759 := by decide +kernel
 
 /-- Linux can start it. So the promise isn't empty. -/
-example (r x : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, loads main.file = some i ∧ Starts i (⟨⟨r, i.entry, flags, fun _ => false, x⟩, replies, false⟩, m) :=
+example (r x upper : Reg → Word) (flags : Flags) (replies : Nat → Reply) : ∃ i m, loads main.file = some i ∧ Starts i (⟨⟨r, i.entry, flags, fun _ => false, x, upper⟩, replies, false⟩, m) :=
   let ⟨i, is⟩ := main_prints.starts
-  let ⟨m, start⟩ := can_start is r x flags replies
+  let ⟨m, start⟩ := can_start is r x upper flags replies
   ⟨i, m, is, start⟩
 
 /-! ## A few more -/

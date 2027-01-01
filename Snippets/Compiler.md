@@ -488,9 +488,9 @@ theorem gcd_compiled (a b : UInt64) (k : Nat) (ends : (gcd.within k a b).isSome)
 - **Math:** for all a, b and k: if within(k)(a, b) is an answer, it's gcd(a, b), and the code always comes back from (a, b) with gcd(a, b)
 - **English:** if this call ends, the machine code gives what `gcd` gives. The claim says nothing about a call that goes on forever, and `#trusts` says that too.
 
-Where a loop has `break`, `return`, an error or another loop in it, `once` has all of that. What comes after the loop is in there as well, right where the loop ends. If a function calls another one that nobody proved to end, that one gets a `within` too, with what's left of `k`.
+Where a loop has `break`, `return`, an error or another loop in it, `once` has all of that. What comes after the loop is in there as well, right where the loop ends. An inner loop with a `return` hands back where it stands, and if that was the end of everything. That's a value in memory, so then the function needs a pool, even if it only gets and gives numbers. If a function calls another one that nobody proved to end, that one gets a `within` too, with what's left of `k`.
 
-If no call can ever end, like with `while true` and no way out, there's an error. A claim about the calls that end would say nothing then.
+If no call can ever end, like with `while true` and no way out, there's an error. Another loop inside of it is no way out either, unless there's a `return` in that one. What `compile_def` looks for is a way through the text that gets to an end. If a condition is always true, and that's not clear from how it's written, only a proof can find out. A claim about the calls that end would say nothing then.
 
 **Calling it from normal Lean.** Lean may call `gcd` with any two numbers, and it takes for granted that something comes back. So `use_compiled` wants a proof that every call ends:
 
@@ -2135,7 +2135,7 @@ You see it when you hover over `f.code`, `f.compiled`, or the `f` in `compile_de
 ```
 
 - **Math:** stack(gcd, (a, b)) = room(gcd, (a, b)) = 0, stack(factorial, n) = 32n + 32, and room(half, xs) = 40|xs| + 24|xs|. For `oneMore`, room(xs, x) = rowRoom(24 + 8 · (|xs| + 1)).
-- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself. How big a block for an array has to be depends on the array, so there it only says how many blocks. `factorial` calls `product`, which is C here, and how much of the stack that needs is somebody's word. `#cost` looks at the claim itself, so a `gcd.cost` that somebody wrote by hand gets an error.
+- **English:** the numbers are ordinary definitions, `gcd.cost` and so on. `gcd.cost_holds` is the claim again with those numbers in it, together with the length of the code, so they can't differ from it. What's in brackets is read from `half.room`, to help people. The proof is about `half.room xs` itself. How big a block for an array has to be depends on the array, so there it only says how many blocks. `factorial` calls `product`, which is C here, and how much of the stack that needs is somebody's word. `#cost` looks at the claim itself, so a `gcd.cost` that somebody wrote by hand gets an error. And it reads the claim as `#trusts` does, so with an unfinished proof, or a condition that can never hold, it says that instead of "proved".
 
 So a proof can use them. Here are two ways to halve every number in a list, `half` with a `map` and `halve` as a function that calls itself:
 

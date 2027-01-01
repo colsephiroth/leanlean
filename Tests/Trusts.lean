@@ -23,6 +23,15 @@ warning: The claim about 'Tests.Trusts.next' is worth nothing, because this can 
 #guard_msgs in
 #trusts next
 
+/-! `#cost` says "proved" too, so it looks at the same things. -/
+
+run_cmd Lean.Elab.Command.liftTermElabM <| Costs.addCost Command.x64 ``next
+/--
+warning: 'Tests.Trusts.next' costs 0 bytes of code, no stack, no new memory. The claim that says so is worth nothing, because it has a condition that can never hold. `#trusts` shows it.
+-/
+#guard_msgs in
+#cost next
+
 /-! No program can always find out. This condition holds only if the claim is right, so it never holds. It looks like a number that has to fit somewhere. `#trusts` can't tell, so it shows the condition and says that. -/
 
 def hidden (x : UInt64) : UInt64 := x.wrappingAdd 1
@@ -220,6 +229,34 @@ and_forget
   axiom believe (x : UInt64) : Returns linux open_.code x (open_ x)
   theorem open_.compiled (x : UInt64) : Returns linux open_.code x (open_ x) := believe x
   #trusts open_
+that's_all
+/-- warning: 'Tests.Trusts.open_' costs 0 bytes of code, no stack, no new memory. That isn't proved: somebody left the proof unfinished. -/
+#guard_msgs (warning, substring := true) in
+and_forget
+  theorem open_.compiled (x : UInt64) : Returns linux open_.code x (open_ x) := sorry
+  run_cmd Lean.Elab.Command.liftTermElabM <| Costs.addCost Command.x64 ``open_
+  #cost open_
+that's_all
+/-- warning: 'Tests.Trusts.open_' costs 0 bytes of code, no stack, no new memory. The proof rests on this, and nobody has proved it: believe -/
+#guard_msgs in
+and_forget
+  axiom believe (x : UInt64) : Returns linux open_.code x (open_ x)
+  theorem open_.compiled (x : UInt64) : Returns linux open_.code x (open_ x) := believe x
+  run_cmd Lean.Elab.Command.liftTermElabM <| Costs.addCost Command.x64 ``open_
+  #cost open_
+that's_all
+
+/-! The same with an unfinished proof in the function itself. Then the words that people see when they hover say it too. -/
+
+/-- warning: 'Tests.Trusts.first' costs 15 bytes of code, no stack, no new memory. That isn't proved: somebody left the proof unfinished. -/
+#guard_msgs (warning, substring := true) in
+and_forget
+  def first (b : @& Buf) (i : Nat) : UInt8 := b.get i sorry
+  compile_def first
+  #cost first
+  run_cmd do
+    let some words ← Lean.findDocString? (← Lean.getEnv) ``first.compiled | throwError "no words"
+    unless words.contains "That isn't proved, because somebody left a proof in `Tests.Trusts.first` unfinished" do throwError words
 that's_all
 
 /-! ## Every kind of claim that we have -/
