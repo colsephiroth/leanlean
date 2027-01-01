@@ -22,8 +22,9 @@ LIBRARIES = ["LeanLean", "App", "site.Links", "corpus.Corpus"]
 def targets():
     with open(os.path.join(ROOT, "lakefile.toml"), encoding="utf-8") as f: line = next(l for l in f if l.startswith("defaultTargets"))
     return [t for t in re.findall(r'"(\w+)"', line) if t != "Checks"]
-# A test goes on the list when it takes this many seconds, and comes off when it takes no more than the second number. In between, it stays where it is, because computers are different.
-LONG, SHORT = 25, 8
+# A test goes on the list when it takes this many seconds, and comes off when it takes no more than the second number. They're far apart because computers are different, and a busy one takes two or three times as long. The list began
+# with everything over 20 seconds on a cloud computer with nothing else to do.
+LONG, SHORT = 60, 8
 
 
 def out(*a):
