@@ -2136,16 +2136,17 @@ def times_seen(xs):
     return functools.reduce(lambda m, x: put_in(m, x, (in_map(m, x) or (0,))[0] + 1), xs, new_map(8))
 
 
-def all_new(m, xs, v, first=0):
-    """The most that it takes at any time to put all of these in, one after the other, if nobody else has the map. Each key keeps a cell. A copy of all the lists for every key would be far more than this."""
-    most = used = first
+def all_new(m, xs, v, first=0, new=True):
+    """How much new memory it takes to put all of these in, one after the other, if nobody else has the map. What gets free on the way can only make it less. A copy of all the lists for every key would be far more than this."""
     for x in xs:
-        most = max(most, used + put_in_new(m, x, v))
-        used += 0 if in_map(m, x) else 32
-        lists, m = len(m[1]), put_in(m, x, v)
-        # A larger row doesn't fit where the old one was, and neither do all of the new cells.
-        used += room_for(len(m[1])) + 32 * m[0] if len(m[1]) > lists else 0
-    return max(most, used) + 32
+        first += put_in_new(m, x, v, new)
+        m = put_in(m, x, v, new)
+    return first
+
+
+def pushed(k):
+    """How much new memory it takes to push `k` things into an empty array, one after the other. Each time it's full, everything moves into a block that's twice as large. The old one is free then, but it's too small for the next one."""
+    return 2 * room_for(k) - 32
 
 
 def map_room(m, more=0):
@@ -2159,10 +2160,13 @@ def map_room(m, more=0):
     return out
 
 
-def put_in_new(m, k, v):
-    """What that takes if nobody else has the map: one cell. Only if there are too few lists now, it makes twice as many, and everything gets a new cell."""
-    lists = len(m[1])
-    return 32 + (room_for(2 * lists) + 32 * (m[0] + 1) if not in_map(m, k) and (m[0] + 1) * 4 // 3 > lists else 0)
+def put_in_new(m, k, v, new=True):
+    """How much new memory that takes if nobody else has the map. A key that's there gets its new value in the cell that it's in. But to go past another key on the way there, a cell moves before the old one is free, and that's one more.
+    A new key takes one cell. Only if there are too few lists for it, a row with twice as many gets pushed together. What's in the old lists moves over in the cells that it's in."""
+    lists = m[1]
+    if in_map(m, k):
+        return 32 if new and things(lists[which_list(k, len(lists))])[0][0] != k else 0
+    return 32 + (pushed(2 * len(lists)) if (m[0] + 1) * 4 // 3 > len(lists) else 0)
 
 
 def mixed_bits(a, b, c, d, e, f, g, x):
@@ -2177,8 +2181,8 @@ MAKES = {
     "isIn": ([MAP, "nat"], "answer", lambda m, k: int(in_map(m, k) is not None), lambda m, k: 0, 0),
     "dropFrom": ([MAP, "nat"], MAP, drop_from, lambda m, k: 24 + room_for(len(m[1])) + 64 * len(things(m[1][which_list(k, len(m[1]))])), lambda m, k: 32 if things(m[1][which_list(k, len(m[1]))]) else 0),
     "listed": ([MAP], ("list", ("pair", "nat", "nat")), lambda m: [*itertools.chain(*map(things, m[1]))], lambda m: 2 * CONS * m[0], None),
-    "timesSeen": ([NATS], MAP, times_seen, lambda xs: 56 + 2 * room_for(16) + map_room(new_map(8), len(xs)) + 64 * len(xs), lambda xs: all_new(new_map(8), xs, 1, 56 + 2 * room_for(16))),
-    "asSet": ([NATS, SET], SET, lambda xs, s: functools.reduce(lambda s, x: put_in(s, x, 0, new=False), xs, s), lambda xs, s: map_room(s, len(xs)), lambda xs, s: all_new(s, xs, 0)),
+    "timesSeen": ([NATS], MAP, times_seen, lambda xs: 56 + 2 * room_for(16) + map_room(new_map(8), len(xs)) + 64 * len(xs), lambda xs: all_new(new_map(8), xs, 1, 24 + pushed(16))),
+    "asSet": ([NATS, SET], SET, lambda xs, s: functools.reduce(lambda s, x: put_in(s, x, 0, new=False), xs, s), lambda xs, s: map_room(s, len(xs)), lambda xs, s: all_new(s, xs, 0, new=False)),
     "atPlace": ([ARRAY, "bare word"], "nat", lambda xs, i: xs[i], lambda xs, i: 0, 0),
     "putAt": ([ARRAY, "bare word", "nat"], ARRAY, put, lambda xs, i, x: room_for(len(xs)), 0),
     "keepPlace": (["bare word", NATS], NATS, lambda i, xs: [i] + xs, lambda i, xs: CONS + number_room(i, 1), None),
