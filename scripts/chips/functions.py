@@ -1331,6 +1331,16 @@ def text_room(n):
     return max(32, 1 << (32 + n).bit_length())
 
 
+def bytes_room(n):
+    """How many boxes a new `ByteArray` takes that needs room for `n` bytes."""
+    return max(32, 1 << (24 + n - 1).bit_length())
+
+
+def bytes_pushes(n, first=0):
+    """What `n` pushes can take, if each of them needs a new block."""
+    return sum(bytes_room(first + i + 1) for i in range(n))
+
+
 def literal(text):
     """How many boxes a string takes that's written in the program."""
     return 32 + (len(text.encode()) + 8) // 8 * 8
@@ -1364,6 +1374,17 @@ class Row(Cell):
 
     def head(self, count):
         return count.to_bytes(4, "little") + bytes([0, 0, 0, self.tag]) + len(self.links).to_bytes(8, "little") + ((self.size - 24) // 8).to_bytes(8, "little")
+
+
+class Bytes(Cell):
+    """A `ByteArray`: how many bytes there are and how many there's room for, and then the bytes. Its head says that each thing in it takes one box."""
+    def __init__(self, data):
+        super().__init__(248, [])
+        self.size = fits(24 + len(data) + random.choice([0, 0, 1, 9, 50]))
+        self.inside = len(data).to_bytes(8, "little") + (self.size - 24).to_bytes(8, "little") + data + random.randbytes(self.size - 24 - len(data))
+
+    def head(self, count):
+        return count.to_bytes(4, "little") + bytes([0, 0, 1, self.tag])
 
 
 class Text(Cell):
@@ -1520,6 +1541,8 @@ def build(kind, x, known):
         out = NIL if x is None else Cell(1, [build(kind[1], x[0], known)])
     elif kind == "text":
         out = Text(x)
+    elif kind == "bytes":
+        out = Bytes(x)
     elif kind[0] == "array":
         out = Row([build(kind[1], y, known) for y in x])
     known[key] = out
@@ -1650,6 +1673,10 @@ class Pool:
             if data[-1] != 0 or self.word(w + 8) > self.word(w + 16) or self.word(w + 24) != len(text):
                 sys.exit("A string says something wrong about itself.")
             return text
+        if kind == "bytes":
+            if self.word(w + 4, 4) != 2**16 + (248 << 24) or link(0) > link(1):
+                sys.exit("A `ByteArray` says something wrong about itself.")
+            return bytes(self.memory[w + 24 - self.start:w + 24 - self.start + link(0)])
         if kind[0] == "array":
             return [self.read(kind[1], link(2 + i)) for i in range(link(0))]
         if kind[0] == "made":
@@ -2026,6 +2053,10 @@ def put(xs, i, x):
     return xs[:i] + [x] + xs[i + 1:]
 
 
+def put_byte(b, i, x):
+    return b[:i] + bytes([x]) + b[i + 1:]
+
+
 def insert_var(v, vs):
     """In front of the first one that's larger, if `v` isn't there before that."""
     at = next((k for k, w in enumerate(vs) if v <= w), len(vs))
@@ -2392,6 +2423,31 @@ MAKES = {
     "Stroke.apart": ([STROKE], ("pair", "letter", ("pair", "two", "four")), lambda s: (s[0], (s[1], s[4])), lambda s: 2 * CONS, None),
     "letters": ([("list", STROKE)], ("list", "letter"), lambda ss: [s[0] for s in ss], lambda ss: CONS * len(ss), None),
     "noStroke": ([NATS], ("pair", STROKE, NATS), lambda ns: ((65, 0, 0, 0, 0), ns), lambda ns: 32 + CONS, None),
+    # Bytes, and those of a string.
+    "Bytes.three": (["bare byte"], "bytes", lambda x: bytes([x, x, x ^ 255]), lambda x: bytes_room(0) + bytes_pushes(3), None),
+    "Bytes.noBytesAtAll": ([NATS], ("pair", "bytes", "nat"), lambda xs: (b"", len(xs)), lambda xs: bytes_room(0) + CONS, None),
+    "Bytes.header": (["bare byte"], "bytes", lambda x: b"\x89PNG" + bytes([x, 10]), lambda x: bytes_room(0) + bytes_pushes(6), None),
+    "Bytes.fromList": ([BYTES], "bytes", bytes, lambda xs: bytes_room(0) + bytes_pushes(len(xs)), None),
+    "Bytes.fill": (["nat", "bare byte"], "bytes", lambda n, x: bytes([x] * n), lambda n, x: bytes_room(0) + bytes_pushes(n), None),
+    "Bytes.lowBytes": (["nat", "bare word", "bytes"], "bytes", lambda n, x, b: b + x.to_bytes(64, "little")[:n], lambda n, x, b: bytes_pushes(n, len(b)), None),
+    "Bytes.eightOf": (["bare word"], "bytes", lambda x: x.to_bytes(8, "little"), lambda x: bytes_room(0) + bytes_pushes(8), None),
+    "Bytes.setThere": (["bytes", "nat", "bare byte"], "bytes", lambda b, i, x: put_byte(b, i, x), lambda b, i, x: bytes_room(len(b)), 0),
+    "Bytes.setMaybe": (["bytes", "nat", "bare byte"], "bytes", lambda b, i, x: put_byte(b, i, x) if i < len(b) else b, lambda b, i, x: bytes_room(len(b)), 0),
+    "Bytes.beside": (["bytes", "bare byte"], ("list", "bytes"), lambda b, x: [b, put_byte(b, 0, x) if b else b], lambda b, x: bytes_room(len(b)) + 2 * CONS, None),
+    "Bytes.glue": (["bytes"] * 2, "bytes", lambda a, b: a + b, lambda a, b: bytes_room(len(a + b)), None),
+    "Bytes.twice": (["bytes"], "bytes", lambda b: b + b, lambda b: bytes_room(2 * len(b)), None),
+    "Bytes.between": (["bytes", "nat", "nat"], "bytes", lambda b, i, j: b[i:j], lambda b, i, j: bytes_room(len(b[i:j])), None),
+    "Bytes.halves": (["bytes", "nat"], ("pair", "bytes", "bytes"), lambda b, n: (b[:n], b[n:]), lambda b, n: bytes_room(len(b[:n])) + bytes_room(len(b[n:])) + CONS, None),
+    "Bytes.backwards": (["bytes"], "bytes", lambda b: b[::-1], lambda b: bytes_room(0) + bytes_pushes(len(b)), None),
+    "Bytes.sizeIn": (["bytes"], NATS, lambda b: [len(b)], lambda b: CONS, None),
+    "Bytes.byteMaybe": (["bytes", "nat"], ("option", "byte"), lambda b, i: (b[i],) if i < len(b) else None, lambda b, i: 16, None),
+    "Bytes.sumBytes": (["bytes"], "nat", sum, lambda b: 0, 0),
+    "Bytes.spelled": (["text"], "bytes", str.encode, lambda s: bytes_room(len(s.encode())), None),
+    "Bytes.line": (["text"], "bytes", lambda s: s.encode() + b"\n", lambda s: bytes_room(len(s.encode())) + bytes_room(len(s.encode()) + 1), None),
+    "Bytes.byteOfText": (["text", "nat"], BYTES, lambda s, i: list(s.encode()[i:i + 1]), lambda s, i: CONS, None),
+    "Bytes.countByte": (["text", "bare byte"], "nat", lambda s, c: s.encode().count(c), lambda s, c: bytes_room(len(s.encode())), None),
+    "Bytes.hidden": (["text", "bare byte"], "bytes", lambda s, k: bytes(c ^ k for c in s.encode()), lambda s, k: bytes_room(0) + bytes_room(len(s.encode())) + bytes_pushes(len(s.encode())), None),
+    "Bytes.tally": (["bytes", BYTES], ("out", IO_ERROR, "bytes"), lambda b, xs: b + bytes(xs), lambda b, xs: bytes_pushes(len(xs), len(b)) + 16, None),
     "nameOr": ([("option", "text"), WORDS, NATS], ("or error", "text"), lambda s, *_: s[0] if s else "nobody", lambda s, *_: literal("nobody") + 16, None),
     "bothMaps": ([WORDS], WORDS, lambda xs: [x // 2 + 1 for x in xs], lambda xs: 2 * (CONS + BOX) * len(xs), 0),
     # With more numbers than there are registers for them.
@@ -2753,6 +2809,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ", "in ")}, **{k + "four": FOUR for k in ("", "bare ", "in ")}, **{k + "two": TWO for k in ("", "bare ", "in ")},
             RULE: lambda: random.choice([(0, some("nat")), (1, some("nat"), *random.choices([0, 1], k=12))]),
             "text": lambda: "".join(random.choice("ab!7 é∀🎉") for _ in range(few())),
+            "bytes": lambda: random.randbytes(random.choice([few(), few(), random.randrange(200)])),
             "tree": lambda: tree(sorted({anything() for _ in range(few())}))}
 
     def some(kind):
@@ -2898,6 +2955,17 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                     xs[0] += 4
                 if name == "Making.frontOf":
                     xs[0] = xs[0] or [some("nat")]
+                if name in ("Making.Bytes.fill", "Making.Bytes.lowBytes"):
+                    xs[0] = few() if name_ == "Bytes.fill" else random.randrange(12)
+                if name_ in ("Bytes.setThere", "Bytes.setMaybe", "Bytes.between", "Bytes.halves", "Bytes.byteMaybe", "Bytes.byteOfText"):
+                    # A place in there, or one that's just behind it. Now and then it's far away.
+                    size = len(xs[0].encode() if gets[0] == "text" else xs[0])
+                    xs[1:] = [random.choice([random.randrange(size + 2), random.randrange(size + 2), x]) if k == "nat" else x for k, x in zip(gets[1:], xs[1:])]
+                    if name_ == "Bytes.setThere":
+                        xs[0] = xs[0] or b"?"
+                        xs[1] = random.randrange(len(xs[0]))
+                if name_ == "Bytes.countByte" and xs[0]:
+                    xs[1] = random.choice([xs[1], random.choice(xs[0].encode())])
                 if name.startswith("Partly."):
                     if name_[7:] in ("steps", "grow", "treeOf"):
                         # There's one page for the stack here, and 97 already takes 118 calls inside of each other.

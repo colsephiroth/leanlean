@@ -77,13 +77,14 @@ inductive Spells (L : Layout) : Made → Nat → List UInt8 → Prop where
 
 **English:** somebody holds a value with the bytes `cs` in it, and they begin at the address `p`. As long as that's so, the bytes stay there, whatever gets written somewhere else. -/
 def Lies (L : Layout) (R : List Holder) (p : Word) (cs : List UInt8) : Prop :=
-  ∃ v m o bs k, .value v m ∈ R ∧ Spells L m o bs ∧ p.toNat = v.toNat + (o + k) ∧ cs <+: bs.drop k
+  ∃ v m o bs k, .value v m ∈ R ∧ Spells L m o bs ∧ p.toNat = v.toNat + (o + k) ∧ cs <+: bs.dropAtMost k
 
 theorem Lies.more {h : Holder} (s : Lies L R p cs) : Lies L (h :: R) p cs := by
   obtain ⟨v, m, o, bs, k, mem, rest⟩ := s; exact ⟨v, m, o, bs, k, .tail _ mem, rest⟩
 
 theorem Fine.lies_at (h : Fine C desk c R) (s : Lies L R p cs) {i : Nat} (hi : i < cs.length) : p.toNat + i < 2 ^ 64 ∧ c (BitVec.ofNat 64 (p.toNat + i)) = some cs[i].toBitVec := by
   obtain ⟨v, m, o, bs, k, mem, sp, at_, pre⟩ := s
+  have pre : cs <+: bs.drop k := pre
   have len := pre.length_le; rw [List.length_drop] at len
   have same : cs[i] = bs[k + i]'(by omega) := by rw [pre.getElem hi, List.getElem_drop]
   rw [same, at_]

@@ -59,9 +59,8 @@ def sumBytes (b : ByteArray) : Nat := Id.run do
 
 def spelled (s : String) : ByteArray := s.toUTF8
 def line (s : String) : ByteArray := s.toUTF8.push 10
-set_option linter.panic false in
-/-- It only looks at them, so there's no `ByteArray` anywhere. -/
-def byteOfText (s : String) (i : Nat) : List UInt8 := [s.toUTF8[i]!]
+/-- It only looks at the byte in the string, so nothing gets copied. -/
+def byteOfText (s : String) (i : Nat) : List UInt8 := if h : i < s.utf8ByteSize then [s.getUTF8Byte ⟨i⟩ h] else []
 def countByte (s : String) (c : UInt8) : Nat := Id.run do
   let mut n := 0
   for x in s.toUTF8 do if x == c then n := n + 1

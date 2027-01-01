@@ -272,7 +272,7 @@ This is the same on x86-64 and on Arm.
 - **Arguments:** up to 128 numbers, where a block counts as two. The first six are in registers on x86-64, and the first eight on Arm. An answer is one or two numbers.
 - **Numbers:** `UInt8`, `UInt64`, `BitVec 64`, `Bool`, and a `Nat` that fits in a register, or [one of any size](#which-way-a-function-goes). Everything that Lean writes as `+`, `-`, `*`, `/`, `%`, `&&&`, `|||`, `^^^`, `~~~`, `<<<` or `>>>` works, and comparing. A number from 2³² on that's written in the code is made of two, with three instructions. Of the powers, only `2 ^ n` works on a number in a register. Functions that make values can also use [`Int`](#numbers-below-0), and powers of a `Nat` or an `Int` of any size.
 - **Memory:** load one or eight bytes from memory that the function owns or was lent, and store them in memory it owns. It can own several blocks, ask for new ones and give them back.
-- **Values:** look at a list, an array, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. That's all but a `ByteArray`, which it can only look at so far. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
+- **Values:** look at a list, an array, a `ByteArray`, a string, an `Option`, a pair, a structure or a type of your own that's marked `@&`. Or get one to keep, make new ones and clean up. Lean's own `Expr`, `Level` and `Name` work too. New ones have [a hash in them](#leans-own-names-and-expressions), and that comes from Lean's own C.
 - **Choices:** `if`, `match`, `&&`, `||` and `b[i]?`.
 - **Functions:** a function that makes values can get another function, call it, put it in a list and give it back. It can also [make new ones](#functions-that-make-a-function) while it runs.
 - **Ways to do something:** a function can answer with [a default value, a place in a list, or a way to compare or add](#functions-that-answer-with-a-way-to-do-something).
@@ -1218,7 +1218,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - In `IO`: a loop like `for h : i in [a:b]` that uses `h`. Ask for it inside of the loop, with `if h : i < b`.
-- A `ByteArray`.
+- A string that's made out of a `ByteArray`. Lean does that in `String.set`, and so in `s.map` and `s.toUpper`.
 - A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. Lean's own `List.mergeSort` runs with two functions that call each other on such lists, so it doesn't work yet either.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Making a value on the way in a function that answers with a number.
@@ -1282,10 +1282,41 @@ theorem map_way (f : α → β) (xs : Array α) : Array.map f xs = mapOver f xs 
 
 **What doesn't work yet:**
 
-- Making a `ByteArray`.
 - `room` for a loop counts every step as if it needed a new block, because it doesn't know who else has the array, or how much room there is. For `sort` that's far more than it ever takes. The answer is right either way, and the tests count what's really used.
 - Asking for a proof in an argument, like `h : i < xs.size`. An `if h : …` inside of the function does the same.
 - Putting one in the middle with `insertIdx`, `mapFinIdx`, where the function also gets the proof that the place is in range, and Lean's own `qsort`.
+
+### Bytes, and those of a string
+
+A `ByteArray` is one block too: its size, how much room there is, and then the bytes. So it's made and changed the same way:
+
+```lean
+def halves (b : ByteArray) (n : Nat) : ByteArray × ByteArray := (b.extract 0 n, b.extract n b.size)
+
+def hidden (s : String) (key : UInt8) : ByteArray := Id.run do
+  let mut b := ByteArray.empty
+  for x in s.toUTF8 do b := b.push (x ^^^ key)
+  return b
+
+theorem one_block (a b : ByteArray) (s : String) : glue.room a b = bytesNeed 24 (a.size + b.size) ∧ spelled.room s = bytesNeed 24 s.utf8ByteSize
+```
+
+- **Math:** let need(k) be the size of a block with room for k bytes, which is rowRoom(24 + k). Then `glue`, which is `a ++ b`, has room(a, b) = need(|a| + |b|), and `spelled`, which is `s.toUTF8`, has room(s) = need(k) for the k bytes of s.
+- **English:** `hidden` goes through the bytes of a string and writes each one somewhere else, with some of its bits turned around. Joining two takes one new block at most. If nobody else has the first one, and there's room, the second one goes right behind it.
+
+These work: `empty`, `⟨#[x, y]⟩`, `push`, `set`, `set!`, `++`, `extract`, `size`, `b[i]`, `b[i]?`, `b[i]!`, `for x in b` and `List.toByteArray`. And of a string, `s.toUTF8` and `s.getUTF8Byte`.
+
+In Lean, the bytes are a part of the string, so `s.toUTF8` looks as if it cost nothing. But in memory, the block of a string says something else about itself than the one of a `ByteArray`, and there's a 0 at its end. So `s.toUTF8` copies the bytes, and Lean's own code does that as well. `s.getUTF8Byte` looks at one byte right where it is, and copies nothing. No code can take the string itself for its bytes:
+
+```lean
+theorem nobody_hands_out_the_string {s : String} {b n : Nat} {r : Word × Pool} (same : r.1 = w) (real : w ≠ 0) :
+    ¬ Gives leanCounts desk (made s.toUTF8) (.value w (made s) :: R) b n r
+```
+
+- **Math:** let r be what the code leaves behind, and let its answer be the word w, where w ≠ 0. If w still stands for s afterwards, then the promise with the answer `s.toUTF8` doesn't hold for r.
+- **English:** one word can't stand for a string and for a `ByteArray` at the same time.
+
+**What doesn't work yet:** the other way around, a string that's made out of bytes. That needs the number of letters, and somebody has to count those. And a loop that changes a number in a register together with the bytes, like `b := b.push y.toUInt8` and then `y := y >>> 8`. It's the same with an array. Write such a loop as a function that calls itself.
 
 ## Making strings
 

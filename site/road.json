@@ -79,16 +79,6 @@
    ]
   },
   {
-   "id": "bytes",
-   "first": true,
-   "name": "Making bytes",
-   "full": "Making a ByteArray, and the bytes of a string",
-   "stop": "check",
-   "step": 5,
-   "size": "small",
-   "what": "Looking at a `ByteArray` works, and making one doesn't. In Lean 4.37 a string is a `ByteArray` too, so pieces of strings and comparing them end up here."
-  },
-  {
    "id": "ownproof",
    "name": "Proofs that don't check yet",
    "full": "Proofs of ours that don't check",

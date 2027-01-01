@@ -2356,9 +2356,6 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
       if (taken && (← isMatcherApp b)) || there then return ← ready (.again (b.instantiate1 x) none)
       return ← ready (.again (.letE n α x b false) none)
   | (``Id.run, #[_, x]) => return ← ready (.again x none)
-  | (``String.Pos.Raw.byteDistance, #[lo, hi]) =>
-    let place (p : Expr) : MetaM Expr := do opened (← numbered (mkApp (mkConst ``String.Pos.Raw.byteIdx) p))
-    return ← ready (.again (← mkAppM ``HSub.hSub #[← place hi, ← place lo]) none)
   | (``Bool.toNat, #[.const ``Bool.true _]) => return ← ready (.again (mkNatLit 1) none)
   | (``Bool.toNat, #[.const ``Bool.false _]) => return ← ready (.again (mkNatLit 0) none)
   | (``and, #[.const ``Bool.true _, x]) => return ← ready (.again x (some (mkApp (mkConst ``Bool.true_and) x)))

@@ -1417,7 +1417,7 @@
    "id": "arrays",
    "name": "Make and change arrays",
    "state": "built",
-   "does": "A function can build an array and change it: `push`, `set`, `swap`, `map`, `filter`, `++` and loops with `for`. If nobody else has the array, that happens in place.",
+   "does": "A function can build an array and change it: `push`, `set`, `swap`, `map`, `filter`, `++` and loops with `for`. If nobody else has the array, that happens in place. A `ByteArray` works the same way, and `s.toUTF8` makes one out of a string.",
    "why": "It's the next part of the third of the five pieces. With it you can compile a sort that works right in the array.",
    "goal": "More than half of the files in Lean's compiler use arrays, and they count on `push` not making a copy. If it did, collecting a hundred thousand things one by one would mean copying about five billion.",
    "gap": "What says how much memory a loop can need counts far too much, because it can't know who else has the array. And `map` and `mapIdx` make a second array, where Lean's own code uses the first one again.",
@@ -1454,7 +1454,9 @@
     "LeanLean/Runtime/RowOwn.lean",
     "LeanLean/Runtime/RowOps.lean",
     "LeanLean/Runtime/RowMade.lean",
-    "LeanLean/Runtime/RowWays.lean"
+    "LeanLean/Runtime/RowWays.lean",
+    "LeanLean/Runtime/Bytes.lean",
+    "LeanLean/Runtime/BytesMade.lean"
    ],
    "tried": [
     "Tests/Arrays.lean",
@@ -1462,7 +1464,11 @@
     "Tests/X86/ArrayLoops.lean",
     "Tests/X86/ArrayClaims.lean",
     "Tests/Arm/Arrays.lean",
-    "Tests/Arm/ArrayLoops.lean"
+    "Tests/Arm/ArrayLoops.lean",
+    "Tests/Bytes.lean",
+    "Tests/X86/Bytes.lean",
+    "Tests/X86/ByteClaims.lean",
+    "Tests/Arm/Bytes.lean"
    ],
    "defs": [
     {
@@ -1560,7 +1566,7 @@
    "does": "A function can put text together the way Lean does it: `\"text\"`, `++`, `s!\"Hello, {name}!\"`, `toString n` and `s == t`. It can go through the letters of a string, each with one byte to four, and put letters together again. It can also cut out a piece, which is the text and two places in it. And Lean's own functions work: `for c in s`, `s.toList`, `s.split`, `s.contains`, `s.all` and `s.toNat?`. If nobody else has the string and there's room, more goes in right where it is.",
    "why": "It's the last part of the third of the five pieces, and with it a program has something to print.",
    "goal": "Nearly every name in Lean is made of strings, and every error message ends up as one. The C code that Lean writes today is text too.",
-   "gap": "Looking for a longer text in a string, `s.toUpper`, and making a `ByteArray`. A function that only looks can't have text in its code yet.",
+   "gap": "Looking for a longer text in a string, and making one out of bytes, like `s.toUpper` does. A function that only looks can't have text in its code yet.",
    "proof": [
     {
      "of": "LeanLean.bytes_number",

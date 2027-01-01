@@ -26,7 +26,7 @@ We built Lean's server with Lean's own compiler, and it answers. We also followe
 - **Tasks and promises:** "Tasks, worked out on the spot". Today Lean's server uses several threads. As far as we can tell, it doesn't need them for right answers, so "Real threads and locks" can wait. One thread could wait for Linux, and keep the promise that somebody waits for when an answer comes. Nobody has tried that.
 - **Timers and the clock:** "Time, random numbers, other programs" has the clock. The timers are three more functions on top of libuv.
 - **IP addresses as text:** four small functions in C. They could be written in Lean.
-- **And what Lean itself needs too:** "Making a ByteArray, and the bytes of a string", "Lean's hash functions", "Values that are made when Lean starts", "Values that are worked out later" and "Memory that grows".
+- **And what Lean itself needs too:** "Lean's hash functions", "Values that are made when Lean starts", "Values that are worked out later" and "Memory that grows".
 
 **The protocol is apart from the network.** `Machine.step` in `Std/Http/Protocol/H1.lean` gets bytes and gives bytes, and asks the system for nothing. Only the four functions for addresses are still C there, next to what's in Lean's runtime for everybody. So it can compile long before there's a network.
 
