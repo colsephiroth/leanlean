@@ -21,5 +21,7 @@ compile_def Making.eachSoMany
 
 compile_def Refs.pushEvens
 compile_def Refs.pushSteps
+compile_def Refs.pushEach
+compile_def Refs.pushItems
 
 end Tests

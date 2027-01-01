@@ -265,12 +265,12 @@ def eachItem (f : α → β → m (ForInStep β)) (xs : Array α) (i : Nat) (a :
   if h : i < xs.size then have x := xs[i]; f x a >>= fun | .yield a => eachItem f xs (i + 1) a | .done a => pure a else pure a
 termination_by xs.size - i
 
-/-- `for i in [i:stop] do …` -/
+/-- `for i in [i:stop] do …`. The question has a name, so that the proof for `f.does` can see that `stop - i` gets smaller. -/
 def eachNumber (f : Nat → β → m (ForInStep β)) (stop i : Nat) (a : β) : m β :=
-  if i < stop then f i a >>= fun | .yield a => eachNumber f stop (i + 1) a | .done a => pure a else pure a
+  if _ : i < stop then f i a >>= fun | .yield a => eachNumber f stop (i + 1) a | .done a => pure a else pure a
 termination_by stop - i
 
-/-- `for i in [i:stop:step] do …`. It takes a step only if there's room for it, like `turnsBy`. The question has a name, so that the proof for `f.does` can see that `stop - i` gets smaller. -/
+/-- `for i in [i:stop:step] do …`. It takes a step only if there's room for it, like `turnsBy`. -/
 def eachBy (f : Nat → β → m (ForInStep β)) (stop step : Nat) (pos : 0 < step) (i : Nat) (a : β) : m β :=
   if _ : i < stop then f i a >>= fun | .yield a => if step < stop - i then eachBy f stop step pos (i + step) a else pure a | .done a => pure a else pure a
 termination_by stop - i

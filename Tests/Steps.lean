@@ -83,6 +83,14 @@ namespace Refs
 def pushEvens (r : IO.Ref (List Nat)) (xs : List Nat) : BaseIO Unit := do
   for i in [0:xs.length:2] do r.modify (i :: ·)
 
+/-- The same by one. -/
+def pushEach (r : IO.Ref (List Nat)) (xs : List Nat) : BaseIO Unit := do
+  for i in [0:xs.length] do r.modify (i :: ·)
+
+/-- In `IO`, a loop can't know yet that `i` is in the range. So it asks, and that's what the compiler suggests too. -/
+def pushItems (r : IO.Ref (List Nat)) (xs : Array Nat) : BaseIO Unit := do
+  for i in [0:xs.size] do if _ : i < xs.size then r.modify (xs[i] :: ·)
+
 /-- The step is `k + 1`, so it's never 0. -/
 def pushSteps (r : IO.Ref (List Nat)) (xs : List Nat) (k : Nat) : BaseIO Unit := do
   for i in (⟨0, xs.length, k + 1, Nat.succ_pos k⟩ : Std.Legacy.Range) do r.modify (i :: ·)

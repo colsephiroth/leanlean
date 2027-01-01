@@ -1208,6 +1208,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In a function in `New`: blocks and values together, calling itself, and an answer that isn't a value in memory, like a number. A loop can go in an ordinary function, with `make` around the call.
 - In `IO`: the time, tasks, files and printing. `compile_program` can print and wait, with a claim of its own.
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
+- In `IO`: a loop like `for h : i in [a:b]` that uses `h`. Ask for it inside of the loop, with `if h : i < b`.
 - A number of two or four bytes in a structure next to other things. That goes for a letter too. In a list or an `Option`, all of these are fine. A `ByteArray`.
 - A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. Lean's own `List.mergeSort` runs with two functions that call each other on such lists, so it doesn't work yet either.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.

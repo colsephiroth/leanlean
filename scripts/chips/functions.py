@@ -3111,6 +3111,12 @@ def push_steps(r, xs, k):
     return 0
 
 
+def push_items(r, xs):
+    for x in xs:
+        push(r, x)
+    return 0
+
+
 def keep_last(r, xs):
     for x in xs:
         if x == 0:
@@ -3218,6 +3224,8 @@ REFS = {
     "addAll": ([NUMBERED, NATS], ("plain", "nat"), add_all, lambda r, xs: sum_room(r.it, *xs)),
     "pushEvens": ([LISTED, NATS], ("plain", "nat"), lambda r, xs: push_steps(r, xs, 1), lambda r, xs: CONS * len(xs[::2])),
     "pushSteps": ([LISTED, NATS, "nat"], ("plain", "nat"), push_steps, lambda r, xs, k: CONS * len(xs[::k + 1]) + adds([k], 1)),
+    "pushEach": ([LISTED, NATS], ("plain", "nat"), lambda r, xs: push_steps(r, xs, 0), lambda r, xs: CONS * len(xs)),
+    "pushItems": ([LISTED, ARRAY], ("plain", "nat"), push_items, lambda r, xs: CONS * len(xs)),
     "keepLast": ([NUMBERED, NATS], ("or error", "nat"), keep_last, lambda r, xs: 72 if 0 in xs else 16),
     "orNothing": ([LISTED, "nat"], ("or error", NATS), or_nothing, lambda r, x: 104 if x == 0 else 40),
     "own": ([NATS], ("plain", NATS), lambda xs: [8, 7] + xs, lambda xs: BOX + 2 * CONS),
