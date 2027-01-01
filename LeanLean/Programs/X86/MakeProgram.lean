@@ -108,18 +108,25 @@ def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : Term
   Compile.Costs.sayOnHover f name s!"For {x86.name}: a program file of {size}, with {mega} MB of memory for the values that it makes."
   -- Everything but the last condition is about numbers that we have here.
   let given (e : Expr) : Option Expr := some e
+  -- If one of the three goes by a `USize` having 64 bits, then so does the program.
+  let goesByWide (g : Name) : TermElabM Bool := do
+    let claim := (← getConstInfo (g ++ `compiled)).type
+    return claim.isForall && claim.bindingDomain! == usizeIsWide
+  let wide ← [first, look, next].anyM goesByWide
+  withLocalDeclsDND (if wide then #[(`usize_is_64, usizeIsWide)] else #[]) fun hs => do
+  let right ← [first, look, next].mapM fun g => return if ← goesByWide g then mkAppN (mkConst (g ++ `compiled)) hs else mkConst (g ++ `compiled)
   let six : List (Option Expr) := List.replicate 6 none
   let mut proof ← mkAppOptM ``plays_pictures
-    ([given it.σ, none, given it.first, given it.look, given it.next] ++ codes.map given ++ six ++ numbers.map given ++ [first, look, next].map fun g => given (mkConst (g ++ `compiled))).toArray
+    ([given it.σ, none, given it.first, given it.look, given it.next] ++ codes.map given ++ six ++ numbers.map given ++ right.map given).toArray
   for _ in List.range 5 do
     let .forallE _ easy _ _ ← whnfR (← inferType proof) | throwError "I lost track of what's left to show."
     proof := mkApp proof (← mkDecideProof easy)
   let claim ← instantiateMVars (← inferType proof)
   let .forallE _ enough _ _ := claim | throwError "I lost track of what's left to show."
   let says := mkApp2 (mkConst ``Plays) (mkConst file) (← mkAppM ``reel #[it.look, it.next, mkNatLit nanos, mkNatLit it.count, it.first])
-  addDecl <| .thmDecl { name := plays, levelParams := [], type := .forallE `enough enough says .default, value := ← instantiateMVars proof }
+  addDecl <| .thmDecl { name := plays, levelParams := [], type := ← mkForallFVars hs (.forallE `enough enough says .default), value := ← mkLambdaFVars hs (← instantiateMVars proof) }
   addDocStringCore plays s!"Linux starts the file of `{name}`, and it prints the text for the first value, waits, goes on to the next value, and so on, {it.count} times. Then it quits. It's Safe from the first instruction to the last.
-The condition is that the values fit in the {mega} MB that the program brings along."
+The condition is that the values fit in the {mega} MB that the program brings along{if wide then ", and that a `USize` has 64 bits" else ""}."
 
 /-- `compile_program f`, for a program `f : IO Unit` that's `IO.println x`, makes
 
@@ -152,7 +159,10 @@ def compileNumber (f : Ident) (name : Name) : MetaM Unit := do
   addDocStringCore answer s!"The number that `{name}` prints."
   compile x86 (mkIdentFrom f (`_root_ ++ answer))
   let code := mkConst (answer ++ `code)
-  let compiled := mkApp (mkConst (answer ++ `compiled)) (mkConst ``Unit.unit)
+  -- It can go by a `USize` having 64 bits, and then the program does too.
+  let whole := (← getConstInfo (answer ++ `compiled)).type
+  withLocalDeclsDND (if whole.bindingDomain! == usizeIsWide then #[(`usize_is_64, usizeIsWide)] else #[]) fun wide => do
+  let compiled := mkApp (mkAppN (mkConst (answer ++ `compiled)) wide) (mkConst ``Unit.unit)
   forallTelescope (← inferType compiled) fun fits said => do
     let stack := said.appArg!
     addAndCompile <| .defnDecl { name := file, levelParams := [], type := mkApp (mkConst ``List [0]) (mkConst ``Byte), value := mkApp2 (mkConst ``numberFile) code stack, hints := .abbrev, safety := .safe }
@@ -165,8 +175,8 @@ def compileNumber (f : Ident) (name : Name) : MetaM Unit := do
     -- The condition is about the number itself, and not about a name that we made up for it.
     let conditions ← fits.mapIdxM fun i h => do
       return (if fits.size == 1 then `answer_fits else .mkSimple s!"answer_fits_{i}", (← inferType h).replace fun e => if e.isAppOfArity answer 1 then some x else none)
-    let claim ← withLocalDeclsDND conditions fun hs => mkForallFVars hs (mkApp2 (mkConst ``Prints) (mkConst file) text)
-    addDecl <| .thmDecl { name := prints, levelParams := [], type := claim, value := ← mkLambdaFVars fits proof }
+    let claim ← withLocalDeclsDND conditions fun hs => mkForallFVars (wide ++ hs) (mkApp2 (mkConst ``Prints) (mkConst file) text)
+    addDecl <| .thmDecl { name := prints, levelParams := [], type := claim, value := ← mkLambdaFVars (wide ++ fits) proof }
     addDocStringCore prints s!"Linux starts the file of `{name}`, and it prints that number, ends the line and quits. It's Safe from the first instruction to the last."
 
 elab_rules : command

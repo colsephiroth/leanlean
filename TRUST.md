@@ -51,6 +51,11 @@ A proof is always about a description. This is the whole list of what no proof h
     - **The engine:** it makes code for the real chip out of the file, and nobody has proved that it does that right.
     - **Room for calls:** an engine keeps track of calls where no program can see it, and a claim says how much of that it needs. No engine promises how much it takes for one call. So we count more than we've seen in any of them. If there's less left than the claim says, the engine may stop the program.
     - **The JavaScript around it:** it has to hand the engine the right bytes and the right memory, pass numbers as `BigInt`, hand over only blocks that are really in that memory, and leave the memory alone during a call.
+11. **That a `USize` has 64 bits, where a claim says so.** A `USize` is as wide as an address. Lean's logic says that this is 32 or 64 bits and leaves open which, so nobody can prove either. The claims about hash maps have `System.Platform.numBits = 64` in front, and so has any other claim that needs it.
+    - **Which claims:** only the ones where the answer goes by it. `a &&& b`, `a / b` and `a < b` come out the same for both sizes, and a claim that only needs steps like these has nothing in front. The compiler puts the condition there by itself, and [`#trusts f`](Snippets/Compiler.md#what-a-claim-leaves-to-you) says if it's there. If a function makes new functions that go by it, `#trusts` says that too.
+    - **If it's wrong:** then those claims say nothing. They don't become false. It can't be wrong in a Lean that runs on one of our chips, because an address has 64 bits there.
+    - **What gets checked:** `use_compiled` asks the Lean that's running, and says no if the answer isn't 64. In a whole program from `compile_program` there's no Lean, so there the condition stays in front of the claim about the program.
+    - **Why not without:** code that's right for both sizes can't exist for everything. In a hash map with more than 2³² lists, a key belongs to another list with 32 bits than with 64, and nothing in Lean's logic tells the code which of the two is right.
 
 ## What a signal can change
 

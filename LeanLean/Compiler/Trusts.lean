@@ -235,12 +235,22 @@ def pool : Reader := fun c p => do
   let all := says.toList ++ [s!"everybody else in {← quoted left} has what they should"]
   return some m!"the pool at {← quoted desk} is in order, the way {← quoted counts} says: {", ".intercalate all.dropLast}{if all.length < 2 then "" else ", and "}{all.getLast!}"
 
+/-- Does the proof about any of these new functions go by a `USize` having 64 bits? `kept` is a condition that says where their code is. -/
+def goesByWide (env : Environment) (kept : Name) : Nat → Bool
+  | 0 => true
+  | deep + 1 => ((env.find? kept).bind (·.value?)).any fun v => v.getUsedConstants.any fun n => n.isStr && match n.getString! with
+    | "code" => (env.find? (n.getPrefix ++ `promise)).any fun i => i.type.isForall && i.type.bindingDomain! == usizeIsWide
+    | "kept" => goesByWide env n deep
+    | _ => false
+
 /-- The code of the functions that it makes. `compile_def` makes this condition, and it says that the code is there. -/
 def codeOfNew : Reader := fun c p => do
   let (.const k _, #[lib, home]) := (p.getAppFn, p.getAppArgs) | return none
   let some f := c.f? | return none
   unless f.isPrefixOf k && (`making.kept).isSuffixOf k && home.isFVar && lib.isFVar && (← c.ours) do return none
-  return some m!"{← quoted p}: the code of the functions that it makes is in memory, and ends at {← quoted home}"
+  -- That their code does the right thing is proved on its own, in `promise`. If one of those proofs goes by a `USize` having 64 bits, then nobody gets this condition without that.
+  let wide := goesByWide (← getEnv) k 100
+  return some m!"{← quoted p}: the code of the functions that it makes is in memory, and ends at {← quoted home}{if wide then ". The proofs about that code are for a `USize` with 64 bits, and Lean's logic leaves open if it's 32 or 64" else ""}"
 
 /-- What the function does with references, by the four rules in `Doing.on`. -/
 def references : Reader := fun c p => do
@@ -266,6 +276,11 @@ def ends : Reader := fun c p => do
   unless (← c.within? w) == some (← c.its) do return none
   return some m!"this call of '{f}' ends. {last}"
 
+/-- A `USize` has 64 bits. Nobody who calls the code can see to that, because it's the same for all of Lean. So it's said as what it is: something about Lean that its logic leaves open. -/
+def wide : Reader := fun _ p => do
+  unless p == usizeIsWide do return none
+  return some m!"{← quoted p}: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing"
+
 /-- The memory that a program with pictures brings along. `Pictures.lean` works out how much it needs, and that comes after this file. -/
 def enoughForPictures : Reader := fun c p => do
   let some (a, b) := less? p | return none
@@ -285,6 +300,7 @@ def readers : List Reader := [
   pool, codeOfNew,
   references,
   ends,
+  wide,
   enoughForPictures]
 
 /-! ## What's in front of a claim, and isn't a condition -/
@@ -471,7 +487,7 @@ def readClaim (computer : Computer) (compiled : Name) (f? : Option Name) : TermE
     if let some g ← cIn? c type then r := { r with codes := r.codes.push g }; continue
     if let some says ← readers.findSomeM? fun reader => reader c type then
       r := { r with known := r.known.push says }
-      if (less? type).isSome then could := could.push x
+      if (less? type).isSome || type == usizeIsWide then could := could.push x
     else
       could := could.push x
       r := { r with unknown := r.unknown.push (← shown x) }
