@@ -432,8 +432,6 @@ Such numbers can also be in lists and in types of your own:
 
 ```lean
 def meanOf (xs : List Float) : Float := xs.foldl (· + ·) 0 / xs.length.toFloat
-
-compile_def meanOf
 ```
 
 - **Math:** (x₁ + … + xₙ) / n, rounded in each step, and "not a number" for n = 0
