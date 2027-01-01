@@ -1572,10 +1572,10 @@ Tests.Sizes.fillAll | 47 | 0 | 0
 Tests.Sizes.mark | 20 | 0 | 0
 Tests.Sizes.mark.arm | 12 | 0 | 0
 Tests.Sizes.sevens | 944 | 120 | ?
-Tests.Trees.counted | 25411 | max 192 (BitVec.toNat spare) | Tests.Trees.counted.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
-Tests.Trees.counted.arm | 42028 | max 208 (BitVec.toNat spare) | Tests.Trees.counted.arm.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
-Tests.Trees.drop | 22935 | max 192 (BitVec.toNat spare) | Tests.Trees.drop.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end, and it always fails if a number gets too big for a word
-Tests.Trees.drop.arm | 42512 | max 208 (BitVec.toNat spare) | Tests.Trees.drop.arm.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Trees.counted | 24906 | max 192 (BitVec.toNat spare) | Tests.Trees.counted.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Trees.counted.arm | 41308 | max 208 (BitVec.toNat spare) | Tests.Trees.counted.arm.room xs spare: 0 for each turn of `foldl`, 144 and 10 blocks for numbers that are too big for a word for each turn of `alter` and 64 and a block for a number, if it's too big for a word at its end, and it always fails if a number gets too big for a word
+Tests.Trees.drop | 24960 | max 192 (BitVec.toNat spare) | Tests.Trees.drop.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end
+Tests.Trees.drop.arm | 41824 | max 208 (BitVec.toNat spare) | Tests.Trees.drop.arm.room m k spare: 144 and 10 blocks for numbers that are too big for a word for each turn of `erase`, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutFirst`, 0 for each turn of `underFirst` and 144 and 10 blocks for numbers that are too big for a word at its end, 144 and 10 blocks for numbers that are too big for a word for each turn of `withoutLast`, 0 for each turn of `underLast` and 144 and 10 blocks for numbers that are too big for a word at its end
 Tests.Trees.has | 126 | 32 | 0
 Tests.Trees.has.arm | 136 | 32 | 0
 Tests.Trees.hasKey | 126 | 32 | 0
@@ -1588,16 +1588,16 @@ Tests.Trees.inOrder | 2627 | 48 + (80 * LeanLean.deep m.1.1 + 224) | Tests.Trees
 Tests.Trees.inOrder.arm | 3420 | 48 + (96 * LeanLean.deep m.1.1 + 336) | Tests.Trees.inOrder.arm.room m: 48 for each turn of `foldrM`
 Tests.Trees.isIn | 95 | 32 | 0
 Tests.Trees.isIn.arm | 112 | 32 | 0
-Tests.Trees.look | 2516 | 240 | Tests.Trees.look.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
-Tests.Trees.look.arm | 3008 | 288 | Tests.Trees.look.arm.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
+Tests.Trees.look | 2932 | 240 | Tests.Trees.look.room m k: 0 for each turn of `get?` and 16 at its end
+Tests.Trees.look.arm | 4088 | 400 | Tests.Trees.look.arm.room m k: 0 for each turn of `get?` and 16 at its end
 Tests.Trees.lookDown | 2516 | 240 | Tests.Trees.lookDown.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
 Tests.Trees.lookDown.arm | 3008 | 288 | Tests.Trees.lookDown.arm.room m k: 0 for each turn of `get?` and 16 at its end, and it always fails if a number gets too big for a word
 Tests.Trees.mixed | 164 | 32 + 32 * LeanLean.deep m.1.1 | 0
 Tests.Trees.mixed.arm | 200 | 16 + 32 * LeanLean.deep m.1.1 | 0
 Tests.Trees.mixedList | 95 | 32 | 0
 Tests.Trees.mixedList.arm | 108 | 16 | 0
-Tests.Trees.put | 19548 | 72 + (104 * LeanLean.deep m.1.1 + 736) | Tests.Trees.put.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end, and it always fails if a number gets too big for a word
-Tests.Trees.put.arm | 34964 | 80 + (112 * LeanLean.deep m.1.1 + 1104) | Tests.Trees.put.arm.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end, and it always fails if a number gets too big for a word
+Tests.Trees.put | 19360 | 72 + (104 * LeanLean.deep m.1.1 + 736) | Tests.Trees.put.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end
+Tests.Trees.put.arm | 33892 | 80 + (112 * LeanLean.deep m.1.1 + 1104) | Tests.Trees.put.arm.room m k v: 144 and 10 blocks for numbers that are too big for a word for each turn of `insert` and 48 at its end
 Tests.Trees.sameLists | 188 | 32 | 0
 Tests.Trees.sameLists.arm | 172 | 32 | 0
 Tests.Trees.single | 1731 | 192 | 48

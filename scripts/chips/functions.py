@@ -2817,7 +2817,7 @@ def found(m, k):
     return next(((x,) for other, x in map_items(m) if other == k), None)
 
 
-def counted(xs):
+def map_counted(xs):
     return functools.reduce(lambda m, x: map_insert(m, x, (found(m, x) or (0,))[0] + 1), xs, LEAF)
 
 
@@ -2830,7 +2830,7 @@ MAKES |= {
                     lambda m: 200 * (map_deep(m) + 2) * (len(map_items(m)) + 1) + sum(product_room(k, x) for k, x in map_items(m)) + 2 * adding(sum(k * x for k, x in map_items(m))) * (len(map_items(m)) + 1), None),
     "Trees.inOrder": ([TREE_MAP], ("list", ("pair", "nat", "nat")), map_items, lambda m: 2 * CONS * len(map_items(m)), None),
     "Trees.single": (["nat", "nat"], TREE_MAP, lambda k, x: map_insert(LEAF, k, x), lambda k, x: 48, None),
-    "Trees.counted": ([NATS], TREE_MAP, counted, lambda xs: 1600 * (len(xs) + 1) * (map_deep(counted(xs)) + 2), None)}
+    "Trees.counted": ([NATS], TREE_MAP, map_counted, lambda xs: 1600 * (len(xs) + 1) * (map_deep(map_counted(xs)) + 2), None)}
 NOT_IN_MAKING |= {n for n in MAKES if n.startswith("Trees.")}
 # These look at the note, to see how much of the stack is left.
 WITH_NOTE = ("Making.build", "Trees.drop", "Trees.counted")

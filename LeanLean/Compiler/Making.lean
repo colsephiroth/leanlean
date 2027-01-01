@@ -1838,11 +1838,12 @@ theorem compare_asks.{u} {α : Sort u} (f : Ordering → α) (a b : Nat) : f (Or
     · rw [ite_eq_left h', Nat.compare_eq_eq.2 h']
     · rw [ite_eq_right h', Nat.compare_eq_gt.2 (by omega)]
 
-/-- The two numbers in `compare a b`. -/
-def comparing? (e : Expr) : MetaM (Option (Expr × Expr)) := do
-  let (``Ord.compare, #[t, _, a, b]) := e.getAppFnArgs | return none
+/-- The two numbers in `compare a b`, if that's the order that numbers have. The order can also be a function that somebody handed over, like `fun a b => compare b a`, and then it's what that one compares. -/
+partial def comparing? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (``Ord.compare, #[t, order, a, b]) := e.headBeta.getAppFnArgs | return none
   unless (← whnfR t).isConstOf ``Nat do return none
-  return if ← isDefEq e (mkApp4 (mkConst ``Ord.compare [0]) (mkConst ``Nat) (mkConst ``instOrdNat) a b) then some (a, b) else none
+  if let (``Ord.mk, #[_, f]) := order.getAppFnArgs then return ← comparing? (mkApp2 f a b)
+  return if ← isDefEq order (mkConst ``instOrdNat) then some (a, b) else none
 
 /-- A question that compares two `Int`s, and the proof that it's the same to ask a function. -/
 def intAsk? (p : Expr) : Option Expr := match p.getAppFnArgs with
@@ -3472,7 +3473,8 @@ partial def choosing (s : Now) (inner : Expr) (places : List Nat) (q? : Option E
       let f ← withLocalDeclD `x type fun x => do mkLambdaFVars #[x] (swap major x)
       let h := mkAppN (mkConst ``compare_asks [u]) #[← inferType e, f, a, b]
       let some (_, _, out) := (← inferType h).headBeta.eq? | throwError "no equation"
-      return { e, todo := .again out.headBeta (some h) }
+      let out ← Core.betaReduce out
+      return { e, todo := .again out (some (saying (← mkEq e out) h)) }
     let asked (x : Expr) : MetaM Expr := do
       let mut out := swap major names.back!
       for (n, i) in names.zipIdx.pop.reverse do
