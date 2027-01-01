@@ -118,12 +118,12 @@ def special : List Wrong := [
   ⟨"jmp: counted from its own first byte", fun o c m i => match i with | .jmp k => instead ({ c with pc := c.pc + signed k }, m) o | _ => none⟩,
   ⟨"jae: the distance has no sign", fun o c m i => match i with | .jae k => instead (if c.flags.carry = some true then next c i else { next c i with pc := (next c i).pc + plain k }, m) o | _ => none⟩,
   ⟨"ret: leaves rsp where it was", fun o c m i => match i with | .ret => instead ({ c with pc := wordAt m (c.r rsp) }, m) o | _ => none⟩,
-  -- A flag that nobody knows.
+  -- A flag that nobody knows. With the same number in both registers, a copy changes nothing, so no chip could disagree.
   ⟨"jne: jumps if nobody knows zero", fun o c m i => match i with | .jne k => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none then some (some ({ next c i with pc := (next c i).pc + signed k }, m)) else none | _ => none⟩,
   ⟨"jae: goes on if nobody knows carry", fun o c m i => match i with | .jae _ => if o.isNone ∧ c.Fresh i ∧ c.flags.carry = none then some (some (next c i, m)) else none | _ => none⟩,
-  ⟨"cmovne: copies if nobody knows zero", fun o c m i => match i with | .movne d s => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
+  ⟨"cmovne: copies if nobody knows zero", fun o c m i => match i with | .movne d s => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none ∧ c.r d ≠ c.r s then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
   ⟨"cmovp: copies if parity is off", fun o c m i => match i with | .movp d s => instead (if c.flags.parity = some true then next c i else (next c i).set d (c.r s), m) o | _ => none⟩,
-  ⟨"cmovp: copies if nobody knows parity", fun o c m i => match i with | .movp d s => if o.isNone ∧ c.Fresh i ∧ c.flags.parity = none then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
+  ⟨"cmovp: copies if nobody knows parity", fun o c m i => match i with | .movp d s => if o.isNone ∧ c.Fresh i ∧ c.flags.parity = none ∧ c.r d ≠ c.r s then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
   -- Numbers with a point. What comes out if it isn't a number.
   reckoned "a NaN that comes out is Lean's own" fun op a b => if Point.NaN (calculated op a b) then Point.bits .nan else calculated op a b,
   reckoned "0 / 0 has no sign" fun op a b => if calculated op a b = 0xfff8000000000000 ∧ ¬ Point.NaN a ∧ ¬ Point.NaN b then 0x7ff8000000000000 else calculated op a b,
@@ -167,7 +167,12 @@ def special : List Wrong := [
     | .toWhole d x => instead ((next c i).set d (BitVec.ofInt 64 (max (-2 ^ 63) (min (2 ^ 63 - 1) ((Point.model (c.x x)).unpack.toInt (-2 ^ 63) (2 ^ 63))))), m) o | _ => none⟩,
   ⟨"cvttsd2si: a NaN gives 0", fun o c m i => match i with | .toWhole d x => if Point.NaN (c.x x) then instead ((next c i).set d 0, m) o else none | _ => none⟩,
   -- Copying their bits.
-  ⟨"movq to xmm: a NaN becomes Lean's own", fun o c m i => match i with | .toPoint x s => instead ((next c i).setPoint x (Point.bits (Point.model (c.r s))), m) o | _ => none⟩,
+  ⟨"movq to xmm: a NaN becomes Lean's own", fun o c m i => match i with | .toPoint x s => instead (((next c i).setPoint x (Point.bits (Point.model (c.r s)))).clearUpper x, m) o | _ => none⟩,
+  ⟨"movq to xmm: the upper half stays as it is", fun o c m i => match i with | .toPoint x s => instead ((next c i).setPoint x (c.r s), m) o | _ => none⟩,
+  ⟨"movq to xmm: the upper half gets the same number", fun o c m i => match i with | .toPoint x s => instead ({ (next c i).setPoint x (c.r s) with upper := fun q => if q = x then c.r s else c.upper q }, m) o | _ => none⟩,
+  ⟨"calculating with a point: the upper half becomes 0", fun o _ _ i => match i with | .reckon _ x _ => core (·.clearUpper x) o | _ => none⟩,
+  ⟨"cmpsd: the upper half becomes 0", fun o _ _ i => match i with | .ask _ x _ => core (·.clearUpper x) o | _ => none⟩,
+  ⟨"cvtsi2sd: the upper half becomes 0", fun o _ _ i => match i with | .ofWhole x _ => core (·.clearUpper x) o | _ => none⟩,
   ⟨"movq to xmm: the other way around", fun o c m i => match i with | .toPoint x s => instead ((next c i).set s (c.x x), m) o | _ => none⟩,
   ⟨"movq from xmm: only 32 bits", fun o c m i => match i with | .ofPoint d x => instead ((next c i).set d (((c.x x).setWidth 32).setWidth 64), m) o | _ => none⟩,
   -- Bytes that the core has just written.
@@ -184,6 +189,7 @@ def anyKind : List (String × (Says → Core → Word → Option Says)) :=
     ("it goes on one byte further", fun o _ _ => core (fun c => { c with pc := c.pc + 1 }) o),
     ("it changes a register that it has nothing to do with", fun o _ _ => core (fun c => c.set 13 (c.r 13 + 1)) o),
     ("it changes a register for numbers with a point that it has nothing to do with", fun o _ _ => core (fun c => c.setPoint 13 (c.x 13 + 1)) o),
+    ("it changes the upper half of a register for numbers with a point that it has nothing to do with", fun o _ _ => core (fun c => { c with upper := fun q => if q = 13 then c.upper 13 + 1 else c.upper q }) o),
     ("it changes a byte that it has nothing to do with", fun o _ spot => memory (fun m a => if a = spot + 8 then m a + 1 else m a) o),
     ("it writes to a box, and says that it doesn't", fun o c spot => (o.filter fun (k, _) => (List.range 8).any fun j => k.wrote (spot + BitVec.ofNat 64 j) && !c.wrote (spot + BitVec.ofNat 64 j)).bind fun s => core (fun k => { k with wrote := c.wrote }) (some s)),
     ("it says that it writes to a box, and doesn't", fun o _ spot => core (fun k => { k with wrote := fun a => a = spot + 8 || k.wrote a }) o),

@@ -23,7 +23,7 @@ def room (pages : List Nat) (n : Nat) : IO Word := do
 
 /-- A 2 stands for a flag that nobody knows anything about. -/
 def flags (f : Flags) : List Nat := [f.carry, f.parity, f.half, f.zero, f.sign, f.over].map fun f => f.elim 2 Bool.toNat
-def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ ((List.range 16).map fun q => (c.r (BitVec.ofNat 4 q)).toNat) ++ (List.range 16).map fun q => (c.x (BitVec.ofNat 4 q)).toNat)
+def core (c : Core) : String := numbers (c.pc.toNat :: flags c.flags ++ [c.r, c.x, c.upper].flatMap fun f => (List.range 16).map fun q => (f (BitVec.ofNat 4 q)).toNat)
 
 /-- What's in memory where nobody put anything else. It looks different everywhere, and the script has the same. -/
 def filled (a : Nat) : Nat := (a * a / 7 + 3 * a) % 251
@@ -46,6 +46,7 @@ structure Hidden where
 def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
   let mut regs ← (List.range 16).mapM fun _ => number
   let mut points ← (List.range 16).mapM fun _ => return (← Points.pair).1
+  let uppers := (← (List.range 16).mapM fun _ => number).toArray
   -- The numbers inside of instructions are big, so without this the answer is hardly ever close to 0.
   if ← oneIn 2 then
     let near := BitVec.ofNat 64 (← below 3) - 1
@@ -92,7 +93,7 @@ def tryOne (hidden : IO.Ref Hidden) (i : Instr) : IO Unit := do
   let old ← do if ← oneIn 16 then pure (pc + BitVec.ofNat 64 (← below i.bytes.length)) else pure (spot + BitVec.ofNat 64 (← below 24) - 8)
   let r := regs.toArray
   let xs := points.toArray
-  let c : Core := ⟨fun q => r[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => a = old, fun q => xs[q.toNat]!⟩
+  let c : Core := ⟨fun q => r[q.toNat]!, pc, ⟨← bit, ← bit, ← bit, ← bit, ← bit, ← bit⟩, fun a => a = old, fun q => xs[q.toNat]!, fun q => uppers[q.toNat]!⟩
   let code := i.bytes.toArray
   let was := there.toArray
   let m : Mem 64 := fun a =>

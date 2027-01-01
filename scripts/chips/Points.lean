@@ -30,7 +30,7 @@ private def one : IO Word := do return special[← below special.length]! ||| (i
 
 /-- Two numbers that are worth a try. -/
 def pair : IO (Word × Word) := do
-  match ← below 7 with
+  match ← below 8 with
   | 0 | 1 => return (← one, ← one)
   -- The same number twice, or with the other sign, or one next to it.
   | 6 =>
@@ -45,6 +45,10 @@ def pair : IO (Word × Word) := do
   | 4 =>
     let few : IO Word := return withExponent (((1 : Word) <<< (← below 52)) ||| BitVec.ofNat 64 (← below 2) ||| (if ← oneIn 2 then high else 0)) (963 + (← below 120))
     return (← few, ← few)
+  -- 0, infinity and a NaN with each other. By themselves, such pairs hardly ever come up.
+  | 5 =>
+    let odd : IO Word := return [0, high, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000000][← below 5]!
+    return (← odd, ← odd)
   -- Very small answers.
   | _ => return (withExponent (← anyBits) (1 + (← below 1000)), withExponent (← anyBits) (1 + (← below 1100)))
 

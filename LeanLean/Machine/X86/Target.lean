@@ -35,7 +35,8 @@ here is how we say what we know about it: it does what our description says wher
 /-- What a real chip has on top of our description. Nobody has to fill this in: a claim about a program that calls C holds for every one of these.
 
 **English:**
-- `Rest`: registers that we haven't described, like the upper halves of the ones for numbers with a point.
+- `Rest`: what else is in a core and that we haven't described, like what a newer chip has above the first 128 bits of `xmm0`. None of our instructions changes any of that. The one thing that a real chip does there is to note down what happened in a calculation with
+  a point, and then what this says about C that looks at those notes is wrong: see `TRUST.md`.
 - `ready`: what Linux's rules say about those when a function is called and when it comes back, like that the direction flag is off.
 - `usual`: is the chip's setting for numbers with a point the usual one? Only then do the instructions that calculate with those have a meaning in our description: see `Core.Can`.
 - `step`: what the chip does where our description says nothing.

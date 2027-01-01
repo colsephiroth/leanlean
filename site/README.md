@@ -157,7 +157,7 @@ The pieces of the proof are the list `life` in `ideas.json`: which definitions a
 lake build DemoChecks && python3 -I site/make.py --demo
 ```
 
-GitHub does the same when the demo changes, and stops if something else comes out. So what the page says is proved was checked in the version that its links go to: the last one that changed `Demo/`.
+`put.py` does the same each time, with the compiler as it is then, and nothing goes online if a proof doesn't hold or something else comes out. The page links to the last version that changed `Demo/`, and those files are still the same.
 
 ## The chat log
 

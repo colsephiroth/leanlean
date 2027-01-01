@@ -149,6 +149,27 @@ def isGoneType (type : Expr) : MetaM Bool := isProp type <||> isTypeFormerType t
 
 /-- What `rolesIn` has found out. That's asked for the same few types all the time, thousands of times for a long function. -/
 initialize rolesKnown : EnvExtension (NameMap (Array Nat)) ← registerEnvExtension (pure {}) (asyncMode := .local)
+/-- The constructors for which Lean was asked already, and sees it the same way. -/
+initialize sameForLean : EnvExtension NameSet ← registerEnvExtension (pure {}) (asyncMode := .local)
+
+/-- What Lean's own compiler says: what kind of part each one is, and where, counted from the start of the cell. That's for the constructor that really runs: see `hiddenIn`. -/
+def leansPlaces (ctor : Name) : MetaM (Array (LeanLean.Kind × Nat)) := do
+  let ctor := if (← hiddenIn ctor).isEmpty then ctor else ctor ++ `_impl
+  let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
+  let links := layout.ctorInfo.size + layout.ctorInfo.usize
+  layout.fieldInfo.filterMapM fun
+    | .object i _ => return some (.linked, 8 + 8 * i)
+    | .usize i => return some (.special .usize, 8 + 8 * i)
+    | .scalar size offset type => return some (if type.isConstOf ``Float then .special .float else .inside size, 8 + 8 * links + offset)
+    | .erased | .void => return none
+    | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
+
+/-- The same in words: `a link at 8, a number of 1 box at 16`. -/
+def placesInWords (ps : Array (LeanLean.Kind × Nat)) : String := ", ".intercalate <| ps.toList.map fun (k, at_) => match k with
+  | .linked => s!"a link at {at_}"
+  | .special .usize => s!"a USize at {at_}"
+  | .special .float => s!"a Float at {at_}"
+  | .inside size => s!"a number of {if size == 1 then "1 box" else s!"{size} boxes"} at {at_}"
 
 mutual
 
@@ -158,14 +179,22 @@ partial def rolesOf (ctor : Name) : MetaM (Array Role) := do
   notSwapped info.induct
   forallTelescopeReducing info.type fun xs _ => (xs[info.numParams:].toArray).mapM fun x => do roleOf (← inferType x)
 
-/-- What's in the cell of a constructor, in the order that `leanLayout` wants: the computed fields first, and then the fields. -/
+/-- What's in the cell of a constructor, in the order that `leanLayout` wants: the computed fields first, and then the fields. If Lean sees a part as something else, or puts it somewhere else, that's an error. It can come to that with a name that
+Lean's own compiler opens and Lean doesn't, like one marked `@[irreducible]`. -/
 partial def rolesInCell (ctor : Name) : MetaM (Array Role) := do
-  let hidden ← hiddenIn ctor
-  if hidden.isEmpty then return ← rolesOf ctor
   let .ctorInfo info ← getConstInfo ctor | throwError "'{ctor}' isn't a constructor"
-  let first ← forallTelescopeReducing info.type fun xs _ => do
+  let hidden ← hiddenIn ctor
+  let first ← if hidden.isEmpty then pure #[] else forallTelescopeReducing info.type fun xs _ => do
     (← hiddenOf (mkAppN (mkConst ctor (info.levelParams.map .param)) xs)).mapM fun x => do roleOf (← inferType x)
-  return first ++ (← rolesOf ctor)
+  let roles := first ++ (← rolesOf ctor)
+  if (sameForLean.getState (← getEnv)).contains ctor then return roles
+  let kinds := roles.filterMap Role.kind?
+  let ours := kinds.mapIdx fun i k => (k, leanLayout.partAt kinds.toList i)
+  unless kinds.isEmpty || (← onlyField? info.induct).isSome do
+    let leans ← leansPlaces ctor
+    unless ours == leans do throwError "I can't look into a value of type '{info.induct}': in '{ctor}', Lean has {placesInWords leans}, and I'd look for {placesInWords ours}."
+  modifyEnv (sameForLean.modifyState · (·.insert ctor))
+  return roles
 
 partial def roleOf (type : Expr) : MetaM Role := do
   if ← isGoneType type then return .gone
@@ -291,17 +320,6 @@ def makesException? (inst : Expr) : MetaM (Option Name) := do
       withLocalDeclD `x α fun x => withLocalDeclD `y α fun y => do
         let none_ := mkApp (mkConst ``List.nil [0]) (mkApp (mkConst ``Piece) bits)
         return !((← isDefEq (mkApp4 (mkConst ``Passed.lent) α bits own x) none_) && (← isDefEq (mkApp5 (mkConst ``Passed.known) α bits own x y) (mkConst ``True)))
-
-/-- What Lean's own compiler says: where each part is, counted from the start of the cell. That's for the constructor that really runs: see `hiddenIn`. -/
-def leansPlaces (ctor : Name) : MetaM (Array Nat) := do
-  let ctor := if (← hiddenIn ctor).isEmpty then ctor else ctor ++ `_impl
-  let layout ← Lean.Compiler.LCNF.getCtorLayout ctor
-  let links := layout.ctorInfo.size + layout.ctorInfo.usize
-  layout.fieldInfo.filterMapM fun
-    | .object i _ | .usize i => return some (8 + 8 * i)
-    | .scalar _ offset _ => return some (8 + 8 * links + offset)
-    | .erased | .void => return none
-    | _ => throwError "So far I can't describe '{ctor}', because Lean puts its parts in memory in another way."
 
 /-- Go through the cases of a type: `f` says what to answer for each constructor, from its fields and the answers for those of them that are built the same way. It also gets all the
 types and this one. `answer` says what type the answer has for each of them.
@@ -552,10 +570,6 @@ partial def madeWith (working : List Name) (c : Name) (fields : Array Expr) (typ
     return mkApp3 (mkConst ``MadeOf.made [0]) α i' fields[i]!
   let roles ← rolesInCell c
   let fields := (← hiddenOf (mkAppN (mkConst c type.getAppFn.constLevels!) (type.getAppArgs[:ctor.numParams].toArray ++ fields))) ++ fields
-  -- Does Lean see it the same way?
-  let kinds := roles.filterMap Role.kind?
-  let ours := (Array.range kinds.size).map (leanLayout.partAt kinds.toList)
-  unless kinds.isEmpty || ours == (← leansPlaces c) do throwError "I can't describe '{ctor.induct}': Lean puts the parts of '{c}' at {← leansPlaces c}, and I'd look for them at {ours}."
   let parts ← (roles.zip fields).filterMapM fun (role, x) => partFor role x working same
   return cellOf ctor.cidx parts.toList
 

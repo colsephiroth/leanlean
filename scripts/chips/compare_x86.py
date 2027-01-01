@@ -129,27 +129,20 @@ SETTING, POINTS = 24, 160
 
 
 def put_points(core, now=None):
-    """All of that, with these numbers in the lower halves of the registers. The upper halves have anything in them, or what's in them `now`."""
+    """All of that, with these numbers in both halves of the registers."""
     out = bytearray(now or rest_before)
     if not now:
         out[SETTING] ^= random.randrange(64)
-    for i, v in enumerate(core[23:39]):
-        at = POINTS + 16 * i
-        out[at:at + 8] = v.to_bytes(8, "little")
-        if not now:
-            out[at + 8:at + 16] = random.randbytes(8)
+    for i, (v, upper) in enumerate(zip(core[23:39], core[39:55], strict=True)):
+        out[POINTS + 16 * i:POINTS + 16 * i + 16] = (upper << 64 | v).to_bytes(16, "little")
     return bytes(out)
 
 
 def points_differ(text, want, now):
-    """What's wrong with these registers, if anything is. Lean doesn't say what's in the upper half of the one that gets the answer, and what the chip notes about a calculation."""
-    what, first = (*text.replace(",", "").split(), "")[:2]
+    """What's wrong with these registers, if anything is. Lean doesn't say what the chip notes about a calculation."""
     want, now = bytearray(want), bytearray(now)
-    if what in CALCULATES:
+    if text.split()[0] in CALCULATES:
         want[SETTING] = want[SETTING] & ~63 | now[SETTING] & 63
-    if first.startswith("xmm") and what != "ucomisd":
-        upper = POINTS + 16 * int(first[3:]) + 8
-        want[upper:upper + 8] = now[upper:upper + 8]
     if want == now:
         return None
     at = next(i for i in range(len(now)) if want[i] != now[i])
@@ -310,6 +303,10 @@ def go(name, state):
     return dict(zip(LINUX, regs))
 
 
+# C that works with the registers for numbers with a point. Any function may leave something else in them, but our own never looks at them, so nothing else here may.
+ANY_POINTS = {"upperHalf"}
+
+
 def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     """Call the code the way any program on Linux does. It has to leave alone what isn't its own. The registers without an argument have anything in them. The numbers that don't fit in registers are on the stack, right
     above the place to go back to."""
@@ -327,11 +324,17 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
     for place, data in memory.items():
         os.pwrite(box, data, place)
     before = dict({**base, **{r: random.getrandbits(64) for r in CHIP}, **dict(zip(PASSED, args))}, rsp=sp, pc=FUNCTION)
+    points = rest_before
+    if name in ANY_POINTS:
+        points = points[:POINTS] + random.randbytes(256) + points[POINTS + 256:]
+        ptrace(SET_REST, pid, points)
     after = go(name, before)
     if after["pc"] != BACK + 1 or after["rsp"] != sp + 8 or any(after[r] != before[r] for r in THEIRS):
         sys.exit(f"{name} didn't come back the way it should.")
-    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or rest(pid) != rest_before:
+    if after["flags"] & DIRECTION != before["flags"] & DIRECTION or (now := rest(pid)) != points and not (name in ANY_POINTS and now[:POINTS] + now[POINTS + 256:] == points[:POINTS] + points[POINTS + 256:]):
         sys.exit(f"{name} changed something else.")
+    if name in ANY_POINTS:
+        ptrace(SET_REST, pid, rest_before)
     # What it left on its own part of the stack is anybody's guess, and where the numbers were too. The rest is checked later.
     memory[at_][sp - stack - at_:sp - at_] = os.pread(box, stack, sp - stack)
     memory[at_][sp + 8 - at_:sp + 8 + 8 * len(more) - at_] = os.pread(box, 8 * len(more), sp + 8)

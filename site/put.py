@@ -4,6 +4,7 @@
     python3 -I site/put.py        in a copy of the repository that has main as it is on GitHub, and no changes
 
 GitHub makes the site again after each merge, but it doesn't check proofs then, so the map would never get new ones. This does: `lake build` goes over every proof first, and nothing goes online if it doesn't pass.
+The normal build leaves out Game of Life, and the page says that its proofs were checked. So `lake build DemoChecks` goes over those too, and make.py reads the pieces of that proof again, to see if life.json still has what Lean says.
 Then make.py makes the whole site out of that build. In it is proofs.json.xz, the list of what's checked and for which commit. GitHub's runs start from that one until there's a newer one.
 
 It needs what CONTRIBUTING.md says for `lake build`, and Rust for the map. And it writes over the branch `site`, so only somebody who may do that can use it.
@@ -18,6 +19,8 @@ commit = git("rev-parse", "HEAD")
 if commit != git("rev-parse", "FETCH_HEAD"): sys.exit("This isn't the newest main, so nothing goes online.")
 if git("status", "--porcelain"): sys.exit("There are changes here that aren't on main, so nothing goes online.")
 if subprocess.run(["lake", "build"], cwd=root).returncode: sys.exit("Main doesn't pass here, so nothing goes online.")
+if subprocess.run(["lake", "build", "DemoChecks"], cwd=root).returncode: sys.exit("Game of Life doesn't pass here, so nothing goes online.")
+if subprocess.run([sys.executable, "-I", os.path.join(root, "site", "make.py"), "--demo"], cwd=root).returncode or git("status", "--porcelain"): sys.exit("site/life.json isn't what Lean says about Game of Life, so nothing goes online.")
 with tempfile.TemporaryDirectory() as folder:
     site = os.path.join(folder, "site")
     if subprocess.run([sys.executable, "-I", os.path.join(root, "site", "make.py"), site]).returncode: sys.exit("The site doesn't fit the code, so nothing goes online.")

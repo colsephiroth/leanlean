@@ -3108,7 +3108,7 @@
    "name": "Intel and AMD chips, as we describe them",
    "state": "trusted",
    "how": "Tested, not proved",
-   "does": "What each of forty-nine instructions does and which bytes it has, written by hand after Intel's manual. For numbers with a decimal point, it says that the chip does what Lean says, as long as its setting for them is the usual one. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
+   "does": "What each of forty-nine instructions does and which bytes it has, written by hand after Intel's manual. For numbers with a decimal point, it says that the chip does what Lean says, as long as its setting for them is the usual one. It says what becomes of the whole register, also of the half that a `Float` doesn't use, because C could look there. It also says how functions call each other on Linux: where the arguments are, and which registers have to stay as they are.",
    "why": "Intel and AMD publish no exact model of their chips, so there's nothing to prove it against.",
    "goal": "The goal is Lean on an ordinary PC, and there these chips give the bytes their meaning. “This code does what Lean's source says” can't even be written down without saying what each byte does.",
    "wrong": "The proofs would be about a chip that nobody has. On yours, the same code could do something else.",
@@ -3285,7 +3285,7 @@
    "why": "Lean has no proofs about what's on a disk.",
    "goal": "The proof is about a list of bytes inside of Lean, and what people start is a file. A compiled Lean has to get from the one to the other like any other program.",
    "wrong": "The file could have other bytes in it than the ones that are proved. And if all you have is the program, you take the compiler's word that con-leche accepted the proof. A Lean file also runs code while Lean reads it. The compiler looks if that changed con-leche, LeanLean or Lean, but a program that the file leaves running could still do that later. And a name that comes from the file, like `gcd`, can mean anything. The compiler says which names those are, and looking them up is left to whoever reads it.",
-   "tested": "A check on GitHub writes Game of Life to the disk this way, starts it, and compares all that it shows with a recording. It does that when the demo changes, and once a day if anything else has. Lean files that claim something false go to `leanlean` in the build, like one that switches Lean's check off or puts another program in con-leche's place, and it has to say no to each of them before it writes anything. Others have a claim that's true and looks like another one, like one with its own `toString`, and it has to show the difference.",
+   "tested": "Before a change to it goes in, we write Game of Life to the disk this way, start it, and compare all that it shows with a recording. Lean files that claim something false go to `leanlean` in the build, like one that switches Lean's check off or puts another program in con-leche's place, and it has to say no to each of them before it writes anything. Others have a claim that's true and looks like another one, like one with its own `toString`, and it has to show the difference.",
    "by": [
     "real-chips"
    ],

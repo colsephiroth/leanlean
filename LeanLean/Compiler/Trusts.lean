@@ -542,4 +542,31 @@ elab (name := trustsCmd) "#trusts " f:ident : command => showTrusts x64 f
 @[inherit_doc trustsCmd]
 elab "#trusts " f:ident " for " &"arm" : command => showTrusts arm64 f
 
+/-! ## What it costs
+
+`#cost` says "proved", so it reads the claim first, just as `#trusts` does. -/
+
+open Costs in
+def showCost (c : Computer) (f : Syntax) : CommandElabM Unit := do
+  let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
+  if let some { isC := true, .. } := c.callee? (← getEnv) name then
+    logInfoAt f m!"'{name}' is C itself. Nobody has proved what it costs."
+    return
+  let some said ← (if (← getEnv).contains (name ++ c.names ++ `code) then liftTermElabM <| costOf? c name else pure none) | throwErrorAt f "There's no {c.name} machine code of '{name}'."
+  unless ← liftTermElabM <| costHolds c name do throwErrorAt f "There's a '{name ++ c.names}.cost', but it isn't what the claim about the machine code says, so somebody wrote it by hand. Only compile_def makes one that's proved."
+  let compiled := name ++ c.names ++ `compiled
+  let r ← liftTermElabM <| withRef f <| readClaim c compiled (some name)
+  let costs := m!"'{name}' costs {said.words}."
+  if let some why := r.unproved[0]? then return ← logWarningAt f m!"{costs} That isn't proved: {why}."
+  unless r.never.isEmpty do return ← logWarningAt f m!"{costs} The claim that says so is worth nothing, because it has a condition that can never hold. `#trusts` shows it."
+  unless r.axioms.isEmpty do return ← logWarningAt f m!"{costs} The proof rests on this, and nobody has proved it: {.joinSep (r.axioms.toList.map .ofConstName) ", "}"
+  logInfoAt f m!"{costs} {howSure (← liftTermElabM <| trustedC compiled)}."
+
+/-- `#cost f` says what `f`'s machine code costs: how many bytes it has, how much of the stack it needs at most, and how much new memory. `#cost f for arm` does the same for Arm. It reads `f.cost`, and
+`f.cost_holds` proves that. If the claim about `f` isn't worth anything, like one with an unfinished proof, it says that too. -/
+elab (name := costCmd) "#cost " f:ident : command => showCost x64 f
+
+@[inherit_doc costCmd]
+elab "#cost " f:ident " for " &"arm" : command => showCost arm64 f
+
 end LeanLean.Compile.Trusts
