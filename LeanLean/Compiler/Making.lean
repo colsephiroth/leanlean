@@ -2293,20 +2293,21 @@ def fieldIn? (s : Now) (e : Expr) : MetaM (Option Expr) := do
 /-- Is this the name of a number, or of the register where it is? -/
 def isName (n : Expr) : Bool := n.isFVar || n.isAppOfArity ``BitVec.toNat 2 && n.appArg!.isFVar
 
-/-- With each proof that got a name on the way written out again. -/
-partial def written (e : Expr) : MetaM Expr := do
+/-- With each proof that got a name on the way written out again, except for the ones in `but`. -/
+partial def written (e : Expr) (but : Array Expr := #[]) : MetaM Expr := do
   let mut e := e
   for x in (collectFVars {} e).fvarIds do
+    if but.contains (mkFVar x) then continue
     let some v ← x.getValue? | continue
     -- `ownNames?` needs the ones that say what a number is.
     if let some (_, _, n) := (← instantiateMVars (← x.getType)).eq? then if isName n then continue
-    if ← isProof (mkFVar x) then e := e.replaceFVar (mkFVar x) (← written v)
+    if ← isProof (mkFVar x) then e := e.replaceFVar (mkFVar x) (← written v but)
   return e
 
 /-- A function that goes in as an argument can hold a proof that says how long an array is with the name that this number has here. The other function doesn't know that name. So this puts the length itself back,
 and says why it's the same. -/
 def ownNames? (f : Expr) (args : Array Expr) (ms : Array Matters) : MetaM (Option (Expr × Expr)) := do
-  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone then written a else return a
+  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone then written a args else return a
   for a in args, m in ms do
     unless m == .gone do continue
     if (← isProof a) then continue
@@ -2336,8 +2337,8 @@ def onlyCalls (env : Environment) (c : Name) : Bool := match env.find? c with
   | some (.defnInfo d) => let b := d.value.getLambdaBody; b.isApp && b.getAppFn.isConst && b.getAppArgs.all (·.isAtomic)
   | _ => false
 
-/-- Does this function only say what to go through, like `s.revPositions`? An iterator is nothing that a program keeps. -/
-def makesIter (env : Environment) (c : Name) : Bool := (env.find? c).any fun i => let r := i.type.getForallBody; r.isAppOf ``Std.Iter || r.isAppOf ``Std.IterM
+/-- Does this function only say where to begin at the end of a string? It asks for the parts of a piece, and if somebody made that piece first, they'd have to come out of it again. -/
+def fromTheEnd (c : Name) : Bool := [``String.Slice.revPositions, ``String.Slice.revPositionsFrom].contains c
 
 /-- The number that the 64 bits of a `USize` say. -/
 def bitsSay (x : Expr) : Expr := mkApp (mkConst ``UInt64.toNat) (mkApp (mkConst ``USize.toUInt64) x)
@@ -2713,7 +2714,7 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
     order := order.filter (!last.contains ·) ++ last
   let opens ← opensUp c
   let idle ← idleIn c
-  let inPlace := opens && ((← getReducibilityStatus c) != .semireducible || Lean.Compiler.hasInlineAttribute env c || Lean.Compiler.hasAlwaysInlineAttribute env c || Lean.Compiler.hasMacroInlineAttribute env c || onlyCalls env c || makesIter env c)
+  let inPlace := opens && ((← getReducibilityStatus c) != .semireducible || Lean.Compiler.hasInlineAttribute env c || Lean.Compiler.hasAlwaysInlineAttribute env c || Lean.Compiler.hasMacroInlineAttribute env c || onlyCalls env c || fromTheEnd c)
   for i in order do
     let m := types[i]!
     if m == .gone || idle[i]?.getD false then continue
@@ -5301,7 +5302,8 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
     -- The world is an argument for the proofs.
     if ← isWorld (← inferType a) then return .linked
     if m == .gone && a.isFVar then return if ← here a then .linked else m else return m
-  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone && !(← isProof a) then written a else return a
+  -- A proof that the function gets too keeps its name, and then it's the loop's own.
+  let args ← (args.zip ms).mapM fun (a, m) => do if m == .gone && !(← isProof a) then written a args else return a
   -- What a function that goes in as an argument uses from outside is an argument too.
   let mut outside := #[]
   for (a, m) in args.zip ms do
