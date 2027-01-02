@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like. The steps of each proof aren't in this file, because the website will read those out of the build by itself.
+"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like. The steps of each proof aren't in this file, because the website reads those out of the build by itself.
 
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Everything has to be built before: `lake build`, and `lake build Demo`
-    python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`. It doesn't do that right now, and says why
+    python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`.
 
 `put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
 The commit may be another one, like after a merge, as long as the files are the same. It has to be on main, and doesn't have to be the newest one there. The branch always has just one commit, and only somebody who may write to it can use this.
@@ -56,11 +56,7 @@ def write(path):
     with lzma.open(path, "wb", preset=2) as f: f.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
     print(f"{os.path.basename(path)}: {data['commit'][:7]} {data['subject']}. {len(data['links']['ours'])} things from {len(data['files'])} files, {os.path.getsize(path) // 1024} KB")
 
-# The website can't read form 2 yet. It doesn't get the steps and the words next to the proofs by itself, and without those its notes would be empty. So `put` stops until it can, and whoever teaches it that takes this line out.
-WAITS = "Nothing got written. The steps and the words next to the proofs don't come from here any more, and the website can't read them by itself yet. The page that's online stays as it is until it can."
-
 def put():
-    if WAITS: sys.exit(WAITS)
     git("fetch", "-q", "origin", "main")
     who = [x for k in ("user.name", "user.email") for x in ("-c", f"{k}={git('config', k)}")]
     commit = git("rev-parse", "HEAD")
@@ -85,7 +81,7 @@ def put():
         git("add", "-A", at=folder)
         git(*who, "commit", "-q", "-m", f"What the site shows about {commit}", at=folder)
         git("push", "-q", f"--force-with-lease=site-data:{there}", git("remote", "get-url", "--push", "origin"), "site-data", at=folder)
-    print("The site can get it now: https://github.com/colsephiroth/leanlean-site says how.")
+    print("The site can get it now, and its steps.py has to read the same build: https://github.com/colsephiroth/leanlean-site says how.")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"): sys.exit(__doc__)

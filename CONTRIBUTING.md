@@ -199,13 +199,14 @@ git fetch origin main && git checkout --detach origin/main
 python3 -I scripts/site/data.py put
 ```
 
-It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more. Right now it stops and says why: the website has to learn to read the steps and the words next to the proofs by itself first.
+It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. The steps and the words next to the proofs aren't in there. The website reads those out of the same folder, and [its README](https://github.com/colsephiroth/leanlean-site#how-it-gets-online) says how it goes online after that. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
 
 ### The website
 
-[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page, the map, and the words on the map. It gets two things from here:
+[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page, the map, and the words on the map. It gets three things from here:
 
 - **What the build says:** the proofs, the links between them, the machine code and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
+- **The steps of each proof, next to the words about them:** the website's `steps.py` reads those out of a build of the same version, with the [proof explorer](https://github.com/colsephiroth/explorer).
 - **[The board](board/README.md):** straight from `main`.
 
 So a pull request here doesn't have to fit the page. If a file or a proof is new, or has another name, the words for the map come after the merge, over there. Until somebody has written them, the map stays as it was.
