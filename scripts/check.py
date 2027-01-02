@@ -165,10 +165,9 @@ class Full:
         for name, command, folder, needs in (
                 ("the demo's proofs", "lake build DemoChecks", ".", []),
                 ("the demo", "lake exe leanlean Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c Demo/film.txt.gz | cmp - .lake/check/film.txt", ".", []),
-                ("words next to proofs", "rm -rf ../.lake/check/explorer && lake build explorer Explorer && lake exe explorer --project .. --out ../.lake/check/explorer", "explorer", []),
                 ("ordinary programs", "python3 -I scripts/corpus/corpus.py build && python3 -I scripts/corpus/corpus.py --at-once 4 check", ".", []),
-                # The website has a repository of its own. Only what it gets from here belongs to this check, and the page doesn't. The steps and the words are there already, from two steps before.
-                ("the site's data", "python3 -I .github/board.py check && EXPLORED=.lake/check/explorer python3 -I scripts/site/data.py .lake/check/leanlean.json.xz", ".", [])):
+                # The website has a repository of its own. Only what it gets from here belongs to this check, and the page doesn't.
+                ("the site's data", "python3 -I .github/board.py check && python3 -I scripts/site/data.py .lake/check/leanlean.json.xz", ".", [])):
             # These have a limit for each function, so nothing else may slow them down. Four at a time, because each one takes more than 1 GB, and a computer with many cores would run out.
             if name == "ordinary programs": self.wait()
             self.start(name, command, folder, needs)
