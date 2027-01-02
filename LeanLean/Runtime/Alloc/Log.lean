@@ -6,8 +6,6 @@ import LeanLean.Runtime.Core.Fractions
 the rest fits in a register. -/
 
 namespace LeanLean.Point
-set_option linter.panic false
-
 /-- How many digits `w` has, without the first one, and `k` more. -/
 @[noinline] def digits (w : UInt64) (k : UInt64) : UInt64 := if w < 2 then k else digits (w >>> 1) (k.wrappingAdd 1)
 termination_by w.toNat

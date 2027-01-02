@@ -6,11 +6,12 @@ Lean turns a whole number, or a number like `1.5e300`, into a `Float` in several
 a / d of any size: the place of its last digit, and the number that's nearest to it. Our own code works that out in another way, so the proof that it's the same goes through this. -/
 
 namespace LeanLean.Point
-set_option linter.panic false
 open Float (Model)
 open Float.Model (UnpackedFloat Format)
 open Float.Model.UnpackedFloat
 
+-- Every theorem about this asks for a d above 0.
+set_option linter.panic false in
 /-- a / d in Lean's own words: the whole part, if what's left is a half or more, and if it's anything but nothing or exactly a half. -/
 def part (a d : Nat) : ExtendedMantissa := ⟨a / d, decide (d ≤ 2 * (a % d)), decide (a % d ≠ 0 ∧ 2 * (a % d) ≠ d)⟩
 
@@ -65,6 +66,8 @@ theorem part_of (a d : Nat) (pos : 0 < d) : ExtendedMantissa.ofMantissaAndAccura
       show ExtendedMantissa.mk _ _ _ = _
       refine congr (congrArg _ ?_) ?_ <;> simp <;> omega
 
+-- Every theorem about this asks for a d above 0.
+set_option linter.panic false in
 /-- **Math:** a / d, rounded to the nearest whole number, and to the even one if it's exactly in the middle -/
 def nearest (a d : Nat) : Nat := a / d + if d < 2 * (a % d) ∨ 2 * (a % d) = d ∧ a / d % 2 = 1 then 1 else 0
 
@@ -77,6 +80,8 @@ theorem part_nearest (a d : Nat) (pos : 0 < d) : (part a d).roundedMantissa = ne
   · rw [decide_eq_false h, decide_eq_true k]; show q = _; rw [ite_eq_right (by omega)]; rfl
   · rw [decide_eq_false h, decide_eq_false k]; show q = _; rw [ite_eq_right (by omega)]; rfl
 
+-- For 0, Lean says that the logarithm is 0, and `round_is` is right with that too.
+set_option linter.panic false in
 /-- The exponent of the last digit that a `Float` has room for, if the number is m · 2ᵉ. -/
 def place (m : Nat) (e : Int) : Int := max ((m.log2 : Int) + 1 + e - 53) (-1074)
 

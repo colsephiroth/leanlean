@@ -117,7 +117,6 @@ LeanLean.Heap.make | 369 | 64 | 0
 LeanLean.Heap.make.arm | 416 | 64 | 0
 LeanLean.Heap.new | 764 | 88 | ?
 LeanLean.Heap.new.arm | 936 | 96 | ?
-LeanLean.Point.cutAt | 30 | 0 | 0
 LeanLean.Point.decimal | 23763 | 1024 | LeanLean.Point.decimal.room m below e: 64 and 11 blocks for numbers that are too big for a word once, a block for a number, if it's too big for a word for each turn of `tenTo` and 16 at its end, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 LeanLean.Point.digits | 45 | 0 | 0
 LeanLean.Point.digits.arm | 44 | 0 | 0
@@ -127,7 +126,6 @@ LeanLean.Point.exponent | 10486 | 672 | LeanLean.Point.exponent.room q s: 16 and
 LeanLean.Point.fitted | 17205 | 848 | LeanLean.Point.fitted.room q rest s: 48 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 LeanLean.Point.fromBits | 63 | 0 | 0
 LeanLean.Point.fromSigned | 11 | 0 | 0
-LeanLean.Point.less | 23 | 0 | 0
 LeanLean.Point.logOf | 8762 | 640 | LeanLean.Point.logOf.room n k: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
 LeanLean.Point.logOf.arm | 12984 | 1024 | LeanLean.Point.logOf.arm.room n k: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
 LeanLean.Point.marked | 28 | 0 | 0
@@ -138,7 +136,6 @@ LeanLean.Point.scientific | 21381 | 960 | LeanLean.Point.scientific.room m below
 LeanLean.Point.signed | 18822 | 912 | LeanLean.Point.signed.room below n: 80 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 LeanLean.Point.smallWhole | 407 | 64 | 0
 LeanLean.Point.tenTimes | 8540 | 672 | LeanLean.Point.tenTimes.room e: 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
-LeanLean.Point.tenTo | 121 | 32 | 0
 LeanLean.Point.tooSmall | 9313 | 672 | LeanLean.Point.tooSmall.room m e: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
 LeanLean.Point.turned | 126 | 0 | 0
 LeanLean.Point.whole | 18344 | 880 | LeanLean.Point.whole.room n: 64 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
