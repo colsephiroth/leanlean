@@ -475,12 +475,25 @@ partial def sameAs (type same : Expr) (working : List Name) : MetaM (Option Expr
     addInstance (← define (.mkSimple s!"_same_{hash type}") (← inferType value) value) .global (eval_prio high)
   synthInstance? (← mkAppM ``MadeOf #[type])
 
+/-- `inst` may say that nobody can know what's in an `Id α`, because some other function needed that for every α at once. For `Id Nat` we do know, and then this writes it down in front of the other one. Without that, it would
+depend on what got compiled before. -/
+partial def knownBetter (type inst : Expr) (working : List Name) : MetaM Expr := do
+  let type ← instantiateMVars type
+  unless inst.getAppFn.constName?.any fun | .str _ n => n.startsWith "_others_" | _ => false do return inst
+  let same ← whnf type
+  if same == type || type.hasFVar || type.hasMVar || type.getUsedConstants.any working.contains then return inst
+  if (← lib?).isSome then return (← sameAs type same working).getD inst
+  let some known ← madeOf? same working | return inst
+  let goal ← mkAppM ``MadeOf #[type]
+  addInstance (← define (.mkSimple s!"_same_{hash type}_plain") goal (mkApp2 (mkConst ``id [1]) goal known)) .global (eval_prio high)
+  return (← synthInstance? goal).getD inst
+
 partial def madeOfKnown? (type : Expr) (working : List Name) : MetaM (Option Expr) := do
   let goal ← mkAppM ``MadeOf #[type]
   let find : MetaM (Option Expr) := do
     let some i ← synthInstance? goal | return none
     return if (← lib?).isSome && (← leavesOut i) then none else some i
-  if let some i ← find then return some i
+  if let some i ← find then return some (← knownBetter type i working)
   -- Another name for a type that's there already, like `def Offset := Int`.
   let same ← whnf type
   if same.isForall && !type.isForall && (← lib?).isSome then return ← sameAs type same working

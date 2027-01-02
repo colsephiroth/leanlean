@@ -372,8 +372,8 @@ Tests.Exprs.levelNumber | 224 | 48 (C: LeanLean.levelData 0) | 0
 Tests.Exprs.levelNumber.arm | 224 | 48 (C: LeanLean.levelData 0) | 0
 Tests.Exprs.nodesOfNew | 2788 | 208 | 80
 Tests.Exprs.nodesOfNew.arm | 3152 | 224 | 80
-Tests.Exprs.onItself | 2432 | 192 (C: Lean.Expr.mkAppData 0) | 32
-Tests.Exprs.onItself.arm | 2404 | 208 (C: Lean.Expr.mkAppData 0) | 32
+Tests.Exprs.onItself | 2409 | 192 (C: Lean.Expr.mkAppData 0) | 32
+Tests.Exprs.onItself.arm | 2352 | 208 (C: Lean.Expr.mkAppData 0) | 32
 Tests.Exprs.oneDeeper | 1854 | 192 | 32
 Tests.Exprs.oneDeeper.arm | 1812 | 208 | 32
 Tests.Exprs.plainLet | 3398 | 208 (C: mixHash32 0, LeanLean.exprData 0) | 56

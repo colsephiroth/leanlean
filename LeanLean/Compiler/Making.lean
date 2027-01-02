@@ -85,6 +85,10 @@ initialize needsCare : InternalExceptionId ← registerInternalExceptionId `Lean
 initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsFewer
 /-- Or that a new cell needs more numbers at once than there are registers. None of the other ways helps with that, so it goes on with a part of the stack right away. -/
 initialize needsStack : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsStack
+/-- It goes through too much in one piece. Then it starts again, and comes in parts. -/
+initialize needsParts : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsParts
+/-- The parts don't take enough of the work away. Then it starts again in one piece. -/
+initialize needsWhole : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsWhole
 /-- What came out is very long. -/
 initialize needsShorter : InternalExceptionId ← registerInternalExceptionId `LeanLean.needsShorter
 
@@ -95,6 +99,11 @@ def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
 
 /-- The second function itself. -/
 def Low.fn (low : Low) : Expr := if low.lib then mkApp (mkConst low.name) libVar else mkConst low.name
+
+/-- The parts of functions that are too long for one piece: what each of them does, as a function of everything that it needs, and its name. -/
+initialize partsMade : SimplePersistentEnvExtension (Expr × Name) (Array (Expr × Name)) ←
+  registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun es => es.foldl (fun m e => m ++ e) #[] }
+def isPart (env : Environment) (f : Name) : Bool := (partsMade.getState env).any (·.2 == f)
 
 initialize lows : SimplePersistentEnvExtension Low (Array Low) ←
   registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun es => es.foldl (fun m e => m ++ e) #[] }
@@ -178,6 +187,8 @@ structure Now where
   intBits : Nat := 32
   /-- Is the room for the next cell there already, and counted? -/
   ahead : Bool := false
+  /-- How many steps it took to get here. Only the ones that the count takes too. -/
+  steps : Nat := 0
   deriving Inhabited
 
 def storeType : Expr := mkConst ``LeanLean.Store
@@ -260,6 +271,10 @@ structure Maker where
   kept?  : Option Expr := none
   /-- Is this the code of a new function? -/
   lifted : Bool := false
+  /-- How much work all the ways are together that the count has gone so far: for each step, that's as much as there is to keep in mind then. -/
+  work? : Option (IO.Ref Nat) := none
+  /-- And how much it may be in one piece, if there's a limit. -/
+  most? : Option Nat := none
   /-- While it counts, it also finds out which code has to be there. -/
   place  : Low → MetaM Unit := fun _ => pure ()
   /-- And it says when the function calls itself in the middle. -/
@@ -1575,6 +1590,7 @@ def canSwap (e : Expr) (fill : Expr → Expr) : MetaM Bool := do
 
 /-- A number that takes some work is worked out once, also if it's there more than once. And if the type of something around it speaks of it, like for the width of a `BitVec`, then it changes everywhere. -/
 def Spot.once (s : Spot) : MetaM Spot := do
+  if let .again e' none .. := s.todo then if e' == s.e then throwError "I don't know how to go on with this:{indentExpr s.e}"
   let some (op, f) := s.op? | do
     unless s.todo matches .again _ (some _) .. do return s
     let whole := s.fill s.e
@@ -1713,6 +1729,8 @@ def faster? (f : Name) : MetaM (Option Name) := do
   if let some (_, thm) := [(``Int.add, ``int_add), (``Int.sub, ``int_sub), (``Int.mul, ``int_mul), (``Int.neg, ``int_minus), (``Int.ediv, ``int_div), (``Int.emod, ``int_mod),
     (``Std.DHashMap.Internal.AssocList.erase, ``Maps.erase_eq), (``Std.DHashMap.Internal.AssocList.replace, ``Maps.replace_eq), (``Std.DHashMap.Internal.Raw₀.expandIfNecessary, ``Maps.expandIfNecessary_eq), 
     (``Std.DHashMap.insert, ``Maps.insert_eq), (``Std.DHashMap.insertIfNew, ``Maps.insertIfNew_eq), (``Std.DHashMap.erase, ``Maps.remove_eq), (``Nat.nextPowerOfTwo, ``Maps.power_eq)].find? (·.1 == f) then return some thm
+  -- The faster ones for these two come back to where they started: `pmap` by way of `attachWith`, and the next place in a piece of a string by way of the one in the whole string.
+  if f == ``List.pmap || f == ``String.Slice.Pos.next then return none
   let env ← getEnv
   let some entry := (Lean.Compiler.CSimp.ext.getState env).map.find? f | return none
   -- Some of them go by way of an array, and we don't have those yet.
@@ -3261,7 +3279,10 @@ partial def stepping (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM
 partial def quietly (e : Expr) : MetaM (Option Spot) := do
   let type ← withoutId (← inferType e)
   if type.isConstOf ``Bool then
-    if !e.hasFVar then return some { e, todo := .again (← whnf e) none }
+    if !e.hasFVar then
+      -- Lean doesn't open up every loop. Then the program has to do that itself.
+      let now ← whnf e
+      return if now.isConstOf ``true || now.isConstOf ``false then some { e, todo := .again now none } else none
     let yes (h : Expr) : MetaM (Expr × Option Expr) := return (mkConst ``true, some h)
     let no (h : Expr) : MetaM (Expr × Option Expr) := return (mkConst ``false, some (mkApp2 (mkConst ``not_true) e h))
     return some { e, todo := .ask (eqOf type e (mkConst ``true)) (mkApp2 (mkConst ``instDecidableEqBool) e (mkConst ``true)) yes no }
@@ -4375,6 +4396,7 @@ where
 /-- Is there a use for one more empty cell of `n` boxes in what's still to do? If there are as many as it can use already, there isn't. Each time that somebody asks if a cell can be used again, the code goes one way or
 the other. So without this, a function that opens many cells would get twice as long with each of them. -/
 def wantsRoom (way : Way) (s : Now) (n : Nat) : MetaM Bool := do
+  unless way.reuses do return false
   let there := s.has.countP fun | .room _ n' _ => n' == n | _ => false
   let found ← IO.mkRef 0
   let env ← getEnv
@@ -5022,23 +5044,27 @@ partial def asideOf (e : Expr) : MakeM Expr := do
   let args := xs.zip nats |>.map fun (x, nat) => if nat then mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) x else x
   return mkAppN (mkConst (← (← read).lowFor what args).name) args
 
-/-- Is there something in here whose type says something about `x`, like a proof? -/
-partial def hasProofAbout (x e : Expr) : MetaM Bool := do
-  if e == x || (e.find? (· == x)).isNone then return false
-  match e with
-  | .lam .. => lambdaTelescope e fun _ b => hasProofAbout x b
-  | .app .. =>
-    let args := e.getAppArgs
-    let mut type ← inferType e.getAppFn
-    for a in args do
-      unless type.isForall do type ← whnf type
-      let .forallE _ d b _ := type | return true
-      if (d.find? (· == x)).isSome then return true
-      type := b.instantiate1 a
-    (#[e.getAppFn] ++ args).anyM (hasProofAbout x)
-  | .letE _ _ v b _ => if (v.find? (· == x)).isSome then return true else hasProofAbout x (b.instantiate1 v)
-  | .mdata _ b | .proj _ _ b => hasProofAbout x b
-  | _ => return false
+/-- Is there something in here whose type says something about `x`, like a proof? The same piece can be in there many times, and one look at it is enough. -/
+partial def hasProofAbout (x e : Expr) : MetaM Bool := (go e).run' {}
+where
+  go (e : Expr) : StateRefT (Std.HashSet Expr) MetaM Bool := do
+    if e == x || (← get).contains e then return false
+    modify (·.insert e)
+    unless mentions x e do return false
+    match e with
+    | .lam .. => lambdaTelescope e fun _ b => go b
+    | .app .. =>
+      let args := e.getAppArgs
+      let mut type ← inferType e.getAppFn
+      for a in args do
+        unless type.isForall do type ← whnf type
+        let .forallE _ d b _ := type | return true
+        if mentions x d then return true
+        type := b.instantiate1 a
+      (#[e.getAppFn] ++ args).anyM go
+    | .letE _ _ v b _ => if mentions x v then return true else go (b.instantiate1 v)
+    | .mdata _ b | .proj _ _ b => go b
+    | _ => return false
 
 /-- Get a number out of its box. -/
 def unboxing (s : Now) (spot : Spot) (v : Expr) (k : Now → MakeM Expr) : MakeM Expr := do
@@ -6442,6 +6468,303 @@ where go (l : List (Expr × Expr)) (s : Now) : MakeM Expr := match l with
   | [] => k s
   | (p, h) :: l => note p h fun h' => go l { s with cur := s.cur.replace fun x => if x == h then some h' else none }
 
+/-! ### In parts
+
+Everything that comes after an `if` is there once for each answer, and the longer a function is, the more each further step costs. So a function that would be too long comes in parts, and each of them is a function of its own. -/
+
+/-- `e` as a call of a new function, which gets everything that `e` needs and does just that. If there's one already that does the same, it's that one. There's nothing if `e` needs something that no function can get.
+
+**Math:** e = part(x₁, …, xₙ), by definition -/
+partial def partOf? (root : Name) (s : Now) (e : Expr) : MetaM (Option Expr) := do
+  -- A number that's in a register by now is an argument like any other, however it got there. The count only has a name for it.
+  let word (x : Expr) : Bool := x.isFVar || x.isAppOf ``BitVec.toNat || x.isAppOf ``UInt64.ofBitVec
+  if let some x := e.find? fun x => (x.isAppOfArity ``BitVec.toNat 2 || x.isAppOfArity ``UInt64.ofBitVec 1 || x.isAppOfArity ``UInt32.ofBitVec 1) && x.appArg!.isFVar || x.isAppOfArity ``Char.mk 2 && word (x.getArg! 0) then
+    return ← withLocalDeclD `n (← inferType x) fun n => do
+      let some e ← partOf? root s (e.replace fun y => if y == x then some n else none) | return none
+      return some (e.replaceFVar n x)
+  let here (x : Expr) : MetaM Bool := do return (s.knownFor x).isSome || s.isIn x || s.closed.any (·.2.v == x) || (← isNative (← inferType x))
+  -- A name for something that's only there for the proofs, like a `let`, goes away first.
+  let rec plain (e : Expr) : Nat → MetaM (Option Expr)
+    | 0 => return none
+    | n + 1 => do
+      let e ← instantiateMVars e
+      for x in (collectFVars {} e).fvarIds do
+        let x := mkFVar x
+        if x == libVar then return none
+        if ← here x <||> isProof x then continue
+        let some v ← x.fvarId!.getValue? | return none
+        return ← plain (e.replaceFVar x v) n
+      return some e
+  let some e ← plain e 1000 | return none
+  -- A proof that comes from outside is an argument too. Then it doesn't matter how long it is.
+  let proofs ← IO.mkRef (#[] : Array (Expr × Expr))
+  let outer ← getLCtx
+  let found ← Meta.transform e (pre := fun x => do
+    if x.isAtomic && !x.isFVar then return .continue
+    unless ← isProof x do return .continue
+    let t ← Core.betaReduce (← instantiateMVars (← inferType x))
+    let inside (e : Expr) : Bool := (collectFVars {} e).fvarIds.any fun y => !outer.contains y && !(y.name == `LeanLean.proof)
+    if inside x || inside t then return .continue
+    unless (collectFVars {} t).fvarIds.size > 0 do return .done x
+    let some t ← plain t 1000 | return .done x
+    proofs.modify fun l => if l.any (·.1 == t) then l else l.push (t, x)
+    return .done (mkApp (.const `LeanLean.proofOf []) t))
+  let proofs ← proofs.get
+  -- Everything that it needs, and for each of those first what its type speaks of.
+  let mut xs : Array Expr := #[]
+  let mut todo := ((collectFVars {} found).fvarIds.map mkFVar).toList
+  let mut fuel := 1000
+  while !todo.isEmpty do
+    if fuel == 0 then return none
+    fuel := fuel - 1
+    let x := todo.head!
+    if xs.contains x then todo := todo.tail!; continue
+    let t ← instantiateMVars (← inferType x)
+    let waits := ((collectFVars {} t).fvarIds.map mkFVar).filter (!xs.contains ·)
+    if waits.any todo.contains && !(← waits.allM fun y => pure (y != x)) then return none
+    for y in waits do unless ← here y <||> isProof y do return none
+    if waits.isEmpty then xs := xs.push x; todo := todo.tail! else todo := waits.toList ++ todo
+  -- Some of them are names for something that was worked out before. In the new function, they're arguments like all the others.
+  let value ← withLocalDeclsD (← xs.mapIdxM fun i x => return (← x.fvarId!.getUserName, fun ys => return (← instantiateMVars (← inferType x)).replaceFVars (xs.extract 0 i) ys)) fun ys => do
+    withLocalDeclsD (proofs.mapIdx fun i (t, _) => ((`h).appendIndexAfter (i + 1), fun _ => pure (t.replaceFVars xs ys))) fun hs => do
+      let body := found.replace fun x => if x.isApp && x.appFn!.isConstOf `LeanLean.proofOf then (proofs.zip hs).findSome? fun ((t, _), h) => if t == x.appArg! then some h else none else none
+      mkLambdaFVars (ys ++ hs) (body.replaceFVars xs ys)
+  let args := xs ++ proofs.map (·.2)
+  let value ← instantiateMVars value
+  if value.hasFVar || value.hasMVar then return none
+  if let some (_, name) := (partsMade.getState (← getEnv)).find? (·.1 == value) then return some (mkAppN (mkConst name) args)
+  let mut i := 1
+  while (← getEnv).contains (root ++ (`part).appendIndexAfter i) do i := i + 1
+  let name := root ++ (`part).appendIndexAfter i
+  let before ← getEnv
+  try
+    addDecl <| .defnDecl { name, levelParams := [], type := ← inferType value, value, hints := .regular (getMaxHeight before value + 1), safety := .safe }
+    setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) name .noinline))
+    enableRealizationsForConst name
+    modifyEnv (partsMade.addEntry · (value, name))
+  catch ex =>
+    if ex.isInterrupt then throw ex
+    setEnv before
+    return none
+  return some (mkAppN (mkConst name) args)
+
+/-- Does this step count? -/
+def Todo.isStep : Todo → Bool
+  | .done | .never _ | .again .. | .first .. | .aside | .limit | .made => false
+  | _ => true
+
+/-- How many steps a part takes. -/
+def partSteps : Nat := 8
+/-- A function that's more work than this comes in parts, see `Maker.work?`. -/
+def mostInOne : Nat := 1500
+/-- And so does one that's more work than this, if it also needs more registers than there are. Then everything that it has to keep goes to the stack, and that makes each step a lot longer. -/
+def mostWithStack : Nat := 700
+/-- If everything goes to the stack, and it's more work than this, it doesn't look any more if an old cell can be used again. -/
+def mostReusing : Nat := 500
+
+/-- Is it clear after the question in `e` which constructor comes out, whatever the answer is? -/
+partial def comesClear (e : Expr) : MetaM Bool := do
+  let env ← getEnv
+  let rec inner : Expr → Expr | .lam _ _ b _ | .letE _ _ _ b _ | .mdata _ b => inner b | e => e
+  let e := inner e
+  if e.isLit || isDecided e then return true
+  let .const c _ := e.getAppFn | return false
+  let args := e.getAppArgs
+  if env.find? c matches some (.ctorInfo _) then return true
+  if [``ite, ``dite].contains c && args.size == 5 then return (← comesClear args[3]!) && (← comesClear args[4]!)
+  if c == ``askFor && args.size == 7 then return (← comesClear args[5]!) && (← comesClear args[6]!)
+  if let some info ← getMatcherInfo? c then return args.size == info.arity && (← (List.range info.numAlts).allM fun i => comesClear args[info.getFirstAltPos + i]!)
+  if let some i ← majorOf? c then return args.size > i + 1 && (← args[i + 1:].toArray.allM comesClear)
+  return false
+
+/-- How many questions there are in `e`, if it's worked out from numbers alone and the questions are only about them. -/
+partial def onNumbers (e : Expr) : MetaM (Option Nat) := do
+  let e := e.consumeMData
+  let args := e.getAppArgs
+  let rec inner : Expr → Expr | .lam _ _ b _ => inner b | e => e
+  let rec asked (p : Expr) : MetaM Bool := do
+    match p.getAppFnArgs with
+    | (``Eq, #[t, a, b]) | (``Ne, #[t, a, b]) | (``LT.lt, #[t, _, a, b]) | (``LE.le, #[t, _, a, b]) | (``GT.gt, #[t, _, a, b]) | (``GE.ge, #[t, _, a, b]) =>
+      return ((← isNative t) || (← whnfR t).isConstOf ``Nat) && (← isQuiet a) && (← isQuiet b)
+    | (``Not, #[p]) => asked p
+    | (``And, #[p, q]) | (``Or, #[p, q]) => asked p <&&> asked q
+    | _ => return false
+  unless e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5 do return if ← isQuiet e then some 0 else none
+  let (yes, no) := (inner args[3]!, inner args[4]!)
+  if yes.hasLooseBVars || no.hasLooseBVars then return none
+  unless ← asked args[1]! do return none
+  let some m ← onNumbers yes | return none
+  let some n ← onNumbers no | return none
+  return some (m + n + 1)
+
+/-- A piece of `fill e` with the spot in it. -/
+structure Around where
+  e     : Expr
+  fill  : Expr → Expr
+  /-- Does what's around it only look which constructor this is? -/
+  looks : Bool
+  /-- And is there more than one way to go on from there? -/
+  asks  : Bool := false
+  deriving Inhabited
+
+/-- Every piece with the spot in it, from the outside to the inside. The spot itself is the last one. -/
+partial def piecesAround (spot : Spot) : MetaM (Array Around) := do
+  let env ← getEnv
+  withLocalDeclD `z (← inferType spot.e) fun z => do
+    let rec path (e : Expr) (out : Array Around) (fill : Expr → Expr) : MetaM (Array Around) := do
+      if e == z then return out
+      match e with
+      | .letE n t v b nd => if mentions z t || mentions z b then return #[] else
+        let fill := fun x => fill (.letE n t x b nd)
+        path v (out.push { e := v, fill, looks := false }) fill
+      | .mdata _ b => path b out fill
+      | .proj c i b => let fill := fun x => fill (.proj c i x); path b (out.push { e := b, fill, looks := true }) fill
+      | .app .. =>
+        let args := e.getAppArgs
+        if mentions z e.getAppFn then return #[]
+        let is := (Array.range args.size).filter fun i => mentions z args[i]!
+        let some i := is[0]? | return #[]
+        let (looks, asks) ← match e.getAppFn.constName? with
+          | some c => do
+            if [``ite, ``dite].contains c then pure (i == 1 || i == 2, true)
+            else if c == ``askFor then pure (i == 3 || i == 4, true)
+            else if let some info ← getMatcherInfo? c then pure (i ≥ info.getFirstDiscrPos && i < info.getFirstAltPos, info.numAlts > 1)
+            else if let some j ← majorOf? c then pure (i == j, match env.find? c.getPrefix with | some (.inductInfo t) => t.ctors.length > 1 | _ => false)
+            else pure ((env.getProjectionFnInfo? c).isSome, false)
+          | none => pure (false, false)
+        if is.size > 1 then return if looks then out.push { e, fill, looks, asks } else #[]
+        let fill := fun x => fill (mkAppN e.getAppFn (args.set! i x))
+        path args[i]! (out.push { e := args[i]!, fill, looks, asks := looks && asks }) fill
+      | _ => return #[]
+    let c := spot.fill z
+    return (← path c #[{ e := c, fill := id, looks := false }] id).map fun a => { a with e := a.e.replaceFVar z spot.e }
+
+/-- A piece of what's still to do that a function of its own can work out, from a question in `e`. If the answer only says which way a `match` around it goes, that's the whole `match`. `asks` says whether the machine asks it right now. -/
+def aroundOf (spot : Spot) (asks : Bool) (pieces : Array Around) : MetaM (Option (Expr × (Expr → Expr))) := do
+  -- If what it asks takes some steps first, it begins before those.
+  for i in [1:pieces.size] do
+    if pieces[i]!.asks then
+      let q := pieces[i - 1]!
+      if i > 1 then return ← clear pieces[:i].toArray q
+  if asks then clear pieces { spot with looks := false } else return none
+where
+  clear (pieces : Array Around) (q : Around) : MetaM (Option (Expr × (Expr → Expr))) := do
+    unless ← comesClear q.e do return some (q.e, q.fill)
+    let some a := pieces.reverse.find? (!·.looks) | return some (q.e, q.fill)
+    return some (a.e, a.fill)
+
+/-- If some of the numbers in the question of `e` are there already, this puts back what they were worked out from, with the proof that it's the same. A part starts from the beginning, and then it knows what the
+answer says. -/
+def beforeIt (s : Now) (e : Expr) (fill : Expr → Expr) : MetaM (Expr × Option Expr) := do
+  let some x := e.find? (·.isAppOfArity ``askFor 7) | return (e, none)
+  let args := x.getAppArgs
+  let (p, q) := (args[1]!, args[3]!)
+  if p == q || x.hasLooseBVars then return (e, none)
+  let (q', is) ← s.before q
+  let is ← if ← isDefEq q' p then pure is else do
+    let (p', now) ← s.after p
+    unless ← isDefEq q' p' do return (e, none)
+    mkEqTrans (← mkEqSymm now) is
+  let some inst ← synthInstance? (mkApp (mkConst ``Decidable) p) | return (e, none)
+  let same := mkAppN (mkConst ``askFor_before x.getAppFn.constLevels!) #[args[0]!, p, q, args[2]!, args[4]!, args[5]!, args[6]!, inst, is]
+  let some (_, _, x') := (← inferType same).eq? | return (e, none)
+  let put (z : Expr) : Expr := e.replace fun y => if y == x then some z else none
+  let all ← withLocalDeclD `z (← inferType x) fun z => mkLambdaFVars #[z] (fill (put z))
+  unless ← isTypeCorrect all do return (e, none)
+  return (put x', some (← mkCongrArg all same))
+
+/-- How many steps it takes to make `e`, if that's only constructors with numbers, texts and things that are there. -/
+partial def toMake? (e : Expr) : MetaM (Option Nat) := do
+  let e := e.consumeMData
+  if e.isFVar then return some 0
+  if e.isLit || (numeral? e).isSome then return some 1
+  let .const c _ := e.getAppFn | return none
+  if isPart (← getEnv) c then return some 1
+  let some (.ctorInfo info) := (← getEnv).find? c | return none
+  if info.numFields == 0 then return some 0
+  let mut all := 1
+  for a in e.getAppArgs[info.numParams:] do
+    if ← (isProof a <||> (isType a : MetaM Bool)) then continue
+    let some n ← toMake? a | return none
+    all := all + n
+  return some all
+
+/-- A piece of a large value that's all written out, like the end of a long list: one that takes up to `most` steps. With a function of its own for each such piece, nobody has to hold all of the value at once. -/
+partial def ofLarge? (e : Expr) (most : Nat) : MetaM (Option Expr) := do
+  let e := e.consumeMData
+  if let .letE _ _ v b _ := e then return (← ofLarge? v most) <|> (← ofLarge? b most)
+  unless e.isApp do return none
+  if let some n ← if e.hasLooseBVars then pure none else toMake? e then
+    if n ≤ most then return none
+    let mut best : Option (Nat × Expr) := none
+    for a in e.getAppArgs do
+      let some n ← (try toMake? a catch _ => pure none) | continue
+      if n > most then return ← ofLarge? a most
+      if n > (best.elim (most / 2) (·.1)) then best := some (n, a)
+    return best.map (·.2)
+  for a in e.getAppArgs do if let some a ← (if a.isApp then ofLarge? a most else pure none) then return some a
+  return none
+
+/-- What's still to do, with a part of it as a function of its own, if this is a place for that. If that's not the same by definition, there's a proof too. -/
+def parting? (s : Now) (spot : Spot) : MakeM (Option (Expr × Option Expr)) := do
+  let m ← read
+  unless m.way.parts && !m.isNew && !m.onRefs do return none
+  let ours := (#[m.what] ++ m.mates.map (·.what)).filterMap (·.getLambdaBody.getAppFn.constName?)
+  let calls (e : Expr) : Bool := (e.find? fun x => x.isConst && ours.contains x.constName!).isSome
+  let asks ← match spot.todo with
+    | .ask .. => pure true
+    | .look v => match (← whnf (← inferType v)).getAppFn.constName?.bind (← getEnv).find? with
+      | some (.inductInfo i) => pure (i.ctors.length > 1)
+      | _ => pure false
+    | _ => pure false
+  let env ← getEnv
+  if s.cur.getAppFn.constName?.any (isPart env) then return none
+  -- Something that's kept next to a value has a proof with it, and that's about how it gets worked out.
+  if (s.cur.find? (·.isAppOf ``withKept)).isSome then return none
+  let isData (e : Expr) : MetaM Bool := do
+    let t ← inferType e
+    return !(← whnf t).isSort && (← mattersFor t) != .gone && !(← whnf t).isForall
+  let hasPart (e : Expr) : Bool := e.getAppFn.constName?.any (isPart env)
+  if let some e ← ofLarge? s.cur (partSteps + 2) then if let some new ← partOf? m.root s e then
+    return some (s.cur.replace fun x => if x == e then some new else none, none)
+  let pieces ← if asks || spot.todo.isStep then piecesAround spot else pure #[]
+  -- From numbers to a number: the machine does that with a few instructions, and it needs no pool.
+  let onlyNumbers (e : Expr) : MetaM Bool := do
+    let native (e : Expr) : MetaM Bool := do return (← isNative (← inferType e)) || (← isProof e)
+    return (← native e) && (← (collectFVars {} e).fvarIds.allM fun x => native (mkFVar x))
+  if !spot.whole then if let some (e, fill) ← aroundOf spot asks pieces then
+    -- A question in the middle: everything after it would be there once for each answer.
+    let (e, back?) ← beforeIt s e fill
+    let type ← withoutId (← inferType e)
+    if e != s.cur && !hasPart e then if ← isData e then
+      if !calls e then
+        -- From numbers to a number: that needs no pool.
+        let new? ← if (← isNative type) && !type.isConstOf ``Nat && isPure s e then (if (← onNumbers e).isSome then some <$> asideOf (mkApp2 (mkConst ``byItself) type e) else pure none) else partOf? m.root s e
+        if let some new := new? then
+          -- The count says what a number is, and not which register it's in. So that's how the function gets it.
+          let mut args := new.getAppArgs
+          let mut same? := back?
+          for i in [0:args.size] do
+            let u := args[i]!
+            unless u.isFVar && (e.find? fun x => x.isAppOfArity ``BitVec.toNat 2 && x.appArg! == u).isSome do continue
+            let u' := mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit 64) (mkApp2 (mkConst ``BitVec.toNat) (mkNatLit 64) u)
+            let around := .lam `n wordType (fill (mkAppN new.getAppFn (args.set! i (.bvar 0)))) .default
+            args := args.set! i u'
+            let same ← mkEqSymm (← mkCongrArg around (mkApp (mkConst ``its_own) u))
+            same? := some (← match same? with | none => pure same | some h => mkEqTrans h same)
+          let cur := fill (mkAppN new.getAppFn args)
+          if ← makesSense cur then return some (cur, same?)
+      if !calls (fill (.sort .zero)) then
+        if let some f ← (withLocalDeclD `z type fun z => do
+          let s' := { s with known := { v := z, word := wordIs 0, type, free := false } :: s.known }
+          if ← onlyNumbers (fill z) then return none
+          let some rest ← partOf? m.root s' (fill z) | return none
+          return some (← mkLambdaFVars #[z] rest) : MetaM (Option Expr)) then return some (f.beta #[e], back?)
+  if s.steps < partSteps || !spot.todo.isStep || spot.whole && spot.todo matches .call || calls s.cur then return none
+  -- It would be a part of hardly anything.
+  if (← toMake? s.cur).any (· ≤ 2) || (← onlyNumbers s.cur) then return none
+  return (← partOf? m.root s s.cur).map (·, none)
+
 /-- **One step after the other**, until the answer is there. -/
 partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn? := some fun s => (running s).run m }) do
   let s := s.byName
@@ -6462,6 +6785,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       let (e, same) ← go fact
       let items := if e.isAppOf ``itemIn then (spot.e, e, same) :: s.items else s.items
       running { (← s.swap (← inferType spot.e) spot.fill spot.e e (some same)) with said := s.said, items, onTheWay := ← s.stepping spot.e e same }
+  if let some (cur, same?) ← parting? s spot then return ← running { (← s.swap (← inferType s.cur) id s.cur cur same?) with steps := 0 }
   noting (← sameFor s.cur) s.same fun same => do
     let s := { s with same }
     -- What this step works with may still be in a cell. Then that comes first. As long as nothing needs it, it stays there: that's one register for the whole cell.
@@ -6504,6 +6828,8 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
     let s ← s.itself
     -- Letting go of something is a call too. With all the numbers for a new cell on hand, that waits until they're in it.
     dropAll s (fun h => !s.ahead && unused.any (h.isFor ·)) fun s => do
+      let before := s
+      let s := { s with steps := s.steps + if spot.todo.isStep then 1 else 0 }
       match spot.todo with
       | .again .. | .first .. => throwError "that's done already"
       | .size v => sizing s spot v running
@@ -6558,7 +6884,7 @@ partial def running (s : Now) : MakeM Expr := withReader (fun m => { m with goOn
       | .closed v => closedNow s spot v running
       | .alloc =>
         -- Something of the same size may still be closed, and only its parts are needed. Opening it first may give its cell for this one.
-        if let some v ← sameSize? s (withoutKept spot.e).1 then return ← gettingAt s v running
+        if let some v ← sameSize? s (withoutKept spot.e).1 then return ← gettingAt before v running
         making s spot running
       | .aside => running (← s.swap (← inferType spot.e) spot.fill spot.e (← asideOf spot.e) none)
       | .limit => noting (← ltOf (← s.left) (mkNatLit tooMuch)) (← mkAppM ``Piece.left_lt #[s.bytes, m.desk]) fun _ => giveUp s
@@ -6627,6 +6953,7 @@ partial def costing (s : Now) : MakeM Expr := do
     let s := { s with onTheWay := ← s.stepping spot.e e same }
     let s := if e.isAppOf ``itemIn then { s with items := (spot.e, e, same) :: s.items } else s
     return (← instantiateMVars (← costing (← turned e (some same) s))).replaceFVar fact h
+  if let some (cur, _) ← parting? s spot then return ← costing { s with cur, steps := 0 }
   let clean (s : Now) (ready : Bool := true) : MetaM Now := do
     return { s with has := ← s.has.filterM fun h => match h with | .value .. => return !(← s.unwanted m.args ready h) | _ => return false }
   let s ← if m.way.early then pure s else clean s (← s.inCell? (spot.about s)).isNone
@@ -6637,6 +6964,11 @@ partial def costing (s : Now) : MakeM Expr := do
     if !m.way.early && !(← isOnly k.type) && (m.way.packs || (← spot.copies)) then return ← costing (← have_ s p.v false)
     return ← costing (← opened s k.v)
   let s ← clean s
+  let s := { s with steps := s.steps + if spot.todo.isStep then 1 else 0 }
+  if spot.todo.isStep then if let some work := m.work? then
+    let now := (← getLCtx).foldl (fun n d => if d.isImplementationDetail then n else n + 1) 0
+    work.modify (· + now)
+    if (← work.get) > m.most?.getD (← work.get) then throw (.internal needsParts)
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
       notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do
@@ -7035,6 +7367,16 @@ structure Going where
   surely  : Bool := false
   /-- Does it call what's in there more than once, so that the code for that is only there once? -/
   shorter : Bool := false
+  /-- Does it come in parts? -/
+  parts   : Bool := false
+  /-- And is that settled? -/
+  sure    : Bool := false
+  /-- Does it look if an old cell can be used again? -/
+  reuses  : Bool := true
+  /-- How much work it may be in one piece. -/
+  most?   : Option Nat := some mostInOne
+  /-- How much work it was for the count in one piece, as far as it got. -/
+  work    : IO.Ref Nat
   /-- Everything that was finished on the way. A second try starts with it, so that nobody compiles the same function twice. -/
   done    : IO.Ref (Option Environment)
 
@@ -7045,6 +7387,7 @@ def long : Nat := 150000
 def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM Low) : TermElabM Low := do
   let before ← saveState
   let done ← IO.mkRef none
+  let work ← IO.mkRef 0
   let written (how : Going) : TermElabM Low := do
     let some f := if how.packs || how.shorter then f? else none | write how
     let before ← setApart.get
@@ -7056,15 +7399,32 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
     | 0 => written how
     | more + 1 => do
       try written how catch e =>
-        let .internal id _ := e | throw e
-        let how ← if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
+        if e.isInterrupt then throw e
+        -- From the start again, in one piece.
+        let whole (most? : Option Nat) := { how with parts := false, sure := true, most?, early := true, packs := false, frames := false, shorter := false }
+        let onStack (surely : Bool) := do return { how with early := true, packs := false, frames := true, surely, reuses := (← work.get) ≤ mostReusing }
+        let .internal id _ := e | do
+          -- There are functions that can't come in parts, and some that can't put everything in cells.
+          let some how ← if how.parts && !how.sure then pure (some (whole none)) else if how.packs then some <$> onStack false else pure none | throw e
+          before.restore
+          if let some env := ← done.get then setEnv env
+          return ← go how more
+        if id == needsParts then work.set (how.most?.getD 0)
+        -- It's only worth it if the parts take at least half of the work away. If nobody knows how much work it is in one piece, the next count finds out if it's that much.
+        let how ← if id == needsWhole then pure (whole (some (2 * (← work.get))))
+          else if id == needsParts && !how.parts then pure { how with parts := true }
+          else if id == needsFewer && !how.parts && !how.sure && (← work.get) > mostWithStack then pure { how with parts := true }
+          else if id == needsCare && !how.careful then pure { how with careful := true, asked := false, spares := true } else if id == needsSpare && !how.spares then pure { how with spares := true }
+          -- A part is long enough to need all of its own stack at once, so there's no use in trying the two ways between.
+          else if id == needsFewer && how.parts && !how.frames then pure { how with packs := false, frames := true }
           else if id == needsFewer && how.early then pure { how with early := false } else if id == needsFewer && !how.packs && !how.frames then pure { how with packs := true }
-          else if (id == needsFewer || id == needsStack) && !how.frames then pure { how with early := true, packs := false, frames := true, surely := id == needsStack }
+          else if (id == needsFewer || id == needsStack) && !how.frames then onStack (id == needsStack)
           else if id == needsShorter && !how.shorter then pure { how with shorter := true } else throw e
         before.restore
         if let some env := ← done.get then setEnv env
         go how more
-  go { careful, done } 6
+  let parts := f?.any (isPart (← getEnv))
+  go { careful, done, parts, sure := parts, most? := if parts then none else some mostInOne, work } 10
 
 /-- The C that this function calls, or that somebody calls who it calls. -/
 def trustsOf (backend : Backend) (env : Environment) (f : Name) : Array Name := ((backend.callee? env f).map (·.trusts)).getD #[]
@@ -7402,15 +7762,17 @@ structure Signed where
 partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
   let { careful, spares, .. } := how
   let ours := way
-  let way := { way with early := way.early && how.early, packs := how.packs, framed := how.frames, regs := if how.frames then fun _ => 1000 else way.regs }
+  let way := { way with early := way.early && how.early, packs := how.packs, framed := how.frames, parts := how.parts, reuses := how.reuses && !how.parts, regs := if how.frames then fun _ => 1000 else way.regs }
   let chip := backend.names
   if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
   fillIn way.counts
+  let env ← getEnv
   if doing.contains what then 
     let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
     throwError "These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: {MessageData.andList names}"
-  if doing.length > 40 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
-  let env ← getEnv
+  -- A long function has many parts, and each of them waits for the next one. Each of those is shorter, so that has an end.
+  let waits := doing.filter fun w => !w.getLambdaBody.getAppFn.constName?.any (isPart env)
+  if waits.length > 40 || doing.length > 1000 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
   let short (what : Expr) := match what.getLambdaBody.getAppFn with
     -- One that nobody proved to end has its code in `f.run`, and `f` is what people call it.
     | .const (.str f "run") _ => if env.contains (f ++ `within) then toString ((f.components.filter (!chip.components.contains ·)).getLastD f) else "run"
@@ -7463,7 +7825,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
         | some n => pure (← depth? (← zetaReduce (n.beta args))).isSome
         | none => pure false
       unless clear do throw (.internal needsCare)
-      (compileNow backend low { careful, done := ← IO.mkRef none }).run'
+      (compileNow backend low { careful, done := ← IO.mkRef none, work := ← IO.mkRef 0 }).run'
     unless old.contains low.name || (← settled.get) do how.done.set (some (← getEnv))
     used.modify fun l => if l.any (·.name == low.name) then l else l.push low
     return low
@@ -7475,7 +7837,7 @@ partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List 
   let sinks : MetaM Unit := do
     if careful then throw (.internal needsSpare)
     sunk.set true
-  let needs ← addRooms root (whats.zip names |>.map fun (w, n) => (if doing.isEmpty && w == what then root ++ `room else n ++ `room, w)) way measures lowFor spares place sinks
+  let needs ← addRooms root (whats.zip names |>.map fun (w, n) => (if doing.isEmpty && w == what then root ++ `room else n ++ `room, w)) way measures lowFor spares place sinks (if how.parts && how.sure then none else some how.work) (if how.parts then none else how.most?)
   settled.set true
   let (placed, block?) ← putInText name backend (← places.get)
   let homed := !placed.isEmpty
@@ -7899,7 +8261,7 @@ where
     let some e' ← unfoldDefinition? e | throwError "I can't look into '{room}'."
     return (e'.headBeta, saying (eqOf natType e e'.headBeta) (mkApp2 (mkConst ``rfl [1]) natType e))
   /-- `f.room`: how many boxes `f` can need. Functions that call each other get one each, all at once. -/
-  addRooms (root : Name) (rooms : Array (Name × Expr)) (way : Way) (measures : Array (Option Expr)) (lowFor : Expr → Array Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) : TermElabM (Array Expr) := do
+  addRooms (root : Name) (rooms : Array (Name × Expr)) (way : Way) (measures : Array (Option Expr)) (lowFor : Expr → Array Expr → MetaM Low) (spares : Bool) (place : Low → MetaM Unit) (sinks : MetaM Unit) (work? : Option (IO.Ref Nat)) (most? : Option Nat) : TermElabM (Array Expr) := do
     -- Its arguments, with what's left of the stack.
     let opening {α : Type} [Inhabited α] (what : Expr) (k : Array Expr → Array Expr → Expr → TermElabM α) : TermElabM α := lambdaTelescope what fun args e => onlyOurs do
       withLocalDeclsDND (if spares then #[(`spare, wordType)] else #[]) fun spare => k args spare e
@@ -7918,6 +8280,8 @@ where
         addDecl <| .defnDecl { name := size, levelParams := [], type := ← inferType measure, value := measure, hints := .abbrev, safety := .safe }
         return mkConst size
       return (({ what, self := default, measure? := plain?, size? } : Mate), ← mkForallFVars xs natType, measure?)
+    let all? := work?
+    let work? ← if work?.isNone then pure none else some <$> IO.mkRef 0
     let written ← (rooms.zipIdx).mapM fun ((name, what), i) => opening what fun args spare e => do
       let xs := args ++ spare
       let own? := (mates[i]!).1.size?
@@ -7926,12 +8290,18 @@ where
         return (name, ← forallTelescope type fun ys _ => onlyOurs do mkForallFVars ys (← mkArrow (← ltOf (mkAppN size ys) (mkAppN own xs)) natType))
       withLocalDeclsDND types fun selves => do
         let all := (mates.zip selves).map fun ((t, _), self) => { t with self }
-        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := ← inferType e, made := default, what, self := selves[i]!, args, measure? := (mates[i]!).1.measure?, size? := own?, lowFor, spare? := spare[0]?, place, sinks, root, mates := (all.zipIdx.filter (·.2 != i)).map (·.1) }
+        let maker : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := ← inferType e, made := default, what, self := selves[i]!, args, measure? := (mates[i]!).1.measure?, size? := own?, lowFor, spare? := spare[0]?, place, sinks, root, work?, most?, mates := (all.zipIdx.filter (·.2 != i)).map (·.1) }
         let (known, has) ← heldAtFirst args
         let cur := (← insideOf e).elim e (·.1)
         let s : Now := { P := default, fine := default, has, known, cur, same := default, needs := default, atom := default, bits := ← way.natBits, intBits := ← way.intBits, packs := way.packs }
         let body ← (costing s).run maker
         return { name, type := (mates[i]!).2.1, body := ← mkLambdaFVars (xs ++ selves) (plainCalls (noLets (← instantiateMVars body))), size? := own?, measure? := (mates[i]!).2.2 : Written }
+    if let (some all, some work) := (all?, work?) then
+      let now ← work.get
+      -- The parts have to take most of the work away. Otherwise there's only more to call.
+      let inOne ← all.get
+      if !way.parts || 2 * now > inOne then all.set now
+      if way.parts && 2 * now > inOne then throw (.internal needsWhole)
     addLows written (made := false)
     rooms.mapM fun (name, _) => withLib name
   noLets (e : Expr) : Expr := e.replace fun | .letE _ _ v b _ => some (noLets (b.instantiate1 (noLets v))) | _ => none
