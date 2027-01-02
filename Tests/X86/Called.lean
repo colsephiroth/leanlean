@@ -60,6 +60,7 @@ import Tests.X86.MutualMore
 import Tests.X86.Ways
 import Tests.X86.Places
 import Tests.X86.Points
+import Tests.X86.PointsCalls
 import Tests.X86.Circles
 import Tests.X86.Algebra
 import Tests.X86.Exprs

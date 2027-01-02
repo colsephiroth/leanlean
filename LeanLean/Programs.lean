@@ -11,6 +11,8 @@ import LeanLean.Programs.Pool.Whole
 import LeanLean.Programs.Pool.WholeArm
 import LeanLean.Programs.Pool.Digits
 import LeanLean.Programs.Pool.DigitsArm
+import LeanLean.Programs.Pool.PointText
+import LeanLean.Programs.Pool.PointTextArm
 import LeanLean.Programs.X86.Start
 import LeanLean.Programs.X86.Pictures
 import LeanLean.Programs.X86.MakeProgram

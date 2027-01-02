@@ -90,23 +90,23 @@ example : (Float.nan == Float.nan) = false := by decide +kernel
 
 Each of these says what's missing. -/
 
-def sine (x : Float) : Float := x.sin * 2
+def grown (x : Float) : Float := x.exp * 2
 /--
 error: I can't turn this into x86-64 code yet:
-  x.sin
-So far I can't do 'Float.sin'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back.
+  x.exp
+'Float.exp' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that.
 -/
 #guard_msgs in
-compile_def sine
+compile_def grown
 
-def below (x : Float) : Float := x.floor
+def added (x y z : Float) : Float := x.fma y z
 /--
 error: I can't turn this into x86-64 code yet:
-  x.floor
-So far I can't do 'Float.floor'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back.
+  x.fma y z
+So far I can't do 'Float.fma'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back.
 -/
 #guard_msgs in
-compile_def below
+compile_def added
 
 /-! On the heap it's the same as in registers: in a list, each of them is a cell with its 64 bits. What the chip calculates goes by the same condition. -/
 

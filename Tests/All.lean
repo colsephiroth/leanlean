@@ -84,6 +84,7 @@ import Tests.X86.WaysClaims
 import Tests.X86.Places
 import Tests.X86.Points
 import Tests.X86.PointsClaims
+import Tests.X86.PointsCalls
 import Tests.X86.Iters
 import Tests.X86.Joins
 import Tests.X86.Circles

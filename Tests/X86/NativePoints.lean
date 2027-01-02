@@ -1,4 +1,4 @@
-import Tests.X86.Points
+import Tests.X86.PointsCalls
 import LeanLean.Programs.X86.Native
 
 /-! Functions on numbers with a decimal point, on the chip of the computer that this runs on. `lake exe native` tries them.
@@ -25,6 +25,11 @@ def exact (f : Float.Model → Float.Model → Float.Model) (x y : Float) : Floa
 @[noinline] def sharesBefore := shares
 @[noinline] def percentBefore := percent
 @[noinline] def brightBefore := bright
+@[noinline] def downBefore := down
+@[noinline] def upBefore := up
+@[noinline] def nearestBefore := nearest
+@[noinline] def sineBefore := sine
+@[noinline] def cosineBefore := cosine
 
 use_compiled sum
 use_compiled minus
@@ -59,6 +64,12 @@ use_compiled smallerNumber
 use_compiled largerNumber
 use_compiled percent
 use_compiled bright
+use_compiled down trusting Float.floor
+use_compiled up trusting Float.ceil
+use_compiled nearest trusting Float.round
+use_compiled sine trusting Float.sin
+use_compiled cosine trusting Float.cos
+use_compiled letterIn trusting LeanLean.Point.letterOf
 
 /-! ## Trying them -/
 
@@ -83,6 +94,18 @@ def someBits : IO UInt64 := do
 
 /-- The same down to the last bit. For numbers that aren't one, Lean has only one pattern. -/
 def alike (x y : Float) : Bool := x.toBits == y.toBits
+
+/-- The same, or the next one to it. Lean asks the C library of the computer for a sine, and that one may be off by one in the last bit. -/
+def close (x y : Float) : Bool := alike x y || x.toBits + 1 == y.toBits || y.toBits + 1 == x.toBits
+
+/-- A number written out, with our code for each letter. Lean's own C for that isn't asked. -/
+def inLetters (x : Float) : String := Id.run do
+  let mut s := ""
+  for k in [0:400] do
+    let c := letterIn x k.toUInt64
+    if c = 0xffffffff then break
+    s := s.push (.ofNat c.toNat)
+  return s
 
 def tryAll (check : String → Bool → IO Unit) : IO Unit := do
   for _ in [0:20000] do
@@ -127,6 +150,15 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "largerNumber" (alike (largerNumber x y) (exact .maximumNumber x y))
     check "percent" (percent n w == percentBefore n w)
     check "bright" (bright n₁ m₁ k₁ == brightBefore n₁ m₁ k₁)
+    -- And these are C in Lean too.
+    check "down" (alike (down z) (downBefore z))
+    check "up" (alike (up z) (upBefore z))
+    check "nearest" (alike (nearest z) (nearestBefore z))
+    check "sine" (close (sine x) (sineBefore x))
+    check "cosine" (close (cosine x) (cosineBefore x))
+    check "letterIn" (inLetters z == z.toString)
+    check "letterIn" (inLetters x == x.toString)
   IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
+  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin and cos: the same, or the next number to it"
 
 end Tests.Points

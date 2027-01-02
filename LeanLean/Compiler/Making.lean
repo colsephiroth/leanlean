@@ -2364,7 +2364,11 @@ partial def find (s : Now) (e : Expr) (linked : Bool) : MetaM Spot := do
   | .mdata _ b => return { todo := .again b none, e }
   | .letE n t v b nd =>
     match ← (if isOnRefsType t then pure Matters.gone else mattersFor t) with
-    | .gone => ready (.again (b.instantiate1 v) none)
+    | .gone =>
+      -- `have h : a < b := …` stays known. That a function that calls itself comes to an end can need it, and then nothing in the call itself says so.
+      if t.isAppOfArity ``LT.lt 4 && t.appFn!.appFn!.appFn!.appArg!.isConstOf ``Nat then
+        return ← ready (.first t v fun fact => return (b.instantiate1 fact, ← mkEqRefl (b.instantiate1 fact)))
+      ready (.again (b.instantiate1 v) none)
     | m =>
       if !b.hasLooseBVars then return ← ready (.again b none)
       -- A structure with only one thing in it is that thing, so there's nothing to make.

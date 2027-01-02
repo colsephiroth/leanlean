@@ -54,6 +54,9 @@ def arm64 : Computer where
   names  := `arm
   triple := "aarch64-unknown-linux-gnu"
   number := 183
+  -- With the first one, the code finds everything by how far away it is, and never by where it is itself. With the other one it leaves `x18` alone. Arm's rules say that it's up to the system who owns that register,
+  -- and our own functions leave it alone too.
+  flags  := #["-mcmodel=tiny", "-ffixed-x18"]
 
 /-- What comes after the name of a function in a command, like `compile_def f for arm`. -/
 def Computer.after (c : Computer) : String := if c.names.isAnonymous then "" else s!" for {c.names}"
@@ -107,7 +110,9 @@ def provedBytes (code : Name) : CoreM (List Byte) := do
 
 The C compiler is the one that comes with Lean. It writes an object file, and here we take the bytes out of it. Only functions that stand on their own
 get through. If the C uses a variable that lives outside the function, or calls anything that isn't in the same bit of C, then it's more than these bytes,
-and a condition about the bytes alone would be false. -/
+and a condition about the bytes alone would be false.
+
+What it only reads can come along: a number like `0.1`, or a table. The C compiler keeps those apart from the code. Here they go right behind it, and then they're a part of the bytes too. -/
 
 /-- The number in `n` bytes from `at_` on, lowest first. -/
 private def little (b : ByteArray) (at_ n : Nat) : Nat := (List.range n).foldr (fun k r => r * 256 + (b.get! (at_ + k)).toNat) 0
@@ -116,8 +121,22 @@ private def little (b : ByteArray) (at_ n : Nat) : Nat := (List.range n).foldr (
 private partial def textAt (b : ByteArray) (at_ : Nat) (s : String := "") : String :=
   if b.size ≤ at_ || b.get! at_ = 0 then s else textAt b (at_ + 1) (s.push (Char.ofNat (b.get! at_).toNat))
 
-/-- The bytes of the one function called `name` in an object file. -/
-def functionIn (computer : Computer) (o : ByteArray) (name : String) : Except String (List Byte) := do
+/-- Put `n` bytes of a number at `at_`, lowest first. -/
+private def putLittle (b : ByteArray) (at_ n v : Nat) : ByteArray := (List.range n).foldl (fun b k => b.set! (at_ + k) (v / 256 ^ k).toUInt8) b
+
+/-- A place in the bytes says how far away something else is, and only now that's known: it's `far` boxes away from there. -/
+private def fillIn (computer : Computer) (b : ByteArray) (kind at_ : Nat) (far : Int) : Except String ByteArray := do
+  let bits (n : Nat) (v : Int) : Nat := (v % 2 ^ n).toNat
+  -- On x86-64 it's a number of 32 bits. On Arm it's a part of the instruction: how many instructions it is to what gets loaded, or how many boxes to an address.
+  if computer.number = 62 && (kind = 2 || kind = 4) then return putLittle b at_ 4 (bits 32 far)
+  let word := little b at_ 4
+  let keep (at_ n : Nat) (word : Nat) : Nat := word - word / 2 ^ at_ % 2 ^ n * 2 ^ at_
+  if computer.number = 183 && kind = 273 && far % 4 = 0 then return putLittle b at_ 4 (keep 5 19 word + bits 19 (far / 4) * 2 ^ 5)
+  if computer.number = 183 && kind = 274 then return putLittle b at_ 4 (keep 5 19 (keep 29 2 word) + bits 2 far * 2 ^ 29 + bits 19 (far / 4) * 2 ^ 5)
+  throw "It uses something that lies outside of the function, in a way that I don't know."
+
+/-- The bytes of the one function called `name` in an object file, and what it only reads right behind it, like `0.1` or a table. Is there anything like that? -/
+def functionIn (computer : Computer) (o : ByteArray) (name : String) : Except String (List Byte × Bool) := do
   unless 64 ≤ o.size && little o 0 4 = 0x464c457f && little o 18 2 = computer.number do throw s!"That's not an object file for {computer.name}."
   let part (i : Nat) := little o 40 8 + i * 64
   let start (i : Nat) := little o (part i + 24) 8
@@ -125,35 +144,62 @@ def functionIn (computer : Computer) (o : ByteArray) (name : String) : Except St
   let names := little o 62 2
   let mut text : Option Nat := none
   let mut symbols : Option Nat := none
+  let mut missing := #[]
+  let mut reads := #[]
   for i in [0:little o 60 2] do
     let called := textAt o (start names + little o (part i) 4)
     let kind := little o (part i + 4) 4
+    let flags := little o (part i + 8) 8
     if size i = 0 then continue
     if called = ".text" then text := some i
     else if kind = 2 then symbols := some i
-    else if kind = 4 || kind = 9 then
-      throw "It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does."
-    else if little o (part i + 8) 8 / 2 % 2 = 1 then
-      throw s!"It has memory of its own ({called}). Nobody hands that over in a call, so the condition would be false."
+    else if kind = 4 || kind = 9 then missing := missing.push i
+    else if flags / 2 % 2 = 1 then
+      -- It's there while the program runs. If the C never changes it, the bytes can take it along.
+      if flags % 2 = 0 && kind = 1 then reads := reads.push i
+      else throw s!"It has memory of its own ({called}). Nobody hands that over in a call, so the condition would be false."
   let some code := text | throw "There's no code in it."
   let some table := symbols | throw "There's no function in it."
+  -- The code comes first, then the rest, each at a multiple of 8.
+  let mut all := o.extract (start code) (start code + size code)
+  let mut places : Std.HashMap Nat Nat := .ofList [(code, 0)]
+  for i in reads do
+    all := all ++ ⟨.replicate ((8 - all.size % 8) % 8) 0⟩
+    places := places.insert i all.size
+    all := all ++ o.extract (start i) (start i + size i)
+  -- Now it's known how far it is from one to the other.
+  for r in missing do
+    -- That's about a part that never gets there, like one for a debugger.
+    let some base := places[little o (part r + 44) 4]? | continue
+    unless little o (part r + 4) 4 = 4 do throw "The C compiler wrote down where things are in a way that I don't know."
+    for k in [0:size r / 24] do
+      let e := start r + k * 24
+      let info := little o (e + 8) 8
+      let s := start table + info / 2 ^ 32 * 24
+      let some to := places[little o (s + 6) 2]? | throw "It uses something that isn't in here, like another function or a variable of its own. So these bytes alone can't do what it does."
+      let at_ := base + little o e 8
+      let more : Int := (little o (e + 16) 8 : Int) - if little o (e + 16) 8 < 2 ^ 63 then 0 else 2 ^ 64
+      all ← fillIn computer all (info % 2 ^ 32) at_ (to + little o (s + 8) 8 + more - at_)
   let mut found := false
   for k in [0:size table / 24] do
     let s := start table + k * 24
-    if o.get! (s + 4) / 16 = 1 && little o (s + 6) 2 ≠ 0 then
+    if o.get! (s + 4) / 16 = 1 && little o (s + 6) 2 = code then
       let called := textAt o (start (little o (part table + 40) 4) + little o s 4)
       unless called = name && little o (s + 8) 8 = 0 do throw s!"There should be one function in it, called '{name}', and this has '{called}'."
       found := true
   unless found do throw s!"There's no function called '{name}' in it."
-  return (List.range (size code)).map fun k => (o.get! (start code + k)).toBitVec
+  return (all.toList.map (·.toBitVec), !reads.isEmpty)
 
-/-- Run Lean's own C compiler on a bit of C, and go on with what it says. -/
-private def clang {α : Type} (computer : Computer) (source : String) (args : Array String) (then_ : String → IO (Except String α)) : IO (Except String α) := do
+/-- Run Lean's own C compiler on a bit of C, or on its own text for instructions, and go on with what it says. -/
+private def clang {α : Type} (computer : Computer) (source : String) (args : Array String) (then_ : String → IO (Except String α)) (isC : Bool := true) : IO (Except String α) := do
   let clang := (← IO.appDir) / "clang"
   IO.FS.withTempDir fun dir => do
-    IO.FS.writeFile (dir / "code.c") source
-    let out ← IO.Process.output { cmd := clang.toString, args := args ++ computer.flags ++ #["-Wall", "-Werror", s!"--target={computer.triple}", "-ffreestanding",
-      "-Duint8_t=__UINT8_TYPE__", "-Duint16_t=__UINT16_TYPE__", "-Duint32_t=__UINT32_TYPE__", "-Duint64_t=__UINT64_TYPE__", (dir / "code.c").toString] }
+    let file := dir / if isC then "code.c" else "code.s"
+    IO.FS.writeFile file source
+    -- Arm has one instruction for `a * b + c`, and it rounds once. C may use that, and then the same C gives another answer there than on x86-64. With `-ffp-contract=off`, every step rounds, on both.
+    -- And a plain `char` goes from 0 to 255 on Arm, and from -128 to 127 on x86-64. With `-fsigned-char`, it's the second one on both.
+    let forC := computer.flags ++ #["-Wall", "-Werror", "-ffreestanding", "-ffp-contract=off", "-fsigned-char", "-Duint8_t=__UINT8_TYPE__", "-Duint16_t=__UINT16_TYPE__", "-Duint32_t=__UINT32_TYPE__", "-Duint64_t=__UINT64_TYPE__"]
+    let out ← IO.Process.output { cmd := clang.toString, args := args ++ (if isC then forC else #[]) ++ #[s!"--target={computer.triple}", file.toString] }
     if out.exitCode ≠ 0 then return .error s!"The C compiler says:\n{out.stderr.replace dir.toString ""}"
     then_ out.stdout
 
@@ -172,6 +218,40 @@ be longer than a page. Then the C lands behind the page, in memory that belongs 
 
 Assembly inside the C can still move the stack pointer by itself. If it says so, the C compiler refuses it, and if it doesn't, nobody notices. -/
 
+/-! ### Reading 16 boxes at once
+
+On x86-64, some instructions stop the program if they read 16 boxes from an address that isn't a multiple of 16. The C compiler uses those for `-x`, for example: there it reads a pattern of 16 boxes that it made
+itself. That pattern comes right behind the code, and the code can be anywhere. So here each such instruction becomes two: one that may read from anywhere and puts it in `xmm15`, and the same one as before, with
+`xmm15` in place of the address. Reading from the stack stays the way it is, because the rules for calls say where that begins.
+
+That happens in the text that the C compiler makes of the C, before that becomes bytes. -/
+
+/-- An instruction with what it's about, from a line of that text. What's between brackets stays together. -/
+private def pieces (line : String) : String × List String :=
+  let line := (((line.splitOn "#").headD "").replace "\t" " ").trimAscii.toString
+  let what := (line.splitOn " ").headD ""
+  let rest := (line.drop what.length).toString
+  let (all, last, _) := rest.foldl (init := ([], "", 0)) fun (all, now, deep) c =>
+    if c == ',' && deep = 0 then (all ++ [now.trimAscii.toString], "", deep)
+    else (all, now.push c, if c == '(' then deep + 1 else if c == ')' then deep - 1 else deep)
+  (what, all ++ [last.trimAscii.toString])
+
+/-- The same line, or the two that take its place. -/
+private def fromAnywhere (line : String) : List String :=
+  let (what, all) := pieces line
+  -- These read only 8 or 4 boxes, or they're fine with any address.
+  let fine := ["sd", "ss", "sd2si", "ss2si", "sd2siq", "ss2siq", "sd2sil", "ss2sil", "si2sd", "si2ss", "si2sdq", "si2ssq", "si2sdl", "si2ssl"].any (fun e => what.endsWith e)
+    || ["movq", "movd", "movups", "movupd", "movdqu", "movhps", "movlps", "movhpd", "movlpd", "cvtdq2pd", "cvtps2pd"].contains what
+  match all.reverse with
+  | to :: froms =>
+    match froms.find? (·.contains '(') with
+    | some at_ =>
+      if fine || !to.startsWith "%xmm" || at_.endsWith "(%rsp)" || at_.endsWith "(%rbp)" then [line]
+      else [s!"\tmovups\t{at_}, %xmm15", s!"\t{what}\t{", ".intercalate (all.map fun a => if a == at_ then "%xmm15" else a)}"]
+    | none => [line]
+  | [] => [line]
+
+
 /-- How much of the stack each function takes for itself, as the C compiler writes it down: `code.c:1:10:square	0	static`. This gives back the most. -/
 private def mostOf (said : String) : Except String Nat := do
   let mut most := 0
@@ -189,12 +269,20 @@ private def mostOf (said : String) : Except String Nat := do
 private def bytesOfC (computer : Computer) (source name : String) : IO (Except String (List Byte × Nat)) :=
   IO.FS.withTempDir fun dir => do
     let o := dir / "code.o"
-    clang computer source #["-c", "-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fno-jump-tables", "-fstack-clash-protection", "-mstack-probe-size=2048", "-fstack-usage", "-o", o.toString] fun _ => do
+    let own := #["-Os", "-fno-asynchronous-unwind-tables", "-fno-stack-protector", "-fno-jump-tables", "-fstack-clash-protection", "-mstack-probe-size=2048"]
+    clang computer source (#["-c", "-fstack-usage", "-o", o.toString] ++ own) fun _ => do
       let said ← IO.FS.readFile (dir / "code.su")
-      let o ← IO.FS.readBinFile o
-      return do
-        let most ← mostOf said
-        return (← functionIn computer o name, most)
+      let plain ← IO.FS.readBinFile o
+      match show Except String _ from do return (← mostOf said, ← functionIn computer plain name) with
+      | .error why => return .error why
+      | .ok (most, bytes, reads) =>
+        unless reads && computer.number = 62 do return .ok (bytes, most)
+        clang computer source (#["-S", "-o", "-"] ++ own) fun text => do
+          let lines := text.splitOn "\n"
+          let changed := lines.flatMap fromAnywhere
+          if changed.length = lines.length then return .ok (bytes, most)
+          if text.contains "xmm15" then return .error "It needs all 16 registers for numbers with a decimal point, and one of them should stay free here."
+          clang computer ("\n".intercalate changed) #["-c", "-o", o.toString] (fun _ => return (·.1, most) <$> functionIn computer (← IO.FS.readBinFile o) name) (isC := false)
 
 /-! ### Numbers that don't fill a register
 
@@ -228,6 +316,12 @@ uint64_t leanlean_call(uint64_t a0, uint64_t a1) { return (uint64_t)add((struct 
 
 Whatever C does with a structure after that, it does on both sides of the call, and the C compiler makes that call disappear.
 
+A `double` has a register of another kind, both ways. Ours always hand over its 64 bits in an ordinary one, so the function around it sorts that out too:
+
+```
+uint64_t leanlean_call(uint64_t a0) { double r; r = root(__builtin_bit_cast(double, a0)); return r != r ? 0x7ff8000000000000 : __builtin_bit_cast(uint64_t, r); }
+```
+
 Nobody has to trust this. It's a way to get bytes for which the condition can be true. -/
 
 /-- What C calls the whole numbers that fit in a register, and if they fill it. -/
@@ -237,6 +331,8 @@ private def wholeNumbers : List (String × Bool) := [("_Bool", false), ("char", 
 /-- What a function in C gets or gives. -/
 private inductive Kind where
   | number (fills : Bool)
+  /-- A `double` or a `float`. Those come and go in other registers. -/
+  | point (double : Bool)
   | address
   /-- With the name and the type of each field. -/
   | struct (fields : Array (String × Kind))
@@ -282,6 +378,7 @@ private partial def Said.kindOf (c : Said) (type : String) (deep : Nat := 4) : K
   else if type == "void" then .nothing
   else if type == "__int128" || type == "unsigned __int128" then .wide
   else if let some (_, fills) := wholeNumbers.find? (·.1 == type) then .number fills
+  else if type == "double" || type == "float" then .point (type == "double")
   else if type.startsWith "enum " then .number false
   else if let some d := c.all.find? fun d => textOf d "kind" == "TypedefDecl" && textOf d "name" == type then
     if (typeIn d).startsWith "struct " then struct fun s => some (textOf s "id") == meantBy? d
@@ -298,11 +395,11 @@ private def Kind.fills : Kind → Bool
   | .number f => f
   | .address | .wide | .nothing => true
   | .struct fs => 0 < fs.size && fs.size ≤ 2 && fs.all fun | (_, .number f) => f | (_, .address) => true | _ => false
-  | .other => false
+  | .point _ | .other => false
 
 /-- How many registers it takes in our way of handing over values, one for each number. -/
 private partial def Kind.count : Kind → Nat
-  | .number _ | .address => 1
+  | .number _ | .point _ | .address => 1
   | .wide => 2
   | .struct fs => (fs.map (·.2.count)).sum
   | .nothing | .other => 0
@@ -312,6 +409,7 @@ we don't hand over. -/
 private partial def Kind.from? (k : Kind) (type place : String) (next : Nat) : Option String :=
   match k with
   | .number _ => some s!"a{next}"
+  | .point true => some s!"__builtin_bit_cast(double, a{next})"
   | .address => some s!"(__typeof__((({type}*)0)->{place.drop 1}))a{next}"
   | .struct fs => do
     let mut parts := #[]
@@ -321,7 +419,7 @@ private partial def Kind.from? (k : Kind) (type place : String) (next : Nat) : O
       next := next + k.count
     let inside := "{" ++ ", ".intercalate parts.toList ++ "}"
     return if place.isEmpty then s!"({type}){inside}" else inside
-  | .wide | .nothing | .other => none
+  | .point false | .wide | .nothing | .other => none
 
 /-- C that gets and gives whole registers, and how many of them. -/
 private structure Around where
@@ -344,26 +442,33 @@ private def wrapped (c : Said) (source name answer : String) : Except String Aro
       gets := gets.push s!"a{takes.size}"
       takes := takes.push s!"{type} a{takes.size}"
     else
-      let some it := kind.from? type "" takes.size | throw s!"'{name}' gets a '{own}'. So far C can only get whole numbers of up to 64 bits, addresses and structures of those."
+      let some it := kind.from? type "" takes.size | throw s!"'{name}' gets a '{own}'. So far C can only get whole numbers of up to 64 bits, doubles, addresses and structures of those."
       gets := gets.push it
       for _ in [0:kind.count] do takes := takes.push s!"uint64_t a{takes.size}"
   let type := ((typeIn f).takeWhile (· ≠ '(')).trimAsciiEnd.copy
   let call := s!"{name}({", ".intercalate gets.toList})"
   let kind := c.kindOf type
+  let inside := "[[clang::always_inline]] "
   let (gives, back) ← match kind with
-    | .number _ => pure ("uint64_t", s!"return ({answer}){call};")
-    | .nothing => pure ("void", s!"{call};")
+    | .number _ =>
+      if answer == "double" then throw s!"'{name}' answers with a '{type}', and the function in Lean answers with a Float. In C that's a double."
+      pure ("uint64_t", s!"{inside}return ({answer}){call};")
+    -- What isn't a number has many patterns of bits, and Lean knows only one.
+    | .point true =>
+      unless answer == "double" do throw s!"'{name}' answers with a double, and the function in Lean doesn't answer with a Float."
+      pure ("uint64_t", s!"double r; {inside}r = {call}; return r != r ? 0x7ff8000000000000 : __builtin_bit_cast(uint64_t, r);")
+    | .nothing => pure ("void", s!"{inside}{call};")
     | _ =>
       unless kind.fills do
-        throw s!"'{name}' answers with a '{type}'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, an address, \
+        throw s!"'{name}' answers with a '{type}'. That can leave something else in a part of the registers, and nothing clears it. So far C can answer with a whole number, a double, an address, \
           or a structure of one or two numbers or addresses that take 8 bytes each, like a uint64_t."
-      pure (s!"__typeof__({type})", s!"return {call};")
+      pure (s!"__typeof__({type})", s!"{inside}return {call};")
   -- With a wish of its own for where the parts lie, a structure could still come back in memory.
   let size := s!"_Static_assert(sizeof(__typeof__({type})) == {8 * kind.count}, \"the parts of the answer have to lie next to each other\");"
   return {
     source := "\n".intercalate <| ["#pragma clang attribute push(__attribute__((internal_linkage)), apply_to = function)", source, "#pragma clang attribute pop"] ++
       (if kind matches .struct _ then [size] else []) ++
-      [s!"{gives} {around}({if takes.isEmpty then "void" else ", ".intercalate takes.toList}) \{ [[clang::always_inline]] {back} }", ""]
+      [s!"{gives} {around}({if takes.isEmpty then "void" else ", ".intercalate takes.toList}) \{ {back} }", ""]
     takes := takes.size, gives := kind.count }
 where around := "leanlean_call"
 
@@ -394,6 +499,7 @@ partial def smallInC (type : Expr) : MetaM String := do
   if type.isAppOfArity ``Subtype 2 then return ← smallInC type.appFn!.appArg!
   let some c := type.getAppFn.constName? | return "uint64_t"
   if c == ``Bool then return "_Bool"
+  if c == ``Float then return "double"
   if let some (_, size) := sizeOfNumber.find? (·.1 == c) then return s!"uint{8 * size}_t"
   unless (← getEnv).find? c matches some (.inductInfo _) do return "uint64_t"
   if ← isChoice c then return "uint8_t"

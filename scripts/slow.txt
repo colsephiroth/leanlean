@@ -18,6 +18,7 @@ Tests.Arm.FreshMore
 Tests.Arm.Handed
 Tests.Arm.Inside
 Tests.Arm.Iters
+Tests.Arm.Joins
 Tests.Arm.Letters
 Tests.Arm.Making
 Tests.Arm.MakingMany
@@ -65,6 +66,7 @@ Tests.X86.FreshMore
 Tests.X86.Handed
 Tests.X86.Inside
 Tests.X86.Iters
+Tests.X86.Joins
 Tests.X86.Letters
 Tests.X86.Making
 Tests.X86.MakingMany

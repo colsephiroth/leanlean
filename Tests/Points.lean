@@ -62,6 +62,21 @@ def wholeRoot (n : UInt32) : UInt32 := n.toFloat.sqrt.toUInt32
 /-- How bright is a color? Red, green and blue count differently. -/
 def bright (red green blue : UInt8) : UInt8 := (0.299 * red.toFloat + 0.587 * green.toFloat + 0.114 * blue.toFloat).toUInt8
 
+/-- These are C in Lean too, and there's C for them here. -/
+def down (x : Float) : Float := x.floor
+def up (x : Float) : Float := x.ceil
+def nearest (x : Float) : Float := x.round
+def sine (x : Float) : Float := x.sin
+def cosine (x : Float) : Float := x.cos
+/-- The largest multiple of `step` that isn't above x. -/
+def downTo (step x : Float) : Float := (x / step).floor * step
+/-- The sine of x, for whoever brings C of their own. That it's `opaque` means that Lean knows nothing about it, and it's like that for its own `Float.sin` too. The C is in `Tests/X86/PointsCalls.lean`. -/
+opaque wave (x : Float) : Float
+/-- On a clock, how far is the end of the hand above the lowest point, if the whole clock is 1 high? A full turn is 60. -/
+def above (minutes : Float) : Float := 0.5 - 0.5 * wave (minutes * 0.10471975511965977)
+/-- This one only calls C, and doesn't calculate itself. -/
+def waveTwice (x : Float) : Float := wave (wave x)
+
 /-- How far is it from (0, 0) to (x, y)? -/
 @[noinline] def far (x y : Float) : Float := (x * x + y * y).sqrt
 /-- It calls another one twice. -/
@@ -120,5 +135,10 @@ def spread (v : UInt64) (x : Float) : List Float × List UInt64 := ([v.toFloat, 
 def Place.moved (p : Place) (dx dy : Float) : Place := { x := p.x + dx, y := p.y + dy }
 /-- It goes by the chip's setting and by a `USize` having 64 bits. -/
 def weighed (n k : USize) (x : Float) : List Float := [(n * k).toUInt64.toFloat * x]
+
+/-- These write numbers out. What the letters are, C says. -/
+def inWords (x : Float) : String := s!"It's {x} degrees"
+def Place.said (p : Place) : String := s!"({p.x}, {p.y})"
+def eachDown (xs : List Float) : List Float := xs.map Float.floor
 
 end Tests.Making

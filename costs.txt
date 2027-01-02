@@ -118,6 +118,8 @@ LeanLean.Heap.make.arm | 416 | 64 | 0
 LeanLean.Heap.new | 764 | 88 | ?
 LeanLean.Heap.new.arm | 936 | 96 | ?
 LeanLean.Point.fromSigned | 11 | 0 | 0
+LeanLean.Point.written | 7663 | 832 (C: LeanLean.Point.letterOf 768) | LeanLean.Point.written.room x k s: 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
+LeanLean.Point.written.arm | 10384 | 832 (C: LeanLean.Point.letterOf 768) | LeanLean.Point.written.arm.room x k s: 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
 LeanLean.addWords | 81 | 0 | 0
 LeanLean.addWords.arm | 76 | 0 | 0
 LeanLean.addWords.other | 81 | 0 | 0
@@ -565,6 +567,8 @@ Tests.Making.Part.both.arm | 3772 | 272 | 48
 Tests.Making.Pile.put | 6153 | 496 | Tests.Making.Pile.put.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Pile.put.arm | 8336 | 768 | Tests.Making.Pile.put.arm.room p x: 24, a block for an array and a block for a number, if it's too big for a word
 Tests.Making.Place.moved | 2025 | 224 | 24
+Tests.Making.Place.said | 9262 | 880 (C: LeanLean.Point.letterOf 768) | Tests.Making.Place.said.room p: 200 and 4 blocks for strings once, 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
+Tests.Making.Place.said.arm | 12616 | 912 (C: LeanLean.Point.letterOf 768) | Tests.Making.Place.said.arm.room p: 200 and 4 blocks for strings once, 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
 Tests.Making.Place.turn | 5201 | 336 | Tests.Making.Place.turn.room p: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.Place.turn.arm | 6312 | 416 | Tests.Making.Place.turn.arm.room p: 24 and 2 blocks for numbers that are too big for a word
 Tests.Making.Place.turn.other | 5228 | 336 | Tests.Making.Place.turn.other.room p: 32 and 2 blocks for numbers that are too big for a word
@@ -710,6 +714,8 @@ Tests.Making.dropFrom | 9487 | 640 | Tests.Making.dropFrom.room m k: 24, 2 block
 Tests.Making.dropFrom.arm | 14068 | 944 | Tests.Making.dropFrom.arm.room m k: 24, 2 blocks for arrays and a block for a number, if it's too big for a word once, 0 for each turn of `contains`, 32 for each turn of `eraseFrom`, 32 for each turn of `onto`
 Tests.Making.dropSame | 4743 | 64 * ps.length + 240 | Tests.Making.dropSame.room p ps: 24 for each turn of `dropSame`
 Tests.Making.dropSame.arm | 6432 | 80 * ps.length + 256 | Tests.Making.dropSame.arm.room p ps: 24 for each turn of `dropSame`
+Tests.Making.eachDown | 3533 | 304 (C: Float.floor 128) | Tests.Making.eachDown.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.eachDown.arm | 4220 | 368 (C: Float.floor 128) | Tests.Making.eachDown.arm.room xs: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.eachSoMany | 4467 | 352 | Tests.Making.eachSoMany.room xs s pos: 32 once, a block for an array for each turn of `countBy` and a block for an array at its end
 Tests.Making.eachSoMany.arm | 6024 | 448 | Tests.Making.eachSoMany.arm.room xs s pos: 32 once, a block for an array for each turn of `countBy` and a block for an array at its end
 Tests.Making.eachThird | 3829 | 320 | Tests.Making.eachThird.room xs: 32 once, a block for an array for each turn of `countBy` and a block for an array at its end
@@ -833,6 +839,8 @@ Tests.Making.inRow | 3831 | 304 | Tests.Making.inRow.room rows i x: 2 blocks for
 Tests.Making.inRow.arm | 4936 | 368 | Tests.Making.inRow.arm.room rows i x: 2 blocks for arrays
 Tests.Making.inSteps | 7615 | 560 | Tests.Making.inSteps.room a n s pos: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `turnsBy` and a block for an array and a block for a number, if it's too big for a word at its end
 Tests.Making.inSteps.arm | 11196 | 864 | Tests.Making.inSteps.arm.room a n s pos: 32 once, a block for an array and 2 blocks for numbers that are too big for a word for each turn of `turnsBy` and a block for an array and a block for a number, if it's too big for a word at its end
+Tests.Making.inWords | 8384 | 880 (C: LeanLean.Point.letterOf 768) | Tests.Making.inWords.room x: 128 and 2 blocks for strings once, 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
+Tests.Making.inWords.arm | 11300 | 912 (C: LeanLean.Point.letterOf 768) | Tests.Making.inWords.arm.room x: 128 and 2 blocks for strings once, 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
 Tests.Making.insert | 3819 | 80 * LeanLean.deep t + 256 | Tests.Making.insert.room t x: 32 for each turn of `insert` and 48 at its end
 Tests.Making.insert.arm | 4748 | 80 * LeanLean.deep t + 272 | Tests.Making.insert.arm.room t x: 32 for each turn of `insert` and 48 at its end
 Tests.Making.insert.other | 3861 | 80 * LeanLean.deep t + 256 | Tests.Making.insert.other.room t x: 40 for each turn of `insert` and 64 at its end
@@ -1378,6 +1386,7 @@ Tests.Partly.treeOf | 5833 | max (48 + (80 * k + 496)) (48 + (80 * k + 288)) | T
 Tests.Partly.treeOf.arm | 8028 | max (48 + (96 * k + 768)) (64 + (80 * k + 320)) | Tests.Partly.treeOf.arm.room deep k ⋯: 48 and 2 blocks for numbers that are too big for a word for each turn of `grow`, 24 for each turn of `inOrder`
 Tests.Partly.turnedOn | 286 | 64 | 0
 Tests.Partly.turnedOn.arm | 136 | 0 | 0
+Tests.Points.above | 742 | 160 (C: Tests.Points.wave 128) | 0
 Tests.Points.better | 232 | 48 | 0
 Tests.Points.between | 130 | 48 | 0
 Tests.Points.bitsOf | 4 | 0 | 0
@@ -1385,7 +1394,12 @@ Tests.Points.bitsOf.arm | 4 | 0 | 0
 Tests.Points.bright | 929 | 80 | 0
 Tests.Points.byte | 478 | 32 | 0
 Tests.Points.byte.arm | 524 | 16 | 0
+Tests.Points.cosine | 2066 | 672 (C: Float.cos 640) | 0
+Tests.Points.cosine.arm | 1672 | 656 (C: Float.cos 640) | 0
 Tests.Points.curve | 242 | 64 | 0
+Tests.Points.down | 189 | 160 (C: Float.floor 128) | 0
+Tests.Points.down.arm | 172 | 144 (C: Float.floor 128) | 0
+Tests.Points.downTo | 341 | 160 (C: Float.floor 128) | 0
 Tests.Points.endless | 174 | 32 | 0
 Tests.Points.far | 239 | 48 | 0
 Tests.Points.isAtMost | 85 | 32 | 0
@@ -1403,8 +1417,11 @@ Tests.Points.isSame | 85 | 32 | 0
 Tests.Points.larger | 204 | 64 | 0
 Tests.Points.largerNumber | 174 | 64 | 0
 Tests.Points.largerRoot | 743 | 48 | 0
+Tests.Points.letterIn | 778 | 800 (C: LeanLean.Point.letterOf 768) | 0
 Tests.Points.mean | 680 | 128 | 0
 Tests.Points.minus | 64 | 32 | 0
+Tests.Points.nearest | 173 | 160 (C: Float.round 128) | 0
+Tests.Points.nearest.arm | 164 | 144 (C: Float.round 128) | 0
 Tests.Points.next | 84 | 32 | 0
 Tests.Points.nextX | 266 | 64 | 0
 Tests.Points.nextY | 195 | 48 | 0
@@ -1417,10 +1434,13 @@ Tests.Points.ofThirtyTwo | 47 | 64 | 0
 Tests.Points.ofWhole | 274 | 64 | 0
 Tests.Points.opposite | 126 | 0 | 0
 Tests.Points.opposite.arm | 136 | 0 | 0
+Tests.Points.others | 82 | 32 (C: Tests.Points.other 0) | 0
 Tests.Points.over | 64 | 32 | 0
 Tests.Points.percent | 1072 | 64 | 0
 Tests.Points.root | 53 | 32 | 0
 Tests.Points.shares | 273 | 48 | 0
+Tests.Points.sine | 2042 | 672 (C: Float.sin 640) | 0
+Tests.Points.sine.arm | 1648 | 656 (C: Float.sin 640) | 0
 Tests.Points.sixteen | 486 | 32 | 0
 Tests.Points.sixteen.arm | 540 | 16 | 0
 Tests.Points.size | 26 | 0 | 0
@@ -1435,7 +1455,12 @@ Tests.Points.thirtyTwo | 490 | 32 | 0
 Tests.Points.thirtyTwo.arm | 560 | 16 | 0
 Tests.Points.times | 64 | 32 | 0
 Tests.Points.toFahrenheit | 175 | 32 | 0
+Tests.Points.turnedTwice | 94 | 32 (C: Tests.Points.turned 0) | 0
 Tests.Points.twice | 335 | 80 | 0
+Tests.Points.up | 193 | 160 (C: Float.ceil 128) | 0
+Tests.Points.up.arm | 176 | 144 (C: Float.ceil 128) | 0
+Tests.Points.waveTwice | 532 | 160 (C: Tests.Points.wave 128) | 0
+Tests.Points.waveTwice.arm | 468 | 160 (C: Tests.Points.wave 128) | 0
 Tests.Points.whole | 317 | 32 | 0
 Tests.Points.whole.arm | 372 | 16 | 0
 Tests.Points.wholeRoot | 611 | 64 | 0

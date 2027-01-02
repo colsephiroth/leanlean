@@ -282,7 +282,7 @@ def wide : Reader := fun _ p => do
   return some m!"{← quoted p}: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing"
 
 /-- The chip has its usual setting for numbers with a decimal point. Linux starts every program with it, and only a program that asks for another one has another one. -/
-def usualSetting : Reader := fun c p => do
+def usualSetting : Reader := fun _ p => do
   let (``X86.RealChip.Points, #[real]) := p.getAppFnArgs | return none
   unless real.isFVar do return none
   return some m!"{← quoted p}: whenever somebody calls this, the chip has its usual setting for numbers with a decimal point: round to the nearest one, and keep the tiny ones. Linux starts every program with it, and by the rules for calls, every function leaves it that way"

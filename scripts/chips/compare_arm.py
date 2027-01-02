@@ -30,7 +30,7 @@ import sys
 import tempfile
 import time
 
-from functions import (BLOCKS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
+from functions import (BLOCKS, C_ON_POINTS, KINDS, ONLY_X86, SIZE, TOWER, TOWER_SIZE, WHOLE, WHOLE_SIZE, check, check_acting, check_algebra, check_defaults, check_fresh, check_handed, check_heap, check_inside, check_kept, check_making, check_refs, check_rows, check_tall, check_values,
                        read_function, read_made)
 from others import same_numbers
 
@@ -152,7 +152,7 @@ class Emulator:
         *x, sp, pc, flags = struct.unpack("<33QI", bytes.fromhex(self.ask("g"))[:268])
         return x, sp, pc, flags
 
-    def go(self, how):
+    def go(self, how, name=None):
         """`s` is one instruction, and `c` goes on until it stops. Anything that goes wrong, like storing where there's no memory, comes back as a signal other than 5."""
         return self.ask(how)[1:3] == "05"
 
@@ -222,12 +222,17 @@ class Chip:
         *x, sp, pc, flags = struct.unpack("<34Q", self.registers(1, 272))
         return x, sp, pc, flags
 
-    def go(self, how):
-        """The same two ways as in the emulator. None of our instructions should change anything about floating point."""
+    def go(self, how, name=None):
+        """The same two ways as in the emulator. None of our instructions should change anything about floating point. C may: every register but the lower halves of the ones from 8 to 15, and the notes about what
+        happened in a calculation, which come right behind the 32 registers. It has to leave the setting behind those alone."""
         self.ptrace(9 if how == "s" else 7)
         fine = self.stopped()
-        if self.registers(2, 528) != self.rest:
-            sys.exit("Something about floating point changed.")
+        now = self.registers(2, 528)
+        if now != self.rest:
+            own = [*(range(16 * r, 16 * r + 8) for r in range(8, 16)), range(516, 520)]
+            if name not in C_ON_POINTS or any(now[r.start:r.stop] != self.rest[r.start:r.stop] for r in own):
+                sys.exit("Something about floating point changed.")
+            self.registers(2, 528, self.rest)
         return fine
 
     def name(self):
@@ -365,7 +370,7 @@ def call(name, stack, code, *args, at_=STACK, size=STACK_SIZE):
         machine.write(place, data)
     before = [n % 2**64 for n in args[:8]] + [random.getrandbits(64) for _ in range(30 - len(args[:8]))] + [BACK]
     machine.set(before, sp, PLACE[name], random.getrandbits(4) << 28)
-    if not machine.go("c"):
+    if not machine.go("c", name):
         sys.exit(f"{name} did something that isn't allowed.")
     after, sp_after, pc, _ = machine.get()
     if pc != BACK or sp_after != sp or after[18:30] != before[18:30]:
