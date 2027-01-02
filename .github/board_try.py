@@ -13,7 +13,7 @@ board.text = lambda p: "## Where to start\n\n## Done when"
 
 class Fake:
     """Enough of GitHub for this: issues, comments, labels, names and pull requests."""
-    def __init__(s): s.i, s.c, s.l, s.p, s.day, s.n = {}, {}, [], [], 0, 0
+    def __init__(s): s.i, s.c, s.l, s.p, s.day, s.n, s.g = {}, {}, [], [], 0, 0, {}
     def user(s, u): return {"login": u, "type": "Bot" if u == board.BOT else "User"}
     def say(s, n, u, body, how="NONE"):
         s.n += 1; s.c[n].append(dict(id=s.n, user=s.user(u), body=body, created_at=at(s.day), author_association=how))
@@ -21,6 +21,8 @@ class Fake:
     def ask(s, how, path, send=None):
         w = path.split("?")[0].split("/")
         if w[0] == "pulls": return list(s.p)
+        if w[0] == "commits":   # the newest commit for a file, and then that commit with its files
+            return s.g[w[1]] if len(w) == 2 else [c for c in s.g.values() if path.split("path=")[1].split("&")[0] in [n for f in c["files"] for n in (f["filename"], f.get("previous_filename"))]]
         if w == ["labels"]:
             if how == "POST":
                 if send["name"].lower() in [l["name"].lower() for l in s.l]: sys.exit(f"WRONG GitHub says no to a second label {send['name']}")
@@ -85,4 +87,10 @@ gh.say(1, "bob", "/release"); answer(1); same(state(gh, 1), ("free", []), "given
 # A piece gets built: its issue closes, and what waited for it can start.
 PIECES.pop(0); PIECES[1]["waits"] = []; board.make(gh); same((gh.i[1]["state"], state(gh, 1)[0], state(gh, 3)[0]), ("closed", "", "free"), "a piece that's built")
 same(gh.i[4]["state"] + state(gh, 4)[0], "openon hold", "quiet too, so it's on hold as before")
+# Whoever claimed a built piece keeps it. One that nobody claimed gets the name of whoever built it, also of a friend whose work we finished, and one that only got another name gets none.
+def built(k, says="", how="removed", **more): gh.g[k] = dict(sha=k, author=gh.user("own"), commit=dict(message="Build it\n\n" + says), files=[dict(filename=f"board/{k}.md", status=how) | more])
+built("b"); built("c", "Co-authored-by: Bob B <12+bob@users.noreply.github.com>\nCo-Authored-By: Claude <noreply@anthropic.com>"); built("d"); built("e", how="renamed", filename="board/h.md", previous_filename="board/e.md")
+PIECES[:] = [p for p in PIECES if p["id"] not in "bcde"]; board.make(gh)
+same([(gh.i[n]["state"], state(gh, n)[1]) for n in (2, 3, 4, 5)], [("closed", ["ann"]), ("closed", ["own", "bob"]), ("closed", ["own"]), ("closed", [])], "who built what")
+same("built by own and bob." in gh.c[3][-1]["body"] and "@" not in gh.c[3][-1]["body"], True, "the names in the comment")
 print("All of it went as it should.")

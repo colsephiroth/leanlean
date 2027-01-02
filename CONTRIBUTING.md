@@ -134,7 +134,7 @@ Every pull request:
 - [ ] `python3 -I scripts/check.py quick` passes. It leaves out the slow tests and con-leche.
 - [ ] The new functions stand in `Tests/`, for both chips, and in `scripts/`, where they run on a real chip or in the emulator.
 - [ ] The new functions do the right thing on the chip that you have. `python3 -I scripts/check.py files` builds what [the comparisons](scripts/README.md) need, and that takes about half an hour on 4 cores.
-- [ ] If the piece is built: its note is out of `site/road.json`, its file out of `board/`, and it stands at the end of `site/since.json`. [site/README.md](site/README.md#the-board-on-the-first-page) says how. Then the issue closes by itself.
+- [ ] If the piece is built: its note is out of `site/road.json`, its file out of `board/`, and it stands at the end of `site/since.json`. [site/README.md](site/README.md#the-board-on-the-first-page) says how. Then the issue closes by itself, and keeps the name of whoever claimed it.
 
 If one of them can't run where you are, say which one. That's fine, and we run it here.
 

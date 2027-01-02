@@ -114,6 +114,14 @@ def set_state(gh, i, p, who, open_=None):
     if gone := [a for a in names if not who or a.lower() != who[0].lower()]: gh.ask("DELETE", f"issues/{i['number']}/assignees", {"assignees": gone})
     if who and who[0].lower() not in [a.lower() for a in names]: gh.ask("POST", f"issues/{i['number']}/assignees", {"assignees": [who[0]]})
 
+def builders(gh, k):
+    """Who built piece `k`, for a piece that nobody claimed: whoever wrote the commit on main that took its file out of board/, and everybody that commit thanks with a `Co-authored-by`. A file that only got another name is a piece that isn't built, so that's nobody."""
+    path = f"board/{k}.md"
+    for c in gh.ask("GET", f"commits?path={path}&per_page=1"):
+        if any(f["filename"] == path and f["status"] == "removed" for f in gh.ask("GET", f"commits/{c['sha']}")["files"]):
+            return list(dict.fromkeys([a["login"] for a in [c["author"]] if a and a["type"] == "User"] + re.findall(r"(?im)^co-authored-by:.*<(?:\d+\+)?([a-z\d-]+)@users\.noreply\.github\.com>", c["commit"]["message"])))
+    return []
+
 def make(gh):
     """One issue for each piece, with the words from main."""
     # Somebody may have made a label by hand already. It keeps its color and its words. To GitHub, `Piece` and `piece` are the same label, so one that's written another way gets our name.
@@ -132,7 +140,12 @@ def make(gh):
         set_state(gh, i, p, holder(gh.all(f"issues/{i['number']}/comments"))[0], open_)
     for k, i in there.items():
         if k not in {p["id"] for p in ps} and i["state"] == "open":
-            gh.ask("POST", f"issues/{i['number']}/comments", {"body": "It's off the board now, because it's built, or because it isn't needed any more. Thank you to whoever worked on it!"})
+            # The name of whoever claimed it stays. This comes before the rest, so if GitHub doesn't answer, the next run does all of it.
+            who = [] if i.get("assignees") else builders(gh, k)
+            if who: gh.ask("POST", f"issues/{i['number']}/assignees", {"assignees": who}); print("built by:", k, *who)
+            # GitHub leaves out a name without a word if that person may not have an issue here. So the comment has all of them, and without an @, so that nobody gets a message.
+            by = f" Nobody had claimed it, and it was built by {' and '.join(who)}." if who else ""
+            gh.ask("POST", f"issues/{i['number']}/comments", {"body": f"It's off the board now, because it's built, or because it isn't needed any more.{by} Thank you to whoever worked on it!"})
             gh.ask("PUT", f"issues/{i['number']}/labels", {"labels": sorted(labels(i) - set(STATES))})
             gh.ask("PATCH", f"issues/{i['number']}", {"state": "closed", "state_reason": "completed"}); print("off the board:", k)
 
