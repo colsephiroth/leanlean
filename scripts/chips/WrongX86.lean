@@ -118,9 +118,9 @@ def special : List Wrong := [
   ⟨"jmp: counted from its own first byte", fun o c m i => match i with | .jmp k => instead ({ c with pc := c.pc + signed k }, m) o | _ => none⟩,
   ⟨"jae: the distance has no sign", fun o c m i => match i with | .jae k => instead (if c.flags.carry = some true then next c i else { next c i with pc := (next c i).pc + plain k }, m) o | _ => none⟩,
   ⟨"ret: leaves rsp where it was", fun o c m i => match i with | .ret => instead ({ c with pc := wordAt m (c.r rsp) }, m) o | _ => none⟩,
-  -- A flag that nobody knows. With the same number in both registers, a copy changes nothing, so no chip could disagree.
-  ⟨"jne: jumps if nobody knows zero", fun o c m i => match i with | .jne k => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none then some (some ({ next c i with pc := (next c i).pc + signed k }, m)) else none | _ => none⟩,
-  ⟨"jae: goes on if nobody knows carry", fun o c m i => match i with | .jae _ => if o.isNone ∧ c.Fresh i ∧ c.flags.carry = none then some (some (next c i, m)) else none | _ => none⟩,
+  -- A flag that nobody knows. With the same number in both registers, a copy changes nothing, and a jump by 0 ends where it goes on anyway. So no chip could disagree there.
+  ⟨"jne: jumps if nobody knows zero", fun o c m i => match i with | .jne k => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none ∧ k ≠ 0 then some (some ({ next c i with pc := (next c i).pc + signed k }, m)) else none | _ => none⟩,
+  ⟨"jae: goes on if nobody knows carry", fun o c m i => match i with | .jae k => if o.isNone ∧ c.Fresh i ∧ c.flags.carry = none ∧ k ≠ 0 then some (some (next c i, m)) else none | _ => none⟩,
   ⟨"cmovne: copies if nobody knows zero", fun o c m i => match i with | .movne d s => if o.isNone ∧ c.Fresh i ∧ c.flags.zero = none ∧ c.r d ≠ c.r s then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
   ⟨"cmovp: copies if parity is off", fun o c m i => match i with | .movp d s => instead (if c.flags.parity = some true then next c i else (next c i).set d (c.r s), m) o | _ => none⟩,
   ⟨"cmovp: copies if nobody knows parity", fun o c m i => match i with | .movp d s => if o.isNone ∧ c.Fresh i ∧ c.flags.parity = none ∧ c.r d ≠ c.r s then some (some ((next c i).set d (c.r s), m)) else none | _ => none⟩,
