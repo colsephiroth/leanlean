@@ -40,6 +40,10 @@ noncomputable def askFor.{u} {α : Type u} {p : Prop} (some_ : Nonempty α) (q :
 
 theorem askFor_eq.{u} {α : Type u} (p : Prop) (inst : Decidable p) (a : p → α) (b : ¬ p → α) : dite p a b = askFor (if h : p then ⟨a h⟩ else ⟨b h⟩) p inst a b := by
   unfold askFor; split <;> rfl
+/-- What the question was before its numbers were worked out. -/
+theorem askFor_before.{u} {α : Type u} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (before : Decidable p) (is : p = q) :
+    askFor some_ q inst a b = dite p a b := by
+  subst is; unfold askFor; split <;> rfl
 theorem askFor_yes.{u} {α : Type u} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : q) (hp : p) : askFor some_ q inst a b = a hp := by simp [askFor, hq, hp]
 theorem askFor_no.{u} {α : Type u} {p q : Prop} {some_ : Nonempty α} {inst : Decidable q} {a : p → α} {b : ¬ p → α} (hq : ¬ q) (hp : ¬ p) : askFor some_ q inst a b = b hp := by simp [askFor, hq, hp]
 

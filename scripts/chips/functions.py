@@ -393,6 +393,27 @@ def over(x, y):
     return x / y if y else math.nan if x == 0 or x != x else math.copysign(math.inf, x) * math.copysign(1, y)
 
 
+def closest(a, b=1):
+    """The number with a decimal point that's closest to a / b. Python rounds that only once, however large the two are."""
+    try:
+        return a / b
+    except OverflowError:
+        return math.inf if a > 0 else -math.inf
+
+
+def read_as(m, below, e):
+    if e > 5000:
+        return 0.0 if below or m == 0 else math.inf
+    return closest(m, 10**e) if below else closest(m * 10**e)
+
+
+def near_the_middle():
+    """A whole number of any size, often one that's right between two with a decimal point, or next to that."""
+    behind = random.choice([0, 1, 2, 11, 12, 64, 75, 128, random.randrange(1100), 970, 971, 972])
+    first = random.choice([2**52, 2**53 - 1, random.getrandbits(52) | 2**52])
+    return max(0, (first << behind) + random.choice([0, 1, -1, 2**behind // 2, 2**behind // 2 + 1, 2**behind // 2 - 1, random.getrandbits(behind) if behind else 0]))
+
+
 def root(x):
     return math.sqrt(x) if x >= 0 else math.nan
 
@@ -574,7 +595,7 @@ C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "downTo letterIn above other o
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
     *(n for n in ON_NUMBERS if (n.startswith(("Float.", "Points.", "Point.")) or n.endswith(".toFloat")) and n not in ONLY_BITS | C_ON_BOTH),
-    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")),
+    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths", "lowWords")),
     "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
@@ -2130,6 +2151,18 @@ def bits_room(x, y):
     return number_room(max(x, y), max(words_of(x), words_of(y)))
 
 
+def closest_room(n, extra=3):
+    """How much it takes at any one time to get the first digits of `n`, and the 1s behind those. What's done with is free again, for a new number of about that size."""
+    return 12 * max(64, number_room(LIMIT, words_of(n) + extra))
+
+
+def read_room(m, below, e):
+    """The same for m · 10ᵉ or m / 10ᵉ."""
+    if e > 2048 + below * m.bit_length():
+        return closest_room(m)
+    return closest_room(m << 4 * e + 64 if below else m * 10**e << 64, words_of(10**e) + 2)
+
+
 def raised_room(n, k):
     """At least as much as for nᵏ of an `Int`: that, and some copies of n and of the answer. Each of those counts here even if it's small."""
     some = lambda m: 4 * number_room(max(m, LIMIT), words_of(m) + 2)
@@ -2398,6 +2431,13 @@ MAKES = {
     "Place.said": ([PLACE], "text", lambda p: f"({in_words(p[0])}, {in_words(p[1])})", lambda p: sum(map(spelled_room, p)) + 4 * literal(", ") + joins("(", in_words(p[0]), ", ", in_words(p[1]), ")"), None),
     "eachDown": ([FLOATS], FLOATS, lambda xs: [its_bits(rounded_to(math.floor)(point(x))) for x in xs], lambda xs: (CONS + BOX) * (len(xs) + 1), None),
     "weighed": (["bare word", "bare word", "bare float"], FLOATS, lambda n, k, x: [its_bits(float(n * k % 2**64) * point(x))], lambda n, k, x: CONS + BOX, None),
+    "asFloats": ([NATS], FLOATS, lambda ns: [its_bits(closest(n)) for n in ns], lambda ns: (CONS + BOX) * (len(ns) + 1) + sum(map(closest_room, ns)), None),
+    "belowToo": ([INTS], FLOATS, lambda ns: [its_bits(closest(n)) for n in ns], lambda ns: (CONS + BOX) * (len(ns) + 1) + sum(closest_room(abs(n)) for n in ns), None),
+    "average": ([NATS], "float", lambda ns: its_bits(over(closest(sum(ns)), float(len(ns)))), lambda ns: BOX * 2 + closest_room(sum(ns)) + sum(adds([a], n) for a, n in zip(itertools.accumulate([0, *ns]), ns)), None),
+    "readAs": (["nat", "bare answer", "nat"], "float", lambda m, below, e: its_bits(read_as(m, below, e)), lambda m, below, e: read_room(m, below, e), None),
+    "wordLengths": ([TEXTS], FLOATS, lambda ss: [its_bits(float(len(x))) for x in ss], lambda ss: (CONS + BOX) * (len(ss) + 1), None),
+    "lowWords": ([NATS], WORDS, lambda ns: [x % 2**64 for x in ns], lambda ns: (CONS + BOX) * (len(ns) + 1), None),
+    "sizeInBits": (["nat"], "nat", lambda n: n.bit_length(), lambda n: closest_room(n), None),
     "above": ([WORDS, "bare word"], WORDS, lambda xs, k: [x for x in xs if x > k], lambda xs, k: CONS * len(xs), 0),
     "zip": ([NATS] * 2, ("list", ("pair", "nat", "nat")), lambda xs, ys: list(zip(xs, ys)), lambda xs, ys: (CONS + CONS) * min(len(xs), len(ys)), 0),
     "merge": ([WORDS] * 2, WORDS, None, lambda xs, ys: CONS * (len(xs) + len(ys)), 0),
@@ -2500,6 +2540,12 @@ MAKES = {
     "turnedAround": (["text"], "text", lambda s: s[::-1], lambda s: literal("") + room_for(0) + pushes(len(s)) + joins("", *s[::-1]) + 32 * len(s), None),
     "sameBothWays": ([ARRAY], "answer", lambda xs: int(xs == xs[::-1]), lambda xs: (CONS + 16) * (len(xs) // 2 + 1), None),
     "placesAlike": ([ARRAY], NATS, lambda xs: [i for i in range(len(xs) // 2) if xs[i] == xs[-1 - i]][::-1], lambda xs: CONS * len(xs), None),
+    # Long functions, and most of these come in parts.
+    "eachAlone": (["nat"] * 5, NATS, lambda *xs: [x + 1 if x % 2 else x // 10 for x in xs], lambda *xs: sum(CONS + share_room(x, 2) + share_room(x, 10) + sum_room(x, 1) for x in xs), None),
+    "months": (["nat"], ("list", ("pair", "text", "nat")), lambda n: months(n), lambda n: sum(2 * CONS + literal(name) for name, _ in months(n)), None),
+    "inSixteens": (["nat"], LETTERS, lambda n: [ord(c) for c in f"{n:x}"], lambda n: 2 * sum_room(n, 1) + sum(CONS + 2 * number_room(n + 1, words_of(n + 1) + 1) + 2 * share_room(n >> 4 * i, 16) for i in range(len(f"{n:x}"))), None),
+    "stepsDown": ([NATS], "nat", lambda xs: sum(a > b for a, b in zip(xs, xs[1:])), lambda xs: 3 * CONS * len(xs), None),
+    "sorted": ([WORDS], WORDS, sorted, lambda xs: 8 * CONS * (len(xs) + 1) * (len(xs).bit_length() + 1), None),
     # Where the compiler once went round in a circle.
     "stepsFrom": (["nat"] * 3, "nat", lambda n, m, x: steps_from(n, m, x)[-1], lambda n, m, x: sum(product_room(3, x) + adds([m], 1) + share_room(3 * x, m + 1) for x in steps_from(n, m, x)[:-1]), None),
     "cubed": (["int"], "int", lambda a: a**3, lambda a: raised_room(a, 3), None),
@@ -2813,6 +2859,11 @@ def joins(first, *more):
         n += len(text.encode())
         out += text_room(n)
     return out
+
+
+def months(february):
+    names = "January February March April May June July August September October November December".split()
+    return list(zip(names, [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]))
 
 
 def exchange(xs, i, j):
@@ -3149,6 +3200,13 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 xs = [some(k) for k in gets]
                 if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
+                if name in ("Making.asFloats", "Making.belowToo", "Making.average", "Making.sizeInBits"):
+                    near = lambda: random.choice([some("nat"), near_the_middle()]) * (random.choice([1, -1]) if name == "Making.belowToo" else 1)
+                    xs[0] = near() if name == "Making.sizeInBits" else [near() for _ in range(random.randrange(5))]
+                if name == "Making.readAs":
+                    # Also the smallest and the largest ones, and numbers that are far too small or too large.
+                    xs[0] = random.choice([0, 1, random.randrange(10**17), random.getrandbits(53), some("nat"), near_the_middle()])
+                    xs[2] = random.choice([random.randrange(23), random.randrange(40), random.randrange(290, 350), 2048, 2049, 2**62 + 5])
                 if name == "Making.emptyMap":
                     xs[0] = random.choice([few(), random.randrange(90)])
                 if name in ("Making.putIn", "Making.lookIn", "Making.isIn", "Making.dropFrom") and random.random() < 0.6:

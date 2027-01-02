@@ -149,7 +149,9 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
     todo := more.flatMap fun f =>
       let main := mainOf env f
       (((parts.getState env).find? f).map (·.others.toList)).getD [] ++ if env.contains (main ++ `making ++ `block) then news.filterMap fun (of, new) => if of == main then some new else none else []
-  let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f then some f else none
+  -- The compiler can try a long function in parts, and then find a way with other parts or with none. So a part that nobody calls is left over from that, and it's in no program.
+  let leftOver (f : Name) : Bool := (addedTo? env f fun part => "making_part_".isPrefixOf part.toString).isSome
+  let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f && !leftOver f then some f else none
   unless alone.isEmpty do
     throwError "These have code for {if arm then "Arm" else "x86-64"}, and it never runs. No test calls them, and they aren't inside of a function that gets called: {alone}. Test them, or say in `Tests/Claims.lean` why not."
   return fates.map fun (f, more) => (whole f, more)
@@ -172,7 +174,11 @@ elab "called_on " chip:ident : term => do
           let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
           if (← whnfR (← inferType x)).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
-            stack := stack.replace fun e => if size e then some n else none
+            let short := stack.replace fun e => if size e && e != x then some n else none
+            -- For a list that gets counted in some other way, like `xs.lengthTRAux 0`, any list of that length will do.
+            stack ← match (← whnfR (← inferType x)).getAppFnArgs, (short.find? (· == x)).isSome with
+              | (``List, #[α]), true => pure (stack.replaceFVar x (← mkAppM ``List.replicate #[n, ← mkDefault α]))
+              | _, _ => pure (short.replaceFVar x n)
             at_ := at_ + 1
         mkLambdaFVars #[l] stack
     -- A `private` function goes by the name that somebody wrote.

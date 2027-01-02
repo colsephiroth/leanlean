@@ -119,6 +119,9 @@ partial def over (cache : IO.Ref Spoken) (open_ : Std.HashMap FVarId Expr) (type
   return (ys.map fun x => values[x.fvarId!]?.getD x, ys, ← close true type, ← close false value)
 end
 
+/-- What `namedAs` has proved, each with the name of its proof. The same small fact comes up again and again: on each way through a function, and in each part of it. Lean only has to check it once. -/
+initialize proved : EnvExtension (PersistentHashMap Expr Name) ← registerEnvExtension (pure {})
+
 /-- A definition for `e`, or a theorem if it's a proof, applied to everything that it speaks of. That's only possible if it makes sense without knowing what the names in it stand for. A name for a part of
 something is the exception, because the part can stand there itself. If that's not enough for a proof, it's nearly always about the last thing that got a name or two, so then it says what those are. -/
 partial def namedAs (cache : IO.Ref Spoken) (name : Name) (type e : Expr) : MetaM (Option Expr) := do
@@ -136,9 +139,12 @@ partial def namedAs (cache : IO.Ref Spoken) (name : Name) (type e : Expr) : Meta
     let (xs, ys, type, value) ← over cache open_ type value
     let d := if isThm then Declaration.thmDecl { name, levelParams := [], type, value } else .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
     let env ← getEnv
+    if isThm then if let some known := (proved.getState env).find? type then return some (mkAppN (mkConst known) xs)
     -- When something is missing, Lean's checker can look for it a very long time. A proof where nothing is missing takes far less than that.
     let there ← tryCatchRuntimeEx (withOptions (maxHeartbeats.set · 4000) (withOptions (Elab.async.set · false) (addDecl d)) *> return true) fun e => if e.isInterrupt then throw e else return false
-    if there then return some (mkAppN (mkConst name) xs)
+    if there then
+      if isThm then modifyEnv (proved.modifyState · (·.insert type name))
+      return some (mkAppN (mkConst name) xs)
     setEnv env
     let some x ← ys.reverse.findM? fun x => do let d ← x.fvarId!.getDecl; return d.isLet && !(← onlyItsType d) | return none
     let some v ← x.fvarId!.getValue? | return none
