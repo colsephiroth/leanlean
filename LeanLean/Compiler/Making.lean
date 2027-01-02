@@ -925,6 +925,13 @@ partial def goesRaw (e : Expr) (bits : Nat) : MetaM Bool := do
   let some (_, a, b) := natOp? e | return true
   return (← goesRaw a bits) && (← goesRaw b bits)
 
+/-- Does this number come from ones with a fixed width, like in `x.toNat + 1`, or is it how long something in memory is? Then it's in a register. -/
+partial def fromRegisters (e : Expr) : Bool :=
+  (numeral? e).isSome || match natOp? e, e.getAppFnArgs with
+    | some (_, a, b), _ => fromRegisters a && fromRegisters b
+    | _, (``BitVec.toNat, #[w, _]) => (numeral? w).any (· ≤ 64)
+    | _, (c, _) => [``UInt64.toNat, ``UInt32.toNat, ``UInt16.toNat, ``UInt8.toNat, ``USize.toNat, ``Char.toNat, ``String.length, ``String.utf8ByteSize, ``Array.size, ``ByteArray.size].contains c
+
 /-- For each function: which of its arguments are only there for the types of others, like the width of a `BitVec`? -/
 initialize idleSeen : IO.Ref (Std.HashMap Name (Array Bool)) ← IO.mkRef {}
 
@@ -2870,6 +2877,14 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     | _ => return some (spot.inside (mkApp e.appFn!))
   | (``Nat.beq, #[a, b]) => return ← asks (eqOf natType a b) (mkApp2 (mkConst ``nat_beq') a b)
   | (``Nat.ble, #[a, b]) => return ← asks (← leOf a b) (mkApp2 (mkConst ``nat_ble) a b)
+  -- A register is enough for a number below 2⁶⁴, and the chip turns that into one with a decimal point by itself. Any other one may be in memory.
+  | (``Float.ofNat, #[n]) | (``Nat.toFloat, #[n]) | (``OfScientific.ofScientific, #[.const ``Float _, _, n, .const ``Bool.false _, .lit (.natVal 0)]) =>
+    let inMemory ← (collectFVars {} n).fvarIds.anyM fun v => return s.isValue (.fvar v) && (← whnfR (← inferType (.fvar v))).isConstOf ``Nat
+    if fromRegisters n || (← isBelow n s.bits) || (!inMemory && (← goesRaw n 64)) then return none
+    return ← ready (.again (mkApp (mkConst ``Point.whole) n) (some (mkApp (mkConst ``Point.whole_way) n)))
+  | (``Float.ofScientific, #[m, b, k]) | (``OfScientific.ofScientific, #[.const ``Float _, _, m, b, k]) =>
+    if (numeral? m).isSome && (numeral? k).isSome then return none
+    return ← ready (.again (mkApp3 (mkConst ``Point.decimal) m b k) (some (mkApp3 (mkConst ``Point.scientific_way) m b k)))
   -- One bit of a number that's too large for a register. The step before that makes it a small one.
   | (``Nat.testBit, #[n, i]) =>
     if isPure s e || (← isBelow n s.bits) then return none
@@ -2878,7 +2893,7 @@ partial def natural (s : Now) (e : Expr) (linked : Bool) : MetaM (Option Spot) :
     return ← asks (eqOf natType two (mkNatLit 1)) (mkAppN (mkConst (if near then ``nat_bit else ``nat_bit_far)) #[n, i])
   | (``Nat.blt, #[a, b]) => return ← asks (← ltOf a b) (mkApp2 (mkConst ``nat_blt) a b)
   -- What a register gets from a large number is its lowest word.
-  | (``UInt64.ofNat, #[n]) =>
+  | (``UInt64.ofNat, #[n]) | (``Nat.toUInt64, #[n]) =>
     if (numeral? n).isSome || (← isBelow n s.bits) || (isPure s n && (← goesRaw n 64)) then return none
     return ← ready (.again (mkApp (mkConst ``lowOf) n) (some (mkApp (mkConst ``low_of) n)))
   | (``lowOf, #[n]) =>

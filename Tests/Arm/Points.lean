@@ -1,6 +1,7 @@
 import Tests.Points
 import LeanLean.Programs.Points
 import LeanLean.Programs.Pool.PointTextArm
+import LeanLean.Programs.Pool.LogArm
 import LeanLean.Compiler.Making
 import LeanLean.Programs.Pool.Arm
 
@@ -23,6 +24,7 @@ compile_def thirtyTwo for arm
 compile_def sixteen for arm
 compile_def byte for arm
 compile_def Making.ifNumber for arm
+compile_def Making.sizeInBits for arm
 
 /-! C works here too, also if it calculates with such numbers itself. What it does is a condition of the claim. This is the same C as in `Tests/X86/PointsCalls.lean`. -/
 
