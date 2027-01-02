@@ -172,7 +172,11 @@ elab "called_on " chip:ident : term => do
           let size (e : Expr) : Bool := e == x || (e.isAppOfArity ``List.length 2 || e.isAppOfArity ``String.utf8ByteSize 1 || e.isAppOfArity ``String.Pos.Raw.byteIdx 1 || e.isAppOfArity ``Deep.deep 3 || e.isAppOfArity ``Subtype.val 3 || e.isAppOfArity ``BitVec.toNat 2) && e.appArg! == x
           if (← whnfR (← inferType x)).isConstOf ``Nat || (stack.find? size).isSome then
             let n ← mkAppM ``List.getD #[l, mkNatLit at_, mkNatLit 0]
-            stack := stack.replace fun e => if size e then some n else none
+            let short := stack.replace fun e => if size e && e != x then some n else none
+            -- For a list that gets counted in some other way, like `xs.lengthTRAux 0`, any list of that length will do.
+            stack ← match (← whnfR (← inferType x)).getAppFnArgs, (short.find? (· == x)).isSome with
+              | (``List, #[α]), true => pure (stack.replaceFVar x (← mkAppM ``List.replicate #[n, ← mkDefault α]))
+              | _, _ => pure (short.replaceFVar x n)
             at_ := at_ + 1
         mkLambdaFVars #[l] stack
     -- A `private` function goes by the name that somebody wrote.

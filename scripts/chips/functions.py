@@ -2542,7 +2542,7 @@ MAKES = {
     "placesAlike": ([ARRAY], NATS, lambda xs: [i for i in range(len(xs) // 2) if xs[i] == xs[-1 - i]][::-1], lambda xs: CONS * len(xs), None),
     # Long functions, and most of these come in parts.
     "eachAlone": (["nat"] * 5, NATS, lambda *xs: [x + 1 if x % 2 else x // 10 for x in xs], lambda *xs: sum(CONS + share_room(x, 2) + share_room(x, 10) + sum_room(x, 1) for x in xs), None),
-    "months": (["nat"], ("list", ("pair", "text", "nat")), months, lambda n: sum(2 * CONS + literal(name) for name, _ in months(n)), None),
+    "months": (["nat"], ("list", ("pair", "text", "nat")), lambda n: months(n), lambda n: sum(2 * CONS + literal(name) for name, _ in months(n)), None),
     "inSixteens": (["nat"], LETTERS, lambda n: [ord(c) for c in f"{n:x}"], lambda n: 2 * sum_room(n, 1) + sum(CONS + 2 * number_room(n + 1, words_of(n + 1) + 1) + 2 * share_room(n >> 4 * i, 16) for i in range(len(f"{n:x}"))), None),
     "stepsDown": ([NATS], "nat", lambda xs: sum(a > b for a, b in zip(xs, xs[1:])), lambda xs: 3 * CONS * len(xs), None),
     "sorted": ([WORDS], WORDS, sorted, lambda xs: 8 * CONS * (len(xs) + 1) * (len(xs).bit_length() + 1), None),
