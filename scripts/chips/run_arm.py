@@ -76,8 +76,8 @@ def memory_at(*places):
 
 
 def beside(name, code, others):
-    """All the functions are in memory at once here, so the ones to hand over are there already."""
-    return code, {**PLACE, **{n: PLACE["Handed." + n] for n in others if "Handed." + n in PLACE}}
+    """All the functions are in memory at once here, so the ones to hand over are there already. `check_handed` leaves out the front of their names."""
+    return code, {name: PLACE[name], **{n: PLACE[n if n in PLACE else "Handed." + n] for n in others}}
 
 
 def beside_new(pieces):
