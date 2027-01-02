@@ -4,6 +4,8 @@
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Everything has to be built before: `lake build`, and `lake build Demo`
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`
 
+EXPLORED can name a folder that the proof explorer has just written for these files, like in the full check. Then it doesn't run a second time.
+
 `put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
 The commit may be another one, like after a merge, as long as the files are the same. The branch always has just one commit, and only somebody who may write to it can use this.
 
@@ -15,7 +17,7 @@ What's in the file:
 - `files`: every text file here, as it stands.
 - `film`: what Game of Life wrote to the screen (Demo/film.txt.gz), in base64.
 """
-import base64, concurrent.futures, json, lzma, os, re, subprocess, sys, tempfile
+import base64, json, lzma, os, re, subprocess, sys, tempfile
 FORM = 1
 # What each entry has in form 1. If one of these changes, the site can't read it any more, so this stops. Then FORM gets the next number, and this list the new names.
 ENTRIES = {
@@ -58,19 +60,23 @@ def small(items):
         if lead: x["lead"] = lead
         out[n] = x
     return out
+def read(folder):
+    """The explorer's own files: one line of JavaScript for each thing, with JSON in it."""
+    items = {}
+    for f in sorted(os.listdir(os.path.join(folder, "items"))):
+        with open(os.path.join(folder, "items", f), encoding="utf-8") as h: s = h.read()
+        d = json.JSONDecoder().raw_decode(s[s.index(",") + 1:])[0]
+        items[d["name"]] = d
+    return small(items)
 def notes():
+    if os.environ.get("EXPLORED"): return read(os.environ["EXPLORED"])
     tool = os.path.join(ROOT, "explorer")
     with tempfile.TemporaryDirectory() as folder:
         for a in ["lake", "build", "explorer", "Explorer"], ["lake", "exe", "explorer", "--project", "..", "--out", folder]:
             r = subprocess.run(a, cwd=tool, capture_output=True, text=True)
             # Words that don't fit are for the check of a pull request. Here, the note says so in that place.
             if r.returncode and (a[1] == "build" or not os.path.exists(os.path.join(folder, "list.js"))): sys.exit(f"The proof explorer didn't run: {(r.stdout + r.stderr)[-2000:]}")
-        items = {}
-        for f in sorted(os.listdir(os.path.join(folder, "items"))):      # one line of JavaScript for each thing, with JSON in it
-            with open(os.path.join(folder, "items", f), encoding="utf-8") as h: s = h.read()
-            d = json.JSONDecoder().raw_decode(s[s.index(",") + 1:])[0]
-            items[d["name"]] = d
-        return small(items)
+        return read(folder)
 
 # ---- put it together
 def texts():
@@ -84,10 +90,9 @@ def texts():
     return {f: t for f, t in out.items() if t is not None}
 def write(path):
     at = lambda form, *more: git("log", "-1", "--format=" + form, *more)
-    # These two read the same build and nothing of each other.
-    with concurrent.futures.ThreadPoolExecutor() as side:
-        both = side.submit(links), side.submit(notes)
-        links_, notes_ = (x.result() for x in both)
+    # One after the other, because each of them uses the whole computer, and the second one up to 8 GB of memory.
+    links_ = links()
+    notes_ = notes()
     with open(os.path.join(ROOT, "Demo", "film.txt.gz"), "rb") as f: film = base64.b64encode(f.read()).decode()
     data = dict(form=FORM, commit=git("rev-parse", "HEAD"), date=at("%cI"), subject=at("%s"), demo=dict(commit=at("%H", "--", "Demo/*.lean"), date=at("%cI", "--", "Demo/*.lean")),
                 links=links_, notes=notes_, files=texts(), film=film)
@@ -97,6 +102,7 @@ def write(path):
     print(f"{os.path.basename(path)}: {data['commit'][:7]} {data['subject']}. {len(data['links']['ours'])} things from {len(data['files'])} files, {len(data['notes'])} notes, {os.path.getsize(path) // 1024} KB")
 
 def put():
+    os.environ.pop("EXPLORED", None)      # nobody knows how old that is
     git("fetch", "-q", "origin", "main")
     who = [x for k in ("user.name", "user.email") for x in ("-c", f"{k}={git('config', k)}")]
     commit = git("rev-parse", "HEAD")
