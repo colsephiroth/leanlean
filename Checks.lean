@@ -26,13 +26,12 @@ def here : IO ConLeche.Place := return { lean := (← IO.appDir) / ".." / "lib" 
 /-- Where Lean finds a file that something imports, and con-leche too: with Lean's own files first, and then with what we built. -/
 def ownFirst : IO System.SearchPath := return (← here).folders
 
-/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. The folder `explorer` right at the top stays out too. It's a package of its own that uses LeanLean from the
-outside, so nothing in here can use it, and no proof is in there. -/
+/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. -/
 partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
   let mut found := #[]
   for file in ← folder.readDir do
     if ← file.path.isDir then
-      unless [".lake", ".git"].contains file.fileName || file.path == ("." / "explorer" : FilePath) do found := found ++ (← leanFiles file.path)
+      unless [".lake", ".git"].contains file.fileName do found := found ++ (← leanFiles file.path)
     else if file.path.extension == some "lean" then
       found := found.push file.path
   return found
@@ -100,12 +99,14 @@ def fromBelow (files : Array Name) : IO Unit := do
       let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeanLean then libraries.length else 0)
       if own < other then throw <| .userError s!"{file} imports {i}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
 
-/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. `mine` says which files are on `files` if they're still there. -/
+/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first, and so does
+everything else that no file here is called like. Some of that could take the place of a file of Lean's own. `mine` says which files are on `files` if they're still there. -/
 def sweep (files : Array Name) (mine : Name → Bool) : IO Unit := do
+  let known := (← leanFiles ".").map nameOf
   for old in ← FilePath.walkDir ".lake/build/lib/lean" do
     if old.extension == some "olean" then
       let name := ((old.withExtension "").components.drop 4).foldl .str .anonymous
-      if mine name && !files.contains name then IO.FS.removeFile old
+      if mine name && !files.contains name || !known.contains name && !ofDemo name then IO.FS.removeFile old
 
 /-- Follow every definition and proof in these files, down through Lean's own library, to the axioms that it rests on. This gives back how many there are.
 
