@@ -1,4 +1,4 @@
-"""The board: what's still to build, one GitHub issue for each piece. The pieces themselves are files on main, site/road.json and board/, and the issues are only copies of them that people can claim.
+"""The board: what's still to build, one GitHub issue for each piece. The pieces themselves are files on main, in board/, and the issues are only copies of them that people can claim. board/README.md says what's in there.
 
     python3 -I .github/board.py list          every piece, and who has it if GitHub answers
     python3 -I .github/board.py show trees    one piece, whole
@@ -22,10 +22,10 @@ SAYS = {"piece": "A piece on the board. Only our own check gives this one out", 
 STATES = [k for k in COLORS if k != "piece"]
 
 # ---- the pieces
+def read(name):
+    with open(os.path.join(top, "board", name), encoding="utf-8") as f: return json.load(f)
 def pieces():
     """Every piece, in the order of the board. A note on the site can have `parts`: each of them is a piece of its own, and the note itself is none."""
-    def read(name):
-        with open(os.path.join(top, "site", name), encoding="utf-8") as f: return json.load(f)
     r, words = read("road.json"), read("road-count.json")["words"]
     fill = lambda s: re.sub(r"\{(\w+)\}", lambda m: f"{words[m[1]]:,}" if m[1] in words else m[0], s)
     stops = {s["id"]: s["name"] for s in r["stops"]}
@@ -56,7 +56,7 @@ def whole(p):
     return "\n\n".join(says + ["\n".join(facts), text(p) or ""]).strip()
 
 def wrong():
-    """What doesn't fit, one sentence for each. site/make.py asks for this too."""
+    """What doesn't fit, one sentence for each. The site reads these files as they are, so what's wrong has to be found here."""
     ps, bad = pieces(), []
     ids = [p["id"] for p in ps]
     for i in {i for i in ids if ids.count(i) > 1}: bad.append(f"two pieces have the id {i}")
@@ -67,8 +67,49 @@ def wrong():
         else:
             for h in ("## Where to start", "## Done when"):
                 if h not in t: bad.append(f"board/{p['id']}.md has no part called '{h[3:]}'")
-    there = {f[:-3] for f in os.listdir(os.path.join(top, "board")) if f.endswith(".md")}
+    there = {f[:-3] for f in os.listdir(os.path.join(top, "board")) if f.endswith(".md") and f != "README.md"}
     for i in sorted(there - set(ids)): bad.append(f"board/{i}.md is about no piece. If it's built, take the file out")
+    return bad + wrong_road() + wrong_since()
+
+def wrong_road():
+    """The same for the notes in road.json, and what each one needs first."""
+    r, c, bad = read("road.json"), read("road-count.json"), []
+    later = {p["id"] for p in r["later"]["pieces"]}      # nothing on the way needs these, so they belong to no flag
+    stops, notes = [s["id"] for s in r["stops"]], {p["id"]: p for p in r["pieces"] + r["later"]["pieces"]}
+    if len(notes) < len(r["pieces"]) + len(r["later"]["pieces"]): bad.append("two notes have the same id")
+    for i, p in notes.items():
+        if p.get("state") not in (None, "doing", "held"): bad.append(f"{i} says '{p['state']}'. It's 'doing' or 'held', or nothing. When it's built, take the note out, and its name out of the other notes' 'needs'")
+        if i in later:
+            if "stop" in p or "step" in p: bad.append(f"{i} is for later, so it can't have a stop or a step")
+        elif p.get("stop") not in stops or not 0 <= p.get("step", -1) < len(r["steps"]): bad.append(f"{i} has no such stop or step"); continue
+        for n in p.get("needs", []):
+            if not (n[5:] in stops if n.startswith("STOP:") else n in notes): bad.append(f"{i} needs {n}, and there's no such note. If that's built, take it out")
+            elif i in later: pass
+            elif n in later: bad.append(f"{i} needs {n}, and that's only for later. If it's needed on the way, give it a stop and a step")
+            elif notes.get(n, {"stop": n[5:]}).get("stop") in stops and stops.index(n[5:] if n.startswith("STOP:") else notes[n]["stop"]) > stops.index(p["stop"]): bad.append(f"{i} needs {n}, which only comes after a later flag")
+        for w in re.findall(r"\{(\w+)\}", p.get("what", "") + p.get("found", "")):
+            if w not in c["words"]: bad.append(f"{i} asks for the number '{w}', and road-count.json doesn't have it")
+    def before(i, seen=()):
+        if i in seen: return True
+        return any(before(n, (*seen, i)) for n in notes[i].get("needs", []) if n in notes)
+    if any(map(before, notes)): bad.append("some notes wait for each other in a circle")
+    return bad
+
+def wrong_since():
+    """And for since.json: the pieces that got built, and how much of Lean compiled at a few moments."""
+    d, r, c, bad = read("since.json"), read("road.json"), read("road-count.json")["count"], []
+    for k, what in ("pieces", "a piece"), ("counts", "a count"):
+        when = [x["at"] for x in d[k]]
+        if not all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", t) for t in when): bad.append(f"since.json: {what} has a time that doesn't look like 2026-12-25T09:05:04Z")
+        if when != sorted(when): bad.append(f"since.json: {what} stands before an older one")
+    names = [p["name"] for p in d["pieces"]]
+    for n in sorted({n for n in names if names.count(n) > 1}): bad.append(f"since.json: '{n}' is there twice")
+    for p in r["pieces"]:
+        if p["name"] in names: bad.append(f"'{p['name']}' is built, and it's still on the board")
+    for p in d["pieces"]:
+        if not p.get("prs") and not p.get("commits"): bad.append(f"since.json: '{p['name']}' doesn't say which pull request it was")
+    new = d["counts"][-1]
+    if c["commit"] != new["commit"] or round(new["n"], -2) != c["compile"]: bad.append(f"since.json: the newest count is from {new['commit']}, with {new['n']}. road-count.json has one from {c['commit']}, with {c['compile']}")
     return bad
 
 # ---- GitHub
@@ -192,11 +233,6 @@ def quiet(gh, now=None):
                 gh.ask("POST", f"issues/{i['number']}/comments", {"body": f"Nothing for {QUIET} days, so it's free again, @{who[0]}. If you're still on it, claim it once more. Work that you've done can go in a draft pull request, so that nobody has to do it twice.\n{mark(None, upto)}"})
                 print("quiet:", k, who); who = None
         set_state(gh, i, ps[k], who, open_)
-
-def held_now():
-    """The ids of the pieces that somebody works on, for the board on the site. If GitHub doesn't answer, it's nobody."""
-    try: return {k for k, i in issues(GitHub()).items() if labels(i) & {"taken", "in review"}}
-    except (OSError, ValueError, KeyError, TypeError) as e: print("GitHub didn't say who works on what:", e); return set()
 
 if __name__ == "__main__":
     how, args = (sys.argv[1:2] or ["list"])[0], sys.argv[2:]

@@ -1338,7 +1338,7 @@ Handing out a cell takes a few instructions, however much memory there is, becau
 - In `IO`: a claim that says how often something gets done that a function got, and in which order.
 - In `IO`: a loop like `for h : i in [a:b]` that uses `h`. Ask for it inside of the loop, with `if h : i < b`.
 - A `ByteArray`.
-- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. Lean's own `List.mergeSort` runs with two functions that call each other on such lists, so it doesn't work yet either.
+- A `match` on a value whose type has a number in it that the `match` finds out about, like a list that says in its type how long it is. It works if everything that the function has to keep goes to the stack, and that's how Lean's own `List.mergeSort` compiles.
 - An argument that's a proof, like `h : i < xs.length`, or an answer that uses a question as a proof.
 - Making a value on the way in a function that answers with a number.
 - In a function on numbers: calling something whose stack depends on its input, again and again from a function that calls itself.
@@ -2259,6 +2259,27 @@ theorem toPoly_means (e : Expr) (desk w spare : Word) (others : List Holder) (P 
 The scripts that compare the code with a real chip give it (x + y + z)⁸ and 401 other formulas, and the answers have to be the same as from the code that Lean's own compiler makes.
 
 `toPoly` is long, and what it needs again and again would be in there many times. So if a function gets too long, the compiler calls what's in it more than once and gets to a function that calls itself.
+
+## A long function
+
+Everything that comes after an `if` is there once for each answer, and Lean goes through each of those ways from the start to the end. So a function takes much longer to compile when it gets longer. This one has five questions, one after the other. That makes 32 ways:
+
+```lean
+def eachAlone (a b c d e : Nat) : List Nat :=
+  let a := if a % 2 = 0 then a / 10 else a + 1
+  let b := if b % 2 = 0 then b / 10 else b + 1
+  let c := if c % 2 = 0 then c / 10 else c + 1
+  let d := if d % 2 = 0 then d / 10 else d + 1
+  let e := if e % 2 = 0 then e / 10 else e + 1
+  [a, b, c, d, e]
+```
+
+- **Math:** eachAlone(a, b, c, d, e) = [f(a), f(b), f(c), f(d), f(e)], where f(n) = ⌊n / 10⌋ if n is even, and n + 1 otherwise
+- **English:** each number loses its last digit if it's even, and gets one more if it isn't.
+
+`compile_def` makes it in parts. A part is a new function that does just what stood there, so Lean knows by definition that both are the same. Here it finds `if a % 2 = 0 then a / 10 else a + 1`, and then it only has to call that five times. A large value that's all written out, like a list of the twelve months, comes in pieces in the same way.
+
+The claim is still about the function that you wrote, and nobody has to trust anything new. You only see the difference in two places: it's compiled sooner, and the code has some more calls in it. Most functions stay in one piece. A function comes in parts if it's very long, or if it's long and needs more registers than there are, and only if that takes at least half of the work away. If it has to stay in one piece and the registers aren't enough, the code doesn't ask any more if an old piece of memory can be used again, because that's one more question each time.
 
 ## What a function costs
 

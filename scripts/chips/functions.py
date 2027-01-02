@@ -2541,6 +2541,12 @@ MAKES = {
     "turnedAround": (["text"], "text", lambda s: s[::-1], lambda s: literal("") + room_for(0) + pushes(len(s)) + joins("", *s[::-1]) + 32 * len(s), None),
     "sameBothWays": ([ARRAY], "answer", lambda xs: int(xs == xs[::-1]), lambda xs: (CONS + 16) * (len(xs) // 2 + 1), None),
     "placesAlike": ([ARRAY], NATS, lambda xs: [i for i in range(len(xs) // 2) if xs[i] == xs[-1 - i]][::-1], lambda xs: CONS * len(xs), None),
+    # Long functions, and most of these come in parts.
+    "eachAlone": (["nat"] * 5, NATS, lambda *xs: [x + 1 if x % 2 else x // 10 for x in xs], lambda *xs: sum(CONS + share_room(x, 2) + share_room(x, 10) + sum_room(x, 1) for x in xs), None),
+    "months": (["nat"], ("list", ("pair", "text", "nat")), lambda n: months(n), lambda n: sum(2 * CONS + literal(name) for name, _ in months(n)), None),
+    "inSixteens": (["nat"], LETTERS, lambda n: [ord(c) for c in f"{n:x}"], lambda n: 2 * sum_room(n, 1) + sum(CONS + 2 * number_room(n + 1, words_of(n + 1) + 1) + 2 * share_room(n >> 4 * i, 16) for i in range(len(f"{n:x}"))), None),
+    "stepsDown": ([NATS], "nat", lambda xs: sum(a > b for a, b in zip(xs, xs[1:])), lambda xs: 3 * CONS * len(xs), None),
+    "sorted": ([WORDS], WORDS, sorted, lambda xs: 8 * CONS * (len(xs) + 1) * (len(xs).bit_length() + 1), None),
     # Where the compiler once went round in a circle.
     "stepsFrom": (["nat"] * 3, "nat", lambda n, m, x: steps_from(n, m, x)[-1], lambda n, m, x: sum(product_room(3, x) + adds([m], 1) + share_room(3 * x, m + 1) for x in steps_from(n, m, x)[:-1]), None),
     "cubed": (["int"], "int", lambda a: a**3, lambda a: raised_room(a, 3), None),
@@ -2854,6 +2860,11 @@ def joins(first, *more):
         n += len(text.encode())
         out += text_room(n)
     return out
+
+
+def months(february):
+    names = "January February March April May June July August September October November December".split()
+    return list(zip(names, [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]))
 
 
 def exchange(xs, i, j):

@@ -1,7 +1,7 @@
 # Once a day: does the demo, Game of Life, still work with what's on main?
 #
 # check.yml only looks at the demo when the demo itself changes. A change to the compiler can break it too, and this finds out within a day. It builds the demo, gives all its proofs to con-leche,
-# runs the program, and compares what it writes with the recording that the site plays.
+# runs the program, and compares what it writes with the recording that the website plays.
 #
 # When something is wrong, the run fails, and an issue says so. It fails again each day until the demo works again, and then the issue closes.
 # daily.yml starts it, on a day when any Lean has changed since it passed last.
@@ -50,11 +50,11 @@ jobs:
           restore-keys: built-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
       - name: Build the demo, and check every proof of it
         run: lake build DemoChecks
-      - name: Run it, and compare it with the recording on the site
+      - name: Run it, and compare it with the recording that the website plays
         run: |
           lake exe leanlean Demo/Program.lean --out life
           ./life > film.txt
-          gunzip -c site/film.txt.gz | cmp - film.txt
+          gunzip -c Demo/film.txt.gz | cmp - film.txt
 
   tell:
     name: say if the demo doesn't work

@@ -65,7 +65,7 @@ merge("LeanLean/A.lean", "6"); runs["check.yml"] = [run(git("rev-parse", "HEAD~1
 expect("a check of main that somebody started counts too", demo("workflow_dispatch"), no)
 runs["check.yml"][0]["event"] = "pull_request"; expect("and the one of a pull request doesn't", demo("workflow_dispatch"), yes)
 expect("a pull request that leaves the demo alone skips it", demo("pull_request"), no)
-merge("site/film.txt.gz", "new"); expect("a pull request with a new recording runs it", demo("pull_request"), yes)
+merge("Demo/film.txt.gz", "new"); expect("a pull request with a new recording runs it", demo("pull_request"), yes)
 
 def due(what, daily, want, *a):
     started.clear(); runs["demo.yml"] = runs["snippets.yml"] = runs["corpus.yml"] = daily

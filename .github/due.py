@@ -9,7 +9,7 @@ nothing to find out. A day that's skipped gets no run at all: it would count as 
 import datetime, json, os, subprocess, sys, urllib.request
 env = os.environ
 LEAN = ["*.lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json"]
-CHECKS = {"demo.yml": LEAN + ["site/film.txt.gz", "site/life.json"],   # what each one looks at
+CHECKS = {"demo.yml": LEAN + ["Demo/film.txt.gz"],   # what each one looks at
           "snippets.yml": LEAN + ["README.md", "Snippets"],
           "corpus.yml": LEAN + ["Corpus", "scripts/corpus/corpus.py", "scripts/corpus/corpus.c"]}
 
