@@ -11,10 +11,8 @@ it again. -/
 namespace LeanLean.Point
 
 compile_def ends
-compile_def cutAt
 compile_def more
 compile_def marked
-compile_def less
 compile_def placed
 compile_def exponent
 compile_def withExponent
@@ -29,7 +27,6 @@ compile_def smallWhole
 compile_def whole
 compile_def turned
 compile_def signed
-compile_def tenTo
 compile_def quick
 compile_def decimal
 

@@ -11,11 +11,12 @@ The chip turns a number below 2⁶³ into a `Float` by itself. A larger one is i
 These are ordinary functions, and the theorems that end in `_way` say that each gives exactly what Lean's own gives. -/
 
 namespace LeanLean.Point
-set_option linter.panic false
 open Float (Model)
 open Float.Model (UnpackedFloat Format)
 open Float.Model.UnpackedFloat
 
+-- It can go past 64 bits for any `base`, but `ends_is` is about those where it doesn't.
+set_option linter.panic false in
 /-- The bits of a number, if `w` has 11 digits too many and the exponent comes with `base`. -/
 @[noinline] def ends (w base : UInt64) : UInt64 :=
   if 0x400 < w &&& 0x7ff ∨ w &&& 0x7ff = 0x400 ∧ w >>> 11 &&& 1 = 1 then base + w >>> (11 : UInt64) + 1 else base + w >>> (11 : UInt64)
@@ -38,6 +39,9 @@ theorem ends_is (w base : UInt64) (p : Nat) (hp : p < 2046) (hb : base.toNat = p
 /-- Is one of the last `k` digits of `q` a 1? -/
 @[noinline] def more (q k : Nat) : Bool := q % 2 ^ k != 0
 @[noinline] def marked (w : UInt64) (rest : Bool) : UInt64 := if rest then w ||| 1 else w
+-- Below 0, this stays at 0 on purpose: then the exponent is the smallest one.
+set_option linter.panic false in
+/-- s - t, and 0 if t is larger -/
 @[noinline] def less (s t : Nat) : Nat := s - t
 @[noinline] def placed (q k : Nat) (rest : Bool) (base : UInt64) : UInt64 := ends (marked (marked (cutAt q k) (more q k)) rest) base
 /-- The exponent, as it goes into the bits. From 2046 on, the number is too large. -/
