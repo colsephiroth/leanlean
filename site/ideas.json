@@ -542,7 +542,7 @@
    "id": "points",
    "name": "Numbers with a decimal point",
    "state": "built",
-   "does": "Add, subtract, multiply, divide, take the square root and compare for a `Float`, and turn whole numbers into one and back. The answer is Lean's, down to the last bit. It works on x86-64. What only looks at the bits, like `-x` or `x.isNaN`, works on Arm too. `floor`, `sin`, `cos` and printing one call a bit of C on both chips, and the claim names it, because Lean leaves those to C as well.",
+   "does": "Add, subtract, multiply, divide, take the square root and compare for a `Float`, and turn whole numbers of any size into one and back. Numbers like `1.5e300` get read the way Lean reads them. The answer is Lean's, down to the last bit. It works on x86-64. What only looks at the bits, like `-x` or `x.isNaN`, works on Arm too. `floor`, `sin`, `cos` and printing one call a bit of C on both chips, and the claim names it, because Lean leaves those to C as well.",
    "why": "Such a number has only 64 bits, so nearly every step rounds. Lean says which number comes out each time, and so do our claims. How a chip rounds goes by a setting, so each claim says in front that it's the usual one.",
    "goal": "Lean itself hardly calculates with these, but it reads and writes them, and plenty of ordinary programs use them.",
    "gap": "`exp`, `log` and the other functions that Lean leaves to C, unless somebody brings C for them. Calculating in a function that gets handed around, or in a whole program without Lean. And all of the calculating on Arm.",
@@ -586,6 +586,9 @@
    "on": [
     "LeanLean/Programs/Points.lean",
     "LeanLean/Runtime/Core/PointMath.lean",
+    "LeanLean/Runtime/Core/Fractions.lean",
+    "LeanLean/Runtime/Alloc/PointWhole.lean",
+    "LeanLean/Programs/Pool/PointWhole.lean",
     "LeanLean/Runtime/Alloc/PointText.lean",
     "LeanLean/Programs/Pool/PointText.lean",
     "LeanLean/Programs/Pool/PointTextArm.lean",
@@ -615,6 +618,14 @@
      "goal": "Lean says what + does with a number that is taken apart, and the chip only has its 64 bits. So this is what connects the two, also for turning the sign around and for looking if two numbers are equal.",
      "math": "pack(unpack(v)) = v, unless v isn't a number",
      "english": "Take the 64 bits apart, put them together again, and it's the same 64 bits."
+    },
+    {
+     "lean": "LeanLean.Point.round_is",
+     "name": "round_is",
+     "purpose": "Says in one line what comes out of all the steps that Lean rounds a number in.",
+     "goal": "Lean shifts a number, keeps two bits about what fell off, rounds, and shifts again. Our code does it another way, and this is where the two meet, for a whole number of any size and for a fraction.",
+     "math": "bits(round(a · 2ᵉ / d)) = (t + 1074) · 2⁵² + ⌊a · 2ᵉ⁻ᵗ / d⌉, or ∞ if t is 972 or more, where t is the exponent of the last digit",
+     "english": "Look where the last digit goes that there's room for, and round to the nearest whole number there. That number is the last 52 bits, and the place is the 11 bits in front of them."
     }
    ],
    "rests": [
@@ -1859,6 +1870,9 @@
     "LeanLean/Runtime/Alloc/BigTimes.lean",
     "LeanLean/Runtime/Alloc/BigDivide.lean",
     "LeanLean/Runtime/Alloc/BigBits.lean",
+    "LeanLean/Runtime/Alloc/Log.lean",
+    "LeanLean/Programs/Pool/Log.lean",
+    "LeanLean/Programs/Pool/LogArm.lean",
     "LeanLean/Runtime/Alloc/BigText.lean",
     "LeanLean/Runtime/Alloc/BigMade.lean",
     "LeanLean/Runtime/Alloc/BigSteps.lean",

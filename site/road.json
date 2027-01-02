@@ -283,6 +283,33 @@
    "what": "`exp`, `log`, `tan`, `x ^ y` and a few more are C in Lean. `sin` and `floor` have some C here already, and the claim names it. These need the same."
   },
   {
+   "id": "floatarm",
+   "name": "Float on Arm",
+   "full": "Calculating with a Float on Arm",
+   "stop": "any",
+   "step": 7,
+   "size": "medium",
+   "what": "On Arm, a function can look at the bits of a `Float`, and leave `sin` or `floor` to C. It can't add two of them yet, because our description of the chip doesn't say how it does that."
+  },
+  {
+   "id": "floathanded",
+   "name": "Float in a whole program",
+   "full": "A Float in a whole program, and in functions that get handed around",
+   "stop": "any",
+   "step": 7,
+   "size": "medium",
+   "what": "A function that calculates with a `Float` has a condition in its claim: the chip's usual setting. A whole program and a function that gets handed to another one can't say that yet, so they can't calculate with these."
+  },
+  {
+   "id": "floatarrays",
+   "name": "FloatArray and Float32",
+   "full": "FloatArray and Float32",
+   "stop": "any",
+   "step": 7,
+   "size": "medium",
+   "what": "An array that keeps its numbers with a decimal point right next to each other, and the smaller kind of number with 32 bits."
+  },
+  {
    "id": "locks",
    "name": "Locks",
    "full": "Instructions that nobody can get in between",

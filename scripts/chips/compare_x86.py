@@ -309,7 +309,7 @@ def go(name, state):
 
 # C that works with the registers for numbers with a point. Any function may leave something else in them, but our own only work in them to calculate with such a number, so nothing else here may.
 ANY_POINTS = {"upperHalf"} | C_ON_POINTS
-CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed")} | C_ON_POINTS
+CALCULATES = {"Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths")} | C_ON_POINTS
 
 
 def leaves_rest(name, points):

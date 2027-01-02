@@ -117,9 +117,32 @@ LeanLean.Heap.make | 369 | 64 | 0
 LeanLean.Heap.make.arm | 416 | 64 | 0
 LeanLean.Heap.new | 764 | 88 | ?
 LeanLean.Heap.new.arm | 936 | 96 | ?
+LeanLean.Point.decimal | 23763 | 1024 | LeanLean.Point.decimal.room m below e: 64 and 11 blocks for numbers that are too big for a word once, a block for a number, if it's too big for a word for each turn of `tenTo` and 16 at its end, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.digits | 45 | 0 | 0
+LeanLean.Point.digits.arm | 44 | 0 | 0
+LeanLean.Point.divided | 18558 | 896 | LeanLean.Point.divided.room n d s: 48 and 8 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.ends | 145 | 0 | 0
+LeanLean.Point.exponent | 10486 | 672 | LeanLean.Point.exponent.room q s: 16 and a block for a number, if it's too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
+LeanLean.Point.fitted | 17205 | 848 | LeanLean.Point.fitted.room q rest s: 48 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.fromBits | 63 | 0 | 0
 LeanLean.Point.fromSigned | 11 | 0 | 0
+LeanLean.Point.logOf | 8762 | 640 | LeanLean.Point.logOf.room n k: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
+LeanLean.Point.logOf.arm | 12984 | 1024 | LeanLean.Point.logOf.arm.room n k: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
+LeanLean.Point.marked | 28 | 0 | 0
+LeanLean.Point.more | 8752 | 672 | LeanLean.Point.more.room q k: a block for a number, if it's too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.placed | 13602 | 736 | LeanLean.Point.placed.room q k rest base: 32 and 2 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.quick | 465 | 64 | 0
+LeanLean.Point.scientific | 21381 | 960 | LeanLean.Point.scientific.room m below e: 48 and 11 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.signed | 18822 | 912 | LeanLean.Point.signed.room below n: 80 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.smallWhole | 407 | 64 | 0
+LeanLean.Point.tenTimes | 8540 | 672 | LeanLean.Point.tenTimes.room e: 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.tooSmall | 9313 | 672 | LeanLean.Point.tooSmall.room m e: 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
+LeanLean.Point.turned | 126 | 0 | 0
+LeanLean.Point.whole | 18344 | 880 | LeanLean.Point.whole.room n: 64 and 6 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
+LeanLean.Point.withExponent | 15098 | 800 | LeanLean.Point.withExponent.room q rest s p: 32 and 5 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 LeanLean.Point.written | 7663 | 832 (C: LeanLean.Point.letterOf 768) | LeanLean.Point.written.room x k s: 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
 LeanLean.Point.written.arm | 10384 | 832 (C: LeanLean.Point.letterOf 768) | LeanLean.Point.written.arm.room x k s: 64, a block for a string and a block for a number, if it's too big for a word for each turn of `written`, and it always fails if a number gets too big for a word
+LeanLean.Point.zeros | 8649 | 672 | LeanLean.Point.zeros.room m k: a block for a number, if it's too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
 LeanLean.addWords | 81 | 0 | 0
 LeanLean.addWords.arm | 76 | 0 | 0
 LeanLean.addWords.other | 81 | 0 | 0
@@ -623,6 +646,7 @@ Tests.Making.anyThree | 2275 | 272 | Tests.Making.anyThree.room xs: 0 for each t
 Tests.Making.anyThree.arm | 2612 | 304 | Tests.Making.anyThree.arm.room xs: 0 for each turn of `overWalk`
 Tests.Making.arrayNotZero | 3135 | 256 | Tests.Making.arrayNotZero.room xs world: 0 for each turn of `eachItem` and 72 at its end
 Tests.Making.arrayNotZero.arm | 3900 | 304 | Tests.Making.arrayNotZero.arm.room xs world: 0 for each turn of `eachItem` and 72 at its end
+Tests.Making.asFloats | 19643 | 960 | Tests.Making.asFloats.room ns: 88 and 6 blocks for numbers that are too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 Tests.Making.asList | 2097 | 256 | 24
 Tests.Making.asList.arm | 2188 | 304 | 24
 Tests.Making.asSet | 17898 | 848 | Tests.Making.asSet.room xs s: 88, 2 blocks for arrays and 3 blocks for numbers that are too big for a word for each turn of `foldl`, 0 for each turn of `contains`, a block for an array and a block for a number, if it's too big for a word for each turn of `pushTimes`, 32 and a block for an array for each turn of `foldlM`, 32 and 2 blocks for arrays for each turn of `go_2`
@@ -641,6 +665,7 @@ Tests.Making.atPlace | 1662 | 208 | 0
 Tests.Making.atPlace.arm | 1712 | 224 | 0
 Tests.Making.atStart | 1672 | 192 | 24
 Tests.Making.atStart.arm | 1636 | 208 | 24
+Tests.Making.average | 19720 | 928 | Tests.Making.average.room ns: 144 and 12 blocks for numbers that are too big for a word once, a block for a number, if it's too big for a word for each turn of `foldl`, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end, a block for a number, if it's too big for a word for each turn of `lengthTRAux`
 Tests.Making.backFrom | 4629 | 64 * i + 480 | Tests.Making.backFrom.room xs i h: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
 Tests.Making.backFrom.arm | 6132 | 80 * i + 752 | Tests.Making.backFrom.arm.room xs i h: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
 Tests.Making.backFromAny | 4817 | max (48 + (64 * i + 480)) 192 | Tests.Making.backFromAny.room xs i: 24 and a block for a number, if it's too big for a word for each turn of `backFrom`
@@ -653,6 +678,7 @@ Tests.Making.beforeZero | 5261 | 320 | Tests.Making.beforeZero.room xs world: 24
 Tests.Making.beforeZero.arm | 7016 | 400 | Tests.Making.beforeZero.arm.room xs world: 24 once, 48 for each turn of `eachIn` and 40 at its end
 Tests.Making.behind | 3516 | 320 | Tests.Making.behind.room xs ys: a block for an array for each turn of `goOver`
 Tests.Making.behind.arm | 4364 | 432 | Tests.Making.behind.arm.room xs ys: a block for an array for each turn of `goOver`
+Tests.Making.belowToo | 21751 | 1008 | Tests.Making.belowToo.room is: 104 and 7 blocks for numbers that are too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 Tests.Making.between | 2871 | 256 | 232
 Tests.Making.between.arm | 3480 | 272 | 232
 Tests.Making.big | 4535 | 352 | Tests.Making.big.room xs k: 32 once, a block for an array for each turn of `goOver`
@@ -927,11 +953,12 @@ Tests.Making.louder | 4703 | 368 | Tests.Making.louder.room cs out: 64 and a blo
 Tests.Making.louder.arm | 5972 | 464 | Tests.Making.louder.arm.room cs out: 64 and a block for a string for each turn of `louder`
 Tests.Making.low | 2977 | 320 | Tests.Making.low.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.low.arm | 3368 | 384 | Tests.Making.low.arm.room xs k: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.lowWords | 3322 | 304 | Tests.Making.lowWords.room ns: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.lowest | 1951 | 192 | 32
 Tests.Making.lowest.arm | 1984 | 208 | 32
 Tests.Making.manyWays | 7435 | 528 | Tests.Making.manyWays.room n: 2 blocks for numbers that are too big for a word once, 3 blocks for numbers that are too big for a word for each turn of `factorialBy`
 Tests.Making.manyWays.arm | 10832 | 800 | Tests.Making.manyWays.arm.room n: 2 blocks for numbers that are too big for a word once, 3 blocks for numbers that are too big for a word for each turn of `factorialBy`
-Tests.Making.meanOf | 5922 | 512 | Tests.Making.meanOf.room xs: 16 once, 0 for each turn of `foldl` and 16 at its end, a block for a number, if it's too big for a word for each turn of `lengthTRAux`, and it always fails if a number gets too big for a word
+Tests.Making.meanOf | 19847 | 928 | Tests.Making.meanOf.room xs: 80 and 6 blocks for numbers that are too big for a word once, 0 for each turn of `foldl` and 16 at its end, a block for a number, if it's too big for a word for each turn of `lengthTRAux`, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 Tests.Making.merge | 5154 | 80 * (xs.length + ys.length) + 272 | Tests.Making.merge.room xs ys: 48 for each turn of `merge`
 Tests.Making.merge.arm | 6748 | 80 * (xs.length + ys.length) + 288 | Tests.Making.merge.arm.room xs ys: 48 for each turn of `merge`
 Tests.Making.mirror | 2838 | 48 * LeanLean.deep t + 240 | Tests.Making.mirror.room t: 32 for each turn of `mirror`
@@ -1046,6 +1073,7 @@ Tests.Making.quoted | 3836 | 368 | Tests.Making.quoted.room c: 144 and 2 blocks 
 Tests.Making.quoted.arm | 4504 | 464 | Tests.Making.quoted.arm.room c: 144 and 2 blocks for strings
 Tests.Making.raised | 14513 | 688 | Tests.Making.raised.room n k: 9 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
 Tests.Making.raised.arm | 21828 | 1120 | Tests.Making.raised.arm.room n k: 9 blocks for numbers that are too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end
+Tests.Making.readAs | 23805 | 1072 | Tests.Making.readAs.room m below e: 64 and 11 blocks for numbers that are too big for a word once, a block for a number, if it's too big for a word for each turn of `tenTo` and 16 at its end, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end, 4 blocks for numbers that are too big for a word for each turn of `powOver` and a block for a number, if it's too big for a word at its end, 2 blocks for numbers that are too big for a word for each turn of `movesOut` and a block for a number, if it's too big for a word at its end
 Tests.Making.reading | 2519 | 272 | 64
 Tests.Making.reading.arm | 2732 | 320 | 64
 Tests.Making.repeated | 2913 | 352 | Tests.Making.repeated.room s: a block for a string
@@ -1083,6 +1111,8 @@ Tests.Making.signsIn | 3562 | 304 | Tests.Making.signsIn.room cs: 24 for each tu
 Tests.Making.signsIn.arm | 4056 | 368 | Tests.Making.signsIn.arm.room cs: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.sizeIfOther | 5495 | 544 | Tests.Making.sizeIfOther.room xs ys: 16 once, a block for a number, if it's too big for a word for each turn of `isEqvAux` and a block for a number, if it's too big for a word at its end
 Tests.Making.sizeIfOther.arm | 7540 | 832 | Tests.Making.sizeIfOther.arm.room xs ys: 16 once, a block for a number, if it's too big for a word for each turn of `isEqvAux` and a block for a number, if it's too big for a word at its end
+Tests.Making.sizeInBits | 8928 | 672 | Tests.Making.sizeInBits.room n: a block for a number, if it's too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
+Tests.Making.sizeInBits.arm | 13228 | 1072 | Tests.Making.sizeInBits.arm.room n: a block for a number, if it's too big for a word once, 4 blocks for numbers that are too big for a word for each turn of `logOf` and 2 blocks for numbers that are too big for a word at its end
 Tests.Making.sizes | 4595 | 352 | Tests.Making.sizes.room is: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.sizes.arm | 5572 | 448 | Tests.Making.sizes.arm.room is: 24 and a block for a number, if it's too big for a word for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.smallDivisors | 13271 | 688 | Tests.Making.smallDivisors.room n: 32 and a block for a number, if it's too big for a word once, a block for an array and 3 blocks for numbers that are too big for a word for each turn of `eachNumber` and a block for a number, if it's too big for a word at its end, 24 and a block for a number, if it's too big for a word for each turn of `goBack` and a block for a number, if it's too big for a word at its end
@@ -1202,6 +1232,7 @@ Tests.Making.withSum | 5724 | 528 | Tests.Making.withSum.room xs: a block for an
 Tests.Making.withSum.arm | 7832 | 832 | Tests.Making.withSum.arm.room xs: a block for an array once, a block for a number, if it's too big for a word for each turn of `goOver`
 Tests.Making.without | 3221 | 320 | Tests.Making.without.room xs s: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.without.arm | 3868 | 384 | Tests.Making.without.arm.room xs s: 24 for each turn of `loop`, 24 for each turn of `reverseAux`
+Tests.Making.wordLengths | 3607 | 304 | Tests.Making.wordLengths.room ss: 40 for each turn of `loop`, 24 for each turn of `reverseAux`
 Tests.Making.wordText | 692 | 128 | 64
 Tests.Making.wordText.arm | 712 | 176 | 64
 Tests.Making.wordText.other | 681 | 128 | 64
