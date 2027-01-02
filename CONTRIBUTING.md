@@ -179,7 +179,7 @@ What's in it:
 - **The words:** the Lean in the README and in `Snippets` is what's in the code, and the words next to a proof [still fit](explorer/README.md#what-gets-checked-and-what-doesnt).
 - **The site:** it can be made.
 
-If the computer can't do one of them, the script says so at the end. Then that one runs somewhere else, for the same tree. For us that's the comparison for Intel right now: it has to run on our build computer once before it counts there. Until then, `python3 -I scripts/check.py files` makes what it needs on another computer, without going over the proofs there, and then [its own command](scripts/README.md) runs it.
+If the computer can't do one of them, the script says so at the end. Then that one runs somewhere else, for the same tree. For a comparison, `python3 -I scripts/check.py files` makes what it needs there, without going over the proofs, and then [its own command](scripts/README.md) runs it.
 
 If a pull request changes no Lean, and nothing that Lean reads, the snippets check and `python3 -I site/make.py /tmp/site` are enough.
 
