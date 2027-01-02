@@ -1,6 +1,6 @@
 import LeaNaeL.Compiler.Listing
 
-/-! What uses what in LeaNaeL, read out of the compiled library. `data.py` runs it for the map on the website, once `lake build` is done:
+/-! What uses what in LeaNaeL, read out of the compiled library. `data.py` runs it for the website, once `lake build` is done:
 
     lake env lean --run scripts/site/Links.lean MODULE... > links.json
 
