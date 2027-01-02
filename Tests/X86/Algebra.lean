@@ -1,8 +1,8 @@
 import Tests.Algebra
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
-import LeanLean.Programs.Pool.Ints
-import LeanLean.Programs.Pool.Whole
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.Ints
+import LeaNaeL.Programs.Pool.Whole
 
 /-! The algebra behind `grind` from `Tests/Algebra.lean`, as x86-64 machine code. This is Lean's own function, and nothing about it was changed. -/
 
@@ -15,7 +15,7 @@ end Tests.Making
 compile_def Lean.Grind.CommRing.Expr.toPoly
 
 namespace Tests.Algebra
-open LeanLean Compile LeanLean.X86 Lean.Grind Lean.Grind.CommRing
+open LeaNaeL Compile LeaNaeL.X86 Lean.Grind Lean.Grind.CommRing
 
 /-- **Math:** let s = max(736, spare). For every formula e, the code comes back from e with at most s boxes of stack. Either memory or the stack didn't reach, or there's a polynomial p in memory with
 p(x₁, x₂, …) = e(x₁, x₂, …) in every commutative ring, for all x₁, x₂, … there.

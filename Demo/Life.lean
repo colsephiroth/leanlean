@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! # Conway's Game of Life
 

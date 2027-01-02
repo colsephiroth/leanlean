@@ -6,9 +6,9 @@ void *mmap(void*, size_t, int, int, int, long), *realloc(void*, size_t), *memcpy
 int madvise(void*, size_t, int);
 _Noreturn void abort(void);
 
-// Two functions in LeanLean are only there as machine code. Nobody calls them here.
-void* leanlean_read(void) { abort(); }
-void* leanlean_write(void) { abort(); }
+// Two functions in LeaNaeL are only there as machine code. Nobody calls them here.
+void* leanael_read(void) { abort(); }
+void* leanael_write(void) { abort(); }
 
 enum { DESK = 4096, NOTE = 4088, TOP = 3672 };
 static const uint64_t POOL = 1ull << 32, STACK = 1ull << 30, CODE = 1ull << 26;

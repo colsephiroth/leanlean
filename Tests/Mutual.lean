@@ -1,9 +1,9 @@
-import LeanLean.Compiler.Within
+import LeaNaeL.Compiler.Within
 
 /-! Functions that call each other. -/
 
 namespace Tests.Mutual
-open LeanLean
+open LeaNaeL
 
 /-! ## Only registers -/
 

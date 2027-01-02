@@ -1,6 +1,6 @@
 import Tests.Mutual
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/Mutual.lean` as Arm machine code: the ones that nobody proved to end. -/
 

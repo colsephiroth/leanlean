@@ -89,7 +89,7 @@ theorem Plays.so_far {file : List Byte} {acts : List Act} (p : Plays file acts) 
 
 **How it works:** some bytes come first, 126 for a number and 293 for pictures. They set up the stack and the memory for values, call the compiled functions, ask Linux to write until it's all gone, and to wait. These bytes are written by hand, and proved once for all functions. So `compile_program` only has to put the pieces together. The two functions that make text out of a number are in `Decimal.lean`, with a proof that they do what Lean's own `toString` does.
 
-**From a Lean file to the program:** `lake exe leanlean FILE.lean` does all of this from outside of Lean, and writes the file to the disk. Before that, con-leche has to accept everything that the claim rests on. [Further down](#make-a-program-of-your-own) is how.
+**From a Lean file to the program:** `lake exe leanael FILE.lean` does all of this from outside of Lean, and writes the file to the disk. Before that, con-leche has to accept everything that the claim rests on. [Further down](#make-a-program-of-your-own) is how.
 
 **How it grows into any `main : IO Unit`:** Lean itself doesn't say what `IO.print` and `IO.sleep` do. Those are pieces of C with no meaning in Lean. So the claim is about what comes out, and says nothing about `main`. The command puts in what everybody knows about them. A bigger program does more such things, with something to work out in between, and what it does next can depend on what Linux said. That's a list of wishes, just like `Asks` for memory. `process`, `loads` and the loop that writes stay as they are, and each new wish needs a line about what Linux does. The words of the command come from the stack that Linux makes, and `Starts` doesn't say so yet.
 
@@ -98,7 +98,7 @@ theorem Plays.so_far {file : List Byte} {acts : List Act} (p : Plays file acts) 
 The compiler is also a program of its own. A Lean file goes in, and a program comes out, with what's proved about it. Say this is `Gcd.lean`:
 
 ```lean
-import LeanLean.Programs.X86.MakeProgram
+import LeaNaeL.Programs.X86.MakeProgram
 
 def gcd (a b : Nat) : Nat :=
   if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
@@ -113,20 +113,20 @@ compile_program main
 - **English:** an ordinary function and an ordinary program, and two lines that say what to compile.
 
 ```sh
-lake exe leanlean Gcd.lean
+lake exe leanael Gcd.lean
 ./gcd
 ```
 
 It says that this program prints `toString (gcd 1071 462) ++ "\n"` and quits, if that number fits in a register. If the file has a theorem that says the same without the "if", it goes by that one. The program has 759 bytes. So far it can make [two kinds of programs](#a-whole-program), for x86-64 Linux.
 
-- **Nobody has to trust the Lean file.** It can switch Lean's check off. So con-leche has to accept everything that the claim rests on, with nothing from the file running, and the bytes come out of the proof. The file can also change things on the disk. So the command looks again if con-leche, LeanLean and Lean's library are still the same afterwards. If anything doesn't fit, no program gets written.
+- **Nobody has to trust the Lean file.** It can switch Lean's check off. So con-leche has to accept everything that the claim rests on, with nothing from the file running, and the bytes come out of the proof. The file can also change things on the disk. So the command looks again if con-leche, LeaNaeL and Lean's library are still the same afterwards. If anything doesn't fit, no program gets written.
 - **It says what the claim is really about.** A file can bring its own `toString` or its own `+`, and Lean doesn't show that. So the command has Lean read each text again, with nothing from the file that changes how Lean reads, and Lean has to come back to the same claim. Otherwise it writes out more: `@toString Nat mine (gcd 1071 462)` means that the file has its own way to write a number, called `mine`. If no text works, no program gets written.
 - **What a name means that comes from your file is up to the file.** `gcd` could be anything, so the command says which names those are. Look them up there, and look at what they're made of too, because the file can also have its own `+` in there. If a theorem in the file says it without any of these names, like `Prints main.file "21\n"`, there's nothing to look up.
 - **But the file runs code.** Lean reads it first, and a Lean file can do anything on your computer while that happens. It can also have Lean say anything, so what comes from there has a `|` in front. So only use files that you would run.
-- **It's quicker after `lake build`.** That has con-leche go over LeanLean and Lean's library. As long as those stay the same, only your own proofs are left to check, and the program above takes about 5 seconds. Without it, con-leche goes over everything that the claim rests on, each time, down to Lean's first definitions. That takes half a minute, and 5 to 7 GB of memory. To have it do that anyway, delete `.lake/build/accepted.txt`.
+- **It's quicker after `lake build`.** That has con-leche go over LeaNaeL and Lean's library. As long as those stay the same, only your own proofs are left to check, and the program above takes about 5 seconds. Without it, con-leche goes over everything that the claim rests on, each time, down to Lean's first definitions. That takes half a minute, and 5 to 7 GB of memory. To have it do that anyway, delete `.lake/build/accepted.txt`.
 - **The first time takes a few minutes more,** because the compiler has to become a program first, like for Game of Life. That one has about 300 MB.
 
-Game of Life goes the same way: `lake exe leanlean Demo/Program.lean --out life`. The normal build leaves the demo out. The command writes it only once con-leche has accepted everything that its claim rests on. `lake build DemoChecks` has con-leche go over all of its proofs, and everything else with them.
+Game of Life goes the same way: `lake exe leanael Demo/Program.lean --out life`. The normal build leaves the demo out. The command writes it only once con-leche has accepted everything that its claim rests on. `lake build DemoChecks` has con-leche go over all of its proofs, and everything else with them.
 
 ## What a program may reach
 
@@ -177,6 +177,6 @@ Nothing here is decided or started.
 - **One file for every chip.** A program file would hold the code for every chip that we have a target for, and several versions of a function where that pays. When it starts, it picks the versions that should be fastest on the computer it's on. The files would get large, and [what code costs](Compiler.md#what-a-function-costs) could say which versions are worth their place. This is for the far future.
   - **What it needs:** whole programs on more than one kind of chip, to begin with. Then something in front that picks the chip, because a Linux program names one kind of chip in its file, and Linux doesn't start it on another. [Cosmopolitan](https://jart.dev/cosmo3/) puts a small shell script there, so it can be done, but then the shell is one more thing to trust. To pick between versions on one kind of chip, our descriptions have to say which instructions a chip may lack, and how a program finds out.
   - **What could be proved:** every version is proved against the same Lean function, so the answer is the same whatever gets picked. The stack and the new memory can differ, so the claim would give the most that any version takes. It would also say that no version runs on a chip that lacks one of its instructions. We'd still have to trust what the chip says about itself. And which version is fastest has to be measured.
-- **A program that compiles itself.** Once everything it takes to compile Lean is written in Lean, and LeanLean can compile all of that, a program file could hold its own source and the compiler. It gets compiled on the computer where it runs, for exactly that chip. That's also a smaller way to have one file for every chip: the compiler is in there once for each kind of chip, and the program only once, as source. This is for the far future too.
-  - **What it needs:** LeanLean has to compile Lean and itself first, because the compiler in the file has to be machine code already. What the source uses from Lean's library has to come along. The new code has to get started: the program can write it to a new file and ask Linux to run that, or run it right where it is, and that needs [code that was just written](Hardware.md#still-open). Compiling takes time, so it should keep the result for the next start.
+- **A program that compiles itself.** Once everything it takes to compile Lean is written in Lean, and LeaNaeL can compile all of that, a program file could hold its own source and the compiler. It gets compiled on the computer where it runs, for exactly that chip. That's also a smaller way to have one file for every chip: the compiler is in there once for each kind of chip, and the program only once, as source. This is for the far future too.
+  - **What it needs:** LeaNaeL has to compile Lean and itself first, because the compiler in the file has to be machine code already. What the source uses from Lean's library has to come along. The new code has to get started: the program can write it to a new file and ask Linux to run that, or run it right where it is, and that needs [code that was just written](Hardware.md#still-open). Compiling takes time, so it should keep the result for the next start.
   - **What could be proved:** the compiler makes a proof along with the code, so the program can check that proof and refuse to run anything without one. The checker is in the file as machine code too, with a proof that it does what the checker in Lean does. Going from "the checker said yes" to "so it's true" is the one step that Lean can't prove about itself. There we trust Lean's rules, as we do today. And there's a good test: given its own source, the compiler has to make the very same bytes again.

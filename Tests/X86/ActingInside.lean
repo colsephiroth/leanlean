@@ -1,6 +1,6 @@
 import Tests.Acting
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! The functions from `Tests/Acting.lean` in Lean's own monads, as x86-64 machine code. -/
 

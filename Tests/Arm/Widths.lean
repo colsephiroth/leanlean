@@ -1,6 +1,6 @@
 import Tests.Widths
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/Widths.lean` as Arm machine code. -/
 

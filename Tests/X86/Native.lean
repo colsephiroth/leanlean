@@ -8,7 +8,7 @@ import Tests.X86.NativeRows
 import Tests.X86.NativeStack
 import Tests.X86.NativePoints
 import Tests.X86.RefusedNative
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! A normal Lean program that calls the proved bytes, on the chip of the computer it runs on. Try it with `lake exe native`.
 
@@ -18,7 +18,7 @@ same array. It's below, and it's trusted. So every function on arrays here says 
 function on blocks does. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

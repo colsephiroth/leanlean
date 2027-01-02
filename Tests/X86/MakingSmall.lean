@@ -1,11 +1,11 @@
 import Tests.Making
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! The functions with small numbers from `Tests/Making.lean`. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.X86
+open LeaNaeL LeaNaeL.X86
 
 compile_def low
 compile_def flips

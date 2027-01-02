@@ -3,7 +3,7 @@ import Tests.X86.WholeMore
 /-! What a claim about `Int`s looks like, and how much memory they need: nothing at all, as long as each one fits in 32 bits. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 theorem turn_compiled (p : Place) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made p) :: others)) :
     Makes linux Place.turn.code leanCounts desk (desk, w, P) p.turn others P (Place.turn.room p) 336 := Place.turn.compiled p desk w others P h

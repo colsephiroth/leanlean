@@ -53,4 +53,4 @@ Run them at the top of the repository, after `lake build`. The top of each scrip
   printf 'import Snippets\nrun_cmd Snippets.check' | lake env lean --stdin
   ```
 
-`site/data.py` writes down what [the website](../CONTRIBUTING.md#the-website) shows about LeanLean, and `site/Links.lean` reads the proofs for that.
+`site/data.py` writes down what [the website](../CONTRIBUTING.md#the-website) shows about LeaNaeL, and `site/Links.lean` reads the proofs for that.

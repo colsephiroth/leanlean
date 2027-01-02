@@ -5,7 +5,7 @@ import Tests.Functions
 past the same promise, and `Native.lean` calls the bytes from a normal Lean program. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- No boxes of the stack are no boxes at all. So a claim that doesn't mention the stack is about a function that gets none, as long as all of its numbers are in registers. -/
 theorem no_stack {c : Core} {a more : Word} : ¬ (linux.stack c 0 a ∨ row more 0 a) := fun h => h.elim (Nat.not_lt_zero _) (Nat.not_lt_zero _)

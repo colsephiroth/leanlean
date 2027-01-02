@@ -1,12 +1,12 @@
 import Tests.X86.Ending
 import Tests.X86.EndingMore
-import LeanLean.Programs.X86.Native
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Programs.X86.Native
+import LeaNaeL.Compiler.Trusts
 
 /-! What a claim about a function that nobody proved to end looks like, what comes of one, and what the compiler says no to. -/
 
 namespace Tests.Ending
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## A loop -/
 
@@ -69,7 +69,7 @@ theorem outOfBoth_loop : outOfBoth.loop.once = fun k again i s =>
   · congr 1; funext r; rcases r with ⟨_ | _, _, _⟩ <;> rfl
   · rfl
 
-theorem outOfBoth_compiled (n : UInt64) (k : Nat) (ends : (outOfBoth.within k n).isSome) (desk : Word) (others : List Holder) (P : Pool) (h : LeanLean.Fine leanCounts desk P.bytes.out others) :
+theorem outOfBoth_compiled (n : UInt64) (k : Nat) (ends : (outOfBoth.within k n).isSome) (desk : Word) (others : List Holder) (P : Pool) (h : LeaNaeL.Fine leanCounts desk P.bytes.out others) :
     Makes linux outOfBoth.code leanCounts desk (desk, n, P) (outOfBoth n) others P (outOfBoth.room n k ends) 320 := outOfBoth.compiled n k ends desk others P h
 
 /-- info: (true, true) -/

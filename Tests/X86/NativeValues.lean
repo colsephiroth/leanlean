@@ -1,13 +1,13 @@
 import Tests.X86.Values
 import Tests.X86.Along
 import Tests.X86.SmallWords
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! A normal Lean program that hands its own lists, trees and structures to the proved bytes. Lean's runtime made all of them, so this is where `leanLayout` meets the real thing: if a part was
 somewhere else, or a constructor had another number, the answers would be wrong. It's part of `lake exe native`. -/
 
 namespace Tests.Values
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## What Lean's own compiler makes of the same functions
 

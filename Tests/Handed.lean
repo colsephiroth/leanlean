@@ -1,10 +1,10 @@
-import LeanLean
+import LeaNaeL
 import Tests.Values
 
 /-! Functions that get another function, and only find out which one when the program runs. -/
 
 namespace Tests.Handed
-open LeanLean Tests.Values
+open LeaNaeL Tests.Values
 
 /-! ## Call it -/
 

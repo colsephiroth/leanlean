@@ -1,5 +1,5 @@
 import Tests.Values
-import LeanLean.Compiler.Making
+import LeaNaeL.Compiler.Making
 
 /-! Functions on values that have a `UInt16`, a `UInt32` or a `Char` next to other things. They look at such a number, make a value with one in it, and hand it on. `Tests/X86/SmallWords.lean` and
 `Tests/Arm/SmallWords.lean` compile them.

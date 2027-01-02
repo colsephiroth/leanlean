@@ -1,9 +1,9 @@
 import Lean
-import LeanLean.Compiler.Making
-import LeanLean.Compiler.Within
-import LeanLean.Programs.X86.MakeProgram
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Compiler.Within
+import LeaNaeL.Programs.X86.MakeProgram
 import corpus.Said
-open Lean Meta Elab LeanLean.Compile.Command LeanLean.Compile
+open Lean Meta Elab LeaNaeL.Compile.Command LeaNaeL.Compile
 
 /-! Tries one ordinary Lean program with `compile_def`. It reads the program the way Lean does, compiles its functions one after the other, and runs what comes out next to what Lean's own compiler makes.
 `Corpus/README.md` says how that works, and `corpus.py` runs this for many programs.
@@ -248,7 +248,7 @@ partial def flatten (e : Expr) : List Expr := match e.getAppFnArgs with
 /-- How a value of this type goes in and comes out: `n` in a register, `v` in memory, `u` not at all, and `P` with two more behind it for a pair. A proof isn't there when a program runs. -/
 partial def shapeOf (type : Expr) : MetaM String := do
   match (← whnfR type).getAppFnArgs with
-  | (``LeanLean.At, _) => return "v"
+  | (``LeaNaeL.At, _) => return "v"
   | (``Prod, #[a, b]) => return "P" ++ (← shapeOf a) ++ (← shapeOf b)
   | (``Unit, _) | (``PUnit, _) => return "u"
   | (``Subtype, #[a, _]) => shapeOf a
@@ -259,14 +259,14 @@ def howToCall (f : Name) : MetaM (Array String × String) := do
   forallTelescope (← getConstInfo (f ++ `compiled)).type fun _ said => do
     let args := said.getAppArgs
     match said.getAppFn.constName? with
-    | some ``LeanLean.Returns =>
+    | some ``LeaNaeL.Returns =>
       return (← (flatten args[args.size - 3]!).toArray.mapM fun x => do shapeOf (← inferType x), ← shapeOf (← inferType args[args.size - 2]!))
-    | some ``LeanLean.Makes | some ``LeanLean.MakesAnywhere =>
+    | some ``LeaNaeL.Makes | some ``LeaNaeL.MakesAnywhere =>
       let mut out := #[]
       for x in flatten args[args.size - 6]! do
         let name ← if let .fvar id := x then id.getUserName else pure `no
         let type ← inferType x
-        if (← whnfR type).isAppOf ``LeanLean.Pool then break
+        if (← whnfR type).isAppOf ``LeaNaeL.Pool then break
         out := out.push (← if name == `desk then pure "d" else if name == `home then pure "h" else if (← whnf type).isAppOf ``BitVec then pure "v" else shapeOf type)
       return (out, "v")
     | c => throwError "I don't know how to call this: {c}"
@@ -377,7 +377,7 @@ What it asks about memory doesn't count here, because that's about the pool, and
 unsafe def outside (compiled : Name) (call : Expr) : MetaM (Option String) := do
   let (asks, _, said) ← forallMetaTelescope (← getConstInfo (compiled ++ `compiled)).type
   let args := said.getAppArgs
-  let answer := args[args.size - if said.isAppOf ``LeanLean.Returns then 2 else 5]!
+  let answer := args[args.size - if said.isAppOf ``LeaNaeL.Returns then 2 else 5]!
   unless ← isDefEq answer call do return none
   for ask in asks do
     let p ← instantiateMVars (← inferType ask)
@@ -456,7 +456,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let (header, pstate, _) ← Parser.parseHeader ictx
   let imports := (Elab.headerToImports header).map fun i => ({ module := i.module } : Import)
   let opts : Options := (({} : Options).setBool `Elab.async false).setBool `linter.all false
-  let base ← importModules (imports ++ #[{ module := `LeanLean }, { module := `corpus.Said }]) {} (loadExts := true)
+  let base ← importModules (imports ++ #[{ module := `LeaNaeL }, { module := `corpus.Said }]) {} (loadExts := true)
   let ways := [(true, false), (true, true), (false, false), (false, true)]
   let mut found : Option (Read × Bool × Bool) := none
   let mut said : Array (Name × String) := #[]

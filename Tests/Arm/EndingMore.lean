@@ -1,6 +1,6 @@
 import Tests.Ending
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! More functions from `Tests/Ending.lean` as Arm machine code. -/
 

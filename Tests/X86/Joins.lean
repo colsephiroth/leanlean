@@ -1,6 +1,6 @@
 import Tests.Joins
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! Functions from `Tests/Joins.lean` as x86-64 machine code. -/
 

@@ -4,7 +4,7 @@ import Tests.Numbers
 /-! The functions from `Tests/Numbers.lean` that multiply, divide and work with bits, all the way to the bytes. `NumberCheats.lean` tries to get wrong code past the same promise. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## Multiply and divide -/
 

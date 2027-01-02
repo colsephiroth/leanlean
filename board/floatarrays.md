@@ -3,7 +3,7 @@ A `Float` can be in a list, in an array or in a type of your own. Lean has two m
 ## Where to start
 
 - **See it fail:** compile `def first (xs : FloatArray) : Float := xs[0]!` or `def more (x : Float32) : Float32 := x + 1`.
-- **`FloatArray`:** in memory it's like a `ByteArray`, but each place takes 8 boxes. `LeanLean/Machine/LeanLayout.lean` says what the other one looks like. Wait for #262 (making a ByteArray), because this needs the same steps.
+- **`FloatArray`:** in memory it's like a `ByteArray`, but each place takes 8 boxes. `LeaNaeL/Machine/LeanLayout.lean` says what the other one looks like. Wait for #262 (making a ByteArray), because this needs the same steps.
 - **`Float32`:** Lean has a model for it too, `Float32.Model`, with the same functions and another `Format`. x86-64 has an instruction like `addss` for each one like `addsd`. In a cell it takes 4 boxes.
 
 ## Done when

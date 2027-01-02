@@ -1,6 +1,6 @@
 import Tests.Acting
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/Acting.lean` as machine code for Arm. The others are in `ActingMore.lean` and `ActingInside.lean`. -/
 

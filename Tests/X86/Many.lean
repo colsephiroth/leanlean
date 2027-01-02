@@ -1,5 +1,5 @@
 import Tests.Many
-import LeanLean.Compiler.Compile
+import LeaNaeL.Compiler.Compile
 
 /-! Functions from `Tests/Many.lean` as x86-64 machine code. -/
 

@@ -1,12 +1,12 @@
 import Tests.X86.Mutual
 import Tests.X86.MutualMore
-import LeanLean.Programs.X86.Native
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Programs.X86.Native
+import LeaNaeL.Compiler.Trusts
 
 /-! What the claims about functions that call each other look like. Each function has its own, and it says the same as for a function by itself. -/
 
 namespace Tests.Mutual
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** for every n below 2⁶⁴ with 32n < 2³¹, the code always comes back from n with 1 if n is even, and else with 0 -/
 theorem even_compiled (n : Nat) (n_fits : n < 2 ^ 64) (small : 32 * n < 2 ^ 31) : Returns linux even.code n (even n) (32 * n) := even.compiled n n_fits small
@@ -25,7 +25,7 @@ The proof is about calls where this holds:
 #trusts even
 
 /-- A tree and a list of trees: `deep` counts one step for each branch, and one for each item of a list. -/
-theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : Pool) (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made t) :: others))
+theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : Pool) (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made t) :: others))
     (small : 48 * deep t + 480 < 2 ^ 31) : Makes linux Rose.turned.code leanCounts desk (desk, w, P) t.turned others P (Rose.turned.room t) (48 * deep t + 480) :=
   Rose.turned.compiled t desk w others P h small
 

@@ -1,9 +1,9 @@
-import LeanLean
+import LeaNaeL
 
 /-! Functions that multiply, divide, and work with bits: normal Lean functions, with normal proofs. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 /-! ## Multiply and divide -/
 

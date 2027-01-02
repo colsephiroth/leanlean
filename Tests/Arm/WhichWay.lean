@@ -1,6 +1,6 @@
 import Tests.WhichWay
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/WhichWay.lean` as Arm machine code. -/
 

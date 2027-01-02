@@ -7,7 +7,7 @@ import Tests.Numbers
 promise. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 /-! ## Multiply and divide -/
 

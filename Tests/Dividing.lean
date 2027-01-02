@@ -1,5 +1,5 @@
-import LeanLean.Lint.Panic
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Panic
+import LeaNaeL.Lint.Named
 
 /-! Functions that divide numbers of any size, make powers of them, and work with their bits. `Tests/X86/Dividing.lean` and `Tests/Arm/Dividing.lean` compile them. -/
 

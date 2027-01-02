@@ -5,7 +5,7 @@ import Tests.Whole
 /-! `Int`s with the other layout from `OtherCounts.lean`. A word has 20 bits of one there, and in a block the size and the sign have other places, so nothing may count on Lean's 32 bits. -/
 
 namespace Tests
-open LeanLean Compile
+open LeaNaeL Compile
 run_cmd Lean.Elab.Command.liftTermElabM do Command.compileInts (withOther Command.x86 `other) ``otherCounts
 run_cmd Lean.Elab.Command.liftTermElabM do Command.compileInts (withOther Command.arm `otherArm) ``otherCounts
 

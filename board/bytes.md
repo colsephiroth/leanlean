@@ -3,9 +3,9 @@ In Lean 4.37 a string is a `ByteArray` with a proof that it's valid text. So eve
 ## Where to start
 
 - **See it fail:** compile `def three (x : UInt8) : ByteArray := (ByteArray.empty.push x).push x`.
-- **The pattern:** arrays and strings can be made already. `LeanLean/Runtime/Alloc/RowOps.lean` has the steps for an array (push, set, pop) and `LeanLean/Compiler/RowMade.lean` says them about a Lean array. `Text.lean` and `TextMade.lean` do it for strings, and those are bytes in a block, too.
-- **What a `ByteArray` looks like in memory:** `LeanLean/Machine/LeanLayout.lean`. Looking at one works.
-- **Then the bytes of a string:** `LeanLean/Compiler/Making.lean` says "So far I can't look at the bytes of a string one by one, only at its letters".
+- **The pattern:** arrays and strings can be made already. `LeaNaeL/Runtime/Alloc/RowOps.lean` has the steps for an array (push, set, pop) and `LeaNaeL/Compiler/RowMade.lean` says them about a Lean array. `Text.lean` and `TextMade.lean` do it for strings, and those are bytes in a block, too.
+- **What a `ByteArray` looks like in memory:** `LeaNaeL/Machine/LeanLayout.lean`. Looking at one works.
+- **Then the bytes of a string:** `LeaNaeL/Compiler/Making.lean` says "So far I can't look at the bytes of a string one by one, only at its letters".
 
 ## Done when
 

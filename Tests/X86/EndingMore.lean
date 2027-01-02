@@ -1,6 +1,6 @@
 import Tests.Ending
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! More functions from `Tests/Ending.lean` as x86-64 machine code. -/
 

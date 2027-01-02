@@ -1,11 +1,11 @@
 import Tests.Arrays
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! One step at a time with an array: the functions from `Tests/Arrays.lean`, as machine code. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.X86
+open LeaNaeL LeaNaeL.X86
 
 compile_def oneMore
 compile_def oneLess

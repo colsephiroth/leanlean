@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Strings joined from pieces, changed letter by letter and read from the end, and loops up to a number that's worked out from an array's size. `Tests/X86/Joins.lean` and `Tests/Arm/Joins.lean` compile them. -/
 

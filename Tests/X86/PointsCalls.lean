@@ -1,15 +1,15 @@
 import Tests.X86.Points
-import LeanLean.Programs.PointRound
-import LeanLean.Programs.Pool.PointText
-import LeanLean.Programs.Pool.PointWave
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Programs.PointRound
+import LeaNaeL.Programs.Pool.PointText
+import LeaNaeL.Programs.Pool.PointWave
+import LeaNaeL.Compiler.Trusts
 
 /-! Functions on numbers with a decimal point that Lean leaves to C.
 
 Lean says nothing about what comes out of `floor`, `sin` and `toString`. So nobody can prove anything about them either. Here each of them has a function in Lean that does the same, and the claim says in front that it goes by that. -/
 
 namespace Tests.Points
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## With the functions in Lean that are here already -/
 
@@ -53,7 +53,7 @@ The proof is about calls where this holds:
 
 def halfWave (x : Float) : Float := (x / 2).floor
 /--
-error: Lean leaves 'Float.floor' to C, and says nothing about what comes out of it. 'LeanLean.Point.floor' is the same in Lean, but nobody can prove that it is.
+error: Lean leaves 'Float.floor' to C, and says nothing about what comes out of it. 'LeaNaeL.Point.floor' is the same in Lean, but nobody can prove that it is.
 To use it anyway, say so: compile_def Tests.Points.halfWave trusting Float.floor. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
@@ -112,7 +112,7 @@ lean_code spoken := aloud
 
 end Tests.Making
 namespace Tests.Points
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## With C of your own
 
@@ -169,7 +169,7 @@ c_code more stack 0 := "double cos(double); double more(double x) { return cos(x
 /-- error: It has memory of its own (.data). Nobody hands that over in a call, so the condition would be false. -/
 #guard_msgs in
 c_code more stack 0 := "static double last = 1; double more(double x) { return last += x; }"
-/-- error: There's a function in Lean for 'Float.sin' already: 'LeanLean.Point.sin'. -/
+/-- error: There's a function in Lean for 'Float.sin' already: 'LeaNaeL.Point.sin'. -/
 #guard_msgs in
 c_code Float.sin stack 0 := "double sin(double x) { return x; }"
 

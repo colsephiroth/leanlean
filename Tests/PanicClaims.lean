@@ -10,7 +10,7 @@ There may be a spot where Lean can't rule out a made-up answer. Then the warning
 definition in it. The names in `Named.lean` are left out, because they say it themselves. -/
 
 namespace Tests.PanicClaims
-open Lean Meta Elab Term Linter LeanLean LeanLean.Panic
+open Lean Meta Elab Term Linter LeaNaeL LeaNaeL.Panic
 
 /-- What our commands prove: `f.compiled`, and `f.prints` or `f.plays` for a program. -/
 def isClaim (f : Name) : Bool := f matches .str _ "compiled" | .str _ "prints" | .str _ "plays"
@@ -31,7 +31,7 @@ def reached (from_ : Array Name) : CoreM (Array Name) := do
     let value := if info matches .thmInfo _ then none else info.value? (allowOpaque := true)
     let parts := if let .inductInfo i := info then i.ctors else []
     for g in info.type.getUsedConstants ++ (value.map (·.getUsedConstants)).getD #[] ++ parts.toArray do
-      let isOurs := (env.getModuleIdxFor? g).any fun i => (env.header.moduleNames[i.toNat]?).any fun m => [`LeanLean, `Tests].contains m.getRoot
+      let isOurs := (env.getModuleIdxFor? g).any fun i => (env.header.moduleNames[i.toNat]?).any fun m => [`LeaNaeL, `Tests].contains m.getRoot
       if isOurs && !(env.find? g).any (· matches .thmInfo _) then todo := g :: todo
   return out
 
@@ -51,7 +51,7 @@ partial def spots (e : Lean.Expr) : StateRefT (Array MessageData) TermElabM Unit
   | .const .. | .app .. =>
     if ← isProof e then return
     if let .const f _ := e.getAppFn then
-      if hasMark f || isEnd (← getEnv) f || LeanLean.Panic.madeUp.any (·.1 == f) then modify (·.push m!"`{.ofConstName f}`")
+      if hasMark f || isEnd (← getEnv) f || LeaNaeL.Panic.madeUp.any (·.1 == f) then modify (·.push m!"`{.ofConstName f}`")
     if let some odd ← (try odd? e catch _ => pure none) then
       unless ← holds odd.fine false do
         let shown ← addMessageContextFull m!"`{e}`"
@@ -110,7 +110,7 @@ run_cmd Command.liftTermElabM do
   for f in all do
     let some module := (env.getModuleIdxFor? f).bind (env.header.moduleNames[·.toNat]?) | continue
     let some range := (← findDeclarationRanges? f).map (·.range) | continue
-    if module.getRoot != `LeanLean || module == `LeanLean.Lint.Named || (privateToUserName f).isInternalDetail || env.isProjectionFn f || (env.find? f).any (· matches .thmInfo _ | .ctorInfo _) then continue
+    if module.getRoot != `LeaNaeL || module == `LeaNaeL.Lint.Named || (privateToUserName f).isInternalDetail || env.isProjectionFn f || (env.find? f).any (· matches .thmInfo _ | .ctorInfo _) then continue
     unless files.contains module do files := files.insert module ((← IO.FS.readFile (modToFilePath root module "lean")).splitOn "\n").toArray
     looked := looked + 1
     if let some what ← withOptions (maxHeartbeats.set · 0) <| wrong? f ((files.find? module).getD #[]) range.pos.line then logError what

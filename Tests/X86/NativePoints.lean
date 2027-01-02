@@ -1,5 +1,5 @@
 import Tests.X86.PointsCalls
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! Functions on numbers with a decimal point, on the chip of the computer that this runs on. `lake exe native` tries them.
 
@@ -7,7 +7,7 @@ They're compared with two things. For one step, that's what Lean says about it: 
 them, through C. -/
 
 namespace Tests.Points
-open LeanLean (Point.text Point.sin Point.cos)
+open LeaNaeL (Point.text Point.sin Point.cos)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

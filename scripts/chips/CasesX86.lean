@@ -1,4 +1,4 @@
-import LeanLean.Compiler.X86.Spelled
+import LeaNaeL.Compiler.X86.Spelled
 import Tests.X86.Called
 import chips.WrongX86
 
@@ -6,8 +6,8 @@ import chips.WrongX86
 instruction is there with every choice of registers. `WrongX86.lean` has descriptions that are wrong on purpose, and for each of them there's a case where it shows. Then come the bytes of the compiled functions, each with how much of the stack it says that
 it needs, and of the C that some of them trust. One case per line. -/
 
-open LeanLean X86 Tests Tests.X86
-open LeanLean.X86.Spelled (spelled)
+open LeaNaeL X86 Tests Tests.X86
+open LeaNaeL.X86.Spelled (spelled)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

@@ -1,8 +1,8 @@
 import Tests.Algebra
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
-import LeanLean.Programs.Pool.IntsArm
-import LeanLean.Programs.Pool.WholeArm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
+import LeaNaeL.Programs.Pool.IntsArm
+import LeaNaeL.Programs.Pool.WholeArm
 
 /-! The algebra behind `grind` from `Tests/Algebra.lean`, as Arm machine code. This is Lean's own function, and nothing about it was changed. -/
 

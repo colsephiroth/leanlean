@@ -12,7 +12,7 @@ The usual way is a proof for each step of a compiler. Ours needs none of that. I
 
 From "the compiled con-leche said yes" to "the claim is true" it's three steps:
 
-1. **The machine code said yes, so con-leche in Lean says yes.** That's an ordinary claim of LeanLean's, like the one about any other function.
+1. **The machine code said yes, so con-leche in Lean says yes.** That's an ordinary claim of LeaNaeL's, like the one about any other function.
 2. **con-leche says yes, so the claim is true in a world of sets.** con-leche has that proof already. It holds for every world that follows the rules in its [`SetTheory`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean).
 3. **It's true in such a world, so it's true.** Two things are missing here:
    - **That there is such a world.** Lean can't prove that, because it would follow that Lean's own rules never lead to something false. No system like Lean can prove that about itself, unless it's wrong. So it stays in front, as a condition.
@@ -38,9 +38,9 @@ So yes, it can be a theorem in Lean, with one condition in front: that there's s
 
 ## Where to start
 
-- **The lines that ask and then write:** `prove`, `accept` and `make` in `LeanLean/Programs/App.lean`. Today con-leche is another program there, and a 0 from it counts as a yes.
+- **The lines that ask and then write:** `prove`, `accept` and `make` in `LeaNaeL/Programs/App.lean`. Today con-leche is another program there, and a 0 from it counts as a yes.
 - **What con-leche proves:** `model_exists` in its [OVERVIEW.md](https://github.com/leanprover/con-leche/blob/master/OVERVIEW.md) is about the function that checks, without any files. `main_no_False` shows how step 3 goes for `False`.
-- **What a claim about a program is made of:** `Prints` and `Plays` in `LeanLean/Machine/X86/Program.lean`.
+- **What a claim about a program is made of:** `Prints` and `Plays` in `LeaNaeL/Machine/X86/Program.lean`.
 
 Steps 2 and 3 need no compiled code. So somebody could try them for `Prints` long before Lean compiles, and that would show early if this works.
 

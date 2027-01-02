@@ -15,7 +15,7 @@ A limit for how many instructions run isn't enough. A function can stay below it
 ## What's proved, and what's believed
 
 - **Proved:** that all of this is true in our description of the chip.
-- **New to trust:** for which instructions the time doesn't depend on the numbers in them. A claim rests on that, so it can't come from the hardware database, which no claim may rest on. It goes in the descriptions in `LeanLean/Machine`, and on the list of what you have to trust, `TRUST.md`. Measuring can show that it's wrong, and never that it's right.
+- **New to trust:** for which instructions the time doesn't depend on the numbers in them. A claim rests on that, so it can't come from the hardware database, which no claim may rest on. It goes in the descriptions in `LeaNaeL/Machine`, and on the list of what you have to trust, `TRUST.md`. Measuring can show that it's wrong, and never that it's right.
 - **Not in there at all:** what a chip does early because it guesses what comes next, and how much power it takes. In Apple's M1 and M2, the part that loads things early also follows numbers that look like addresses, and [GoFetch](https://gofetch.fail/) got keys out of constant-time code that way.
 
 ## What chips promise
@@ -29,10 +29,10 @@ This is what was there on December 31, 2026:
 
 ## Where to start
 
-- **A proof about two runs:** `never_tells` in `LeanLean/Machine/Safe.lean` says that a program does the same if you change memory that nobody handed it. This one is also about two runs, and `Returns` in `LeanLean/Machine/Call.lean` is only about one. So it's a claim of its own next to that.
-- **What a step reads and writes:** `reads` and `writes` in `LeanLean/Machine/Hardware.lean`, and `loads` and `stores` in `LeanLean/Compiler/Chip.lean`.
+- **A proof about two runs:** `never_tells` in `LeaNaeL/Machine/Safe.lean` says that a program does the same if you change memory that nobody handed it. This one is also about two runs, and `Returns` in `LeaNaeL/Machine/Call.lean` is only about one. So it's a claim of its own next to that.
+- **What a step reads and writes:** `reads` and `writes` in `LeaNaeL/Machine/Hardware.lean`, and `loads` and `stores` in `LeaNaeL/Compiler/Chip.lean`.
 - **The classic mistake:** `equal` in `Tests/Functions.lean` compares two blocks and stops at the first byte that's different. So the time says how much of a guess was right.
-- **Choosing without a jump:** `movne` in `LeanLean/Machine/X86.lean` does that. Today an `if` becomes a jump, and our description of Arm has no instruction like `movne` yet.
+- **Choosing without a jump:** `movne` in `LeaNaeL/Machine/X86.lean` does that. Today an `if` becomes a jump, and our description of Arm has no instruction like `movne` yet.
 
 ## What to settle first
 

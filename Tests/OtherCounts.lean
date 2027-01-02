@@ -1,4 +1,4 @@
-import LeanLean.Compiler.Making
+import LeaNaeL.Compiler.Making
 
 /-! Another made-up layout, to see that no habit of Lean's own got into the parts that make values and clean up. `Tests/Layouts.lean` does that for looking at them.
 
@@ -8,7 +8,7 @@ holders nobody counts any more, and the cell stays for good.
 The functions are in `X86/OtherCounts.lean` and `Arm/OtherCounts.lean`. Each chip has a file of its own, because the proofs for a pool take a few gigabytes while they're made. -/
 
 namespace Tests
-open LeanLean Compile
+open LeaNaeL Compile
 
 /-- **Math:** word(n) = 8n + 5, bare(i) = 8i + 5, real = the multiples of 8, tagAt = 0, size(ks) and partAt(ks, i) are 8 more than in leanLayout, and everything else is as it is there
 
