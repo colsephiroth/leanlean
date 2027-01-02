@@ -1,66 +1,56 @@
 #!/usr/bin/env python3
-"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like. The steps of each proof aren't in this file, because the website will read those out of the build by itself.
+"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like.
 
-    python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Everything has to be built before: `lake build`, and `lake build Demo`
-    python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`. It doesn't do that right now, and says why
+    python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Game of Life has to be built before, with `lake build Demo`
+    python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`
 
 `put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
 The commit may be another one, like after a merge, as long as the files are the same. It has to be on main, and doesn't have to be the newest one there. The branch always has just one commit, and only somebody who may write to it can use this.
 
 What's in the file:
 - `form`: the number of this form, below. Whoever changes what's in here gives it the next number, and the site says that it can't read it until somebody has taught it the new one.
-- `commit`, `date`, `subject`, `lean`: the version that this is about, and which Lean it has. `demo` has the commit and the date of the last change to Game of Life.
-- `links`: what uses what, down to the axioms, and the machine code of each compiled function. Links.lean reads that out of the build, and says more.
-- `files`: every text file here, as it stands.
+- `commit`, `date`, `subject`: the version that this is about. `demo` has the commit and the date of the last change to Game of Life.
+- `links`: what uses what in Game of Life, and where each piece stands. Links.lean reads that out of the build, and says more. It can also read the axioms and the machine code, and the site doesn't need those.
+- `files`: the files that the site shows pieces of or compares its words with, as they stand: the Lean, the README, the chapters in Snippets and the board.
 - `film`: what Game of Life wrote to the screen (Demo/film.txt.gz), in base64.
+
+Until form 2 this also had the proofs of all of LeaNaeL and the machine code, for a map of them. The website's branch `explorer-and-map` has that map, and the version cf27af7 here has what wrote the data for it.
 """
 import base64, json, lzma, os, subprocess, sys, tempfile
-FORM = 2
-# What each entry has in form 2. If one of these changes, the site can't read it any more, so this stops. Then FORM gets the next number, and this list the new names.
-ENTRIES = {
-    "ours": {"axioms", "doc", "end", "id", "kind", "line", "made", "module", "name", "says", "shown", "start", "uses"},
-    "lib": {"axioms", "id", "kind", "module", "name"},
-    "code": {"args", "arm", "bytes", "calls", "for", "lines", "name", "own", "starts", "steps"}}
+FORM = 3
+# What each entry of `links` has in form 3. If that changes, the site can't read it any more, so this stops. Then FORM gets the next number, and this the new names.
+ENTRY = {"doc", "end", "id", "kind", "line", "made", "module", "name", "says", "start", "uses"}
+FILES = ("README.md", "Snippets/*.md", "board/*.json", "LeaNaeL/*.lean", "Tests/*.lean", "Demo/*.lean")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 def git(*a, at=ROOT): return subprocess.run(["git", *a], cwd=at, check=True, capture_output=True, text=True).stdout.strip()
 
 # ---- what uses what
 def links():
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeaNaeL/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n")]
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "Demo/*.lean").split("\n")]
     r = subprocess.run(["lake", "env", "lean", "--run", "scripts/site/Links.lean", *mods], cwd=ROOT, capture_output=True, text=True)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
-    found = json.loads(r.stdout)
-    for kind, names in ENTRIES.items():
-        for x in found[kind]:
-            if x.keys() != names: sys.exit(f"Links.lean says something else about {x.get('id') or x.get('name')} now: {sorted(x.keys() ^ names)}. That's a new form, so look at FORM in scripts/site/data.py.")
-    return found
+    ours = json.loads(r.stdout)["ours"]
+    for x in ours:
+        if not ENTRY <= x.keys(): sys.exit(f"Links.lean doesn't say this about {x.get('id')} any more: {sorted(ENTRY - x.keys())}. That's a new form, so look at FORM in scripts/site/data.py.")
+    return dict(ours=[{k: v for k, v in x.items() if k in ENTRY} for x in ours])
 
 # ---- put it together
 def texts():
     out = {}
-    for f in git("ls-files").split("\n"):
-        path = os.path.join(ROOT, f)
-        if not os.path.isfile(path): continue
-        with open(path, "rb") as h: b = h.read()
-        try: out[f] = b.decode("utf-8") if b"\0" not in b else None
-        except UnicodeDecodeError: pass
-    return {f: t for f, t in out.items() if t is not None}
+    for f in git("ls-files", *FILES).split("\n"):
+        with open(os.path.join(ROOT, f), encoding="utf-8") as h: out[f] = h.read()
+    return out
 def write(path):
     at = lambda form, *more: git("log", "-1", "--format=" + form, *more)
     links_ = links()
     with open(os.path.join(ROOT, "Demo", "film.txt.gz"), "rb") as f: film = base64.b64encode(f.read()).decode()
     data = dict(form=FORM, commit=git("rev-parse", "HEAD"), date=at("%cI"), subject=at("%s"), demo=dict(commit=at("%H", "--", "Demo/*.lean"), date=at("%cI", "--", "Demo/*.lean")),
                 links=links_, files=texts(), film=film)
-    data["lean"] = data["files"]["lean-toolchain"].strip().split(":v")[-1]
     # A stronger setting makes the file a third smaller and takes ten times as long.
     with lzma.open(path, "wb", preset=2) as f: f.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
-    print(f"{os.path.basename(path)}: {data['commit'][:7]} {data['subject']}. {len(data['links']['ours'])} things from {len(data['files'])} files, {os.path.getsize(path) // 1024} KB")
-
-# The website can't read form 2 yet. It doesn't get the steps and the words next to the proofs by itself, and without those its notes would be empty. So `put` stops until it can, and whoever teaches it that takes this line out.
-WAITS = "Nothing got written. The steps and the words next to the proofs don't come from here any more, and the website can't read them by itself yet. The page that's online stays as it is until it can."
+    print(f"{os.path.basename(path)}: {data['commit'][:7]} {data['subject']}. {len(data['links']['ours'])} things in Game of Life, {len(data['files'])} files, {os.path.getsize(path) // 1024} KB")
 
 def put():
-    if WAITS: sys.exit(WAITS)
     git("fetch", "-q", "origin", "main")
     who = [x for k in ("user.name", "user.email") for x in ("-c", f"{k}={git('config', k)}")]
     commit = git("rev-parse", "HEAD")
