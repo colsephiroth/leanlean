@@ -1,4 +1,5 @@
 import LeanLean.Compiler.Compile
+import LeanLean.Compiler.Trusts
 
 /-! # From a normal Lean program to the compiled bytes
 
@@ -253,6 +254,10 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
         -- A `USize` has 64 bits in every program that this can be in, because the C compiler stops for any other kind of computer. Lean's logic leaves that open, so here the Lean that's running right now says what it has.
         if is == usizeIsWide then
           unless System.Platform.numBits == 64 do throwError "The claim is about a Lean where a `USize` has 64 bits, and here it has {System.Platform.numBits}."
+        -- Nobody can prove that Lean's own C does the same as a function in Lean. So that's somebody's word, like for any other C.
+        else if let some (c, g) ← standsIn? is then
+          unless trusting.contains c do
+            throwError "This is right only if '{c}' is the same as '{g}', and Lean leaves the first one to C. So nobody can prove that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
         -- Linux starts every program with the usual setting for numbers with a decimal point, and by the rules for calls, C puts it back before it calls anybody.
         else if real?.any fun real => is == mkApp (mkConst ``RealChip.Points) real then pure ()
         else

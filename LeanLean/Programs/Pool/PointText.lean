@@ -1,13 +1,24 @@
-import LeanLean.Compiler.Making
 import LeanLean.Compiler.LeansPoints
-import LeanLean.Programs.Pool.Code
+import LeanLean.Programs.Pool.PointWhole
 
-/-! # Layer 5: a `Float` as text, as machine code
+/-! # Layer 5: sine, cosine and the text of a `Float`, as machine code
 
-`toString x` calls this. It makes the string, and asks for one letter at a time. Which letters those are is C in Lean too, so the claim names our C for that: `Point.letterOf`. -/
+`x.sin`, `x.cos` and `toString x` call these. They work with whole numbers of any size, so they need a pool. They're compiled once here, so that not everybody has to do it again. -/
 
-namespace LeanLean
+namespace LeanLean.Point
 
-compile_def Point.written trusting Point.letterOf
+compile_def millionths
+compile_def sixDigits
+compile_def textOf
+compile_def text
 
-end LeanLean
+compile_def twoOverPi
+compile_def halfPi
+compile_def series
+compile_def ofPart
+compile_def atTurn
+compile_def wave
+compile_def sin
+compile_def cos
+
+end LeanLean.Point

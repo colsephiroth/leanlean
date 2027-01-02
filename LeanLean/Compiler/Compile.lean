@@ -1021,6 +1021,7 @@ where
 /-- What the claim takes for granted about a C function: it does what the Lean function of that name says. For `numBits`, it's that a `USize` has 64 bits, and that has nothing to do with the chip. For `RealChip.Points`, it's the chip's usual setting for numbers with a decimal point. -/
 def conditionFor (b : Backend) (real? : Option Expr) (f : Name) (stack : Nat) : MetaM Expr := do
   if f == sizeOfUSize then return usizeIsWide
+  if let some g := inLean? (← getEnv) f then return ← sameInLean f g
   let some real := real? | throwError "'{f}' is about a real chip, and this isn't."
   if f == usualPoints then return mkApp (mkConst f) real
   let info ← getConstInfo f
@@ -1036,23 +1037,26 @@ def conditionFor (b : Backend) (real? : Option Expr) (f : Name) (stack : Nat) : 
     withLocalDeclsDND named fun hs => mkForallFVars (xs ++ hs) claim
 
 /-- What that condition is called in a claim. -/
-def conditionName (f : Name) : Name := if f == sizeOfUSize then `usize_is_64 else if f == usualPoints then `usual_points else .mkSimple s!"trust_{f.getString!}"
+def conditionName (env : Environment) (f : Name) : Name :=
+  if f == sizeOfUSize then `usize_is_64 else if f == usualPoints then `usual_points else .mkSimple (if (inLean? env f).isSome then s!"{f.getString!}_is" else s!"trust_{f.getString!}")
 
 /-- What a claim says in words, with its conditions in front. -/
-def claimWords (trusts : Array Name) (says : String) : String :=
-  let c := trusts.toList.filter (!isSetting ·)
-  let ifs := (if c.isEmpty then [] else [s!"the C code of {", ".intercalate (c.map (s!"`{·}`"))} does what it should"]) ++ (if trusts.contains sizeOfUSize then ["a `USize` has 64 bits"] else []) ++
-    if trusts.contains usualPoints then ["the chip has its usual setting for numbers with a decimal point"] else []
+def claimWords (env : Environment) (trusts : Array Name) (says : String) : String :=
+  let (ours, c) := (trusts.toList.filter (!isSetting ·)).partition fun f => (inLean? env f).isSome
+  let ifs := ours.map (fun f => s!"`{f}` is the same as `{(inLean? env f).getD f}`") ++ (if c.isEmpty then [] else [s!"the C code of {", ".intercalate (c.map (s!"`{·}`"))} does what it should"]) ++
+    (if trusts.contains sizeOfUSize then ["a `USize` has 64 bits"] else []) ++ if trusts.contains usualPoints then ["the chip has its usual setting for numbers with a decimal point"] else []
   if ifs.isEmpty then says.capitalize else
     s!"IF {" and ".intercalate ifs}, then {says}" ++ (if c.isEmpty then "" else " Nobody has proved that condition about the C.") ++
+      (if ours.isEmpty then "" else s!" Lean leaves {" and ".intercalate (ours.map (s!"`{·}`"))} to C and says nothing about what comes out, so nobody can prove that.") ++
       (if trusts.contains sizeOfUSize then " Lean says that a `USize` has as many bits as the computer's addresses, and its logic leaves open which computer that is." else "") ++
       if trusts.contains usualPoints then " Linux starts every program with that setting." else ""
 
 /-- With the conditions for these. For C, the claim is about any real chip. -/
 def withTrust {m : Type → Type} [Monad m] [MonadControlT MetaM m] [MonadLiftT MetaM m] {α : Type} [Inhabited α] (b : Backend) (cs : Array (Name × Nat)) (k : Option Trust → m α) : m α := do
   if cs.isEmpty then return ← k none
-  withLocalDeclsD (if cs.all (·.1 == sizeOfUSize) then #[] else #[(`real, fun _ => pure (mkConst b.real))]) fun real => do
-    let conditions ← cs.mapM fun (c, stack) => return (conditionName c, ← conditionFor b real[0]? c stack)
+  let env ← (getEnv : MetaM Environment)
+  withLocalDeclsD (if cs.all (onlyAboutLean env ·.1) then #[] else #[(`real, fun _ => pure (mkConst b.real))]) fun real => do
+    let conditions ← cs.mapM fun (c, stack) => return (conditionName env c, ← conditionFor b real[0]? c stack)
     withLocalDeclsDND conditions fun that => k (some { real? := real[0]?, that := (cs.map (·.1)).zip that })
 /-- All of those, in the order in which a claim has them. -/
 def Trust.all (t : Trust) : Array Expr := t.real?.toArray ++ t.that.map (·.2)
@@ -1173,6 +1177,7 @@ partial def compileAt (backend : Backend) (f : Ident) (trusting : Array Ident :=
   let trusted ← trusting.mapM fun c => do
     if isSetting c.getId then return (c.getId, 0)
     let c' ← realizeGlobalConstNoOverloadWithInfo c
+    if (inLean? (← getEnv) c').isSome then return (c', 0)
     let some { isC := true, stack, .. } := backend.callee? (← getEnv) c' | throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
     return (c', stack)
   withTrust backend trusted fun trust? => compileWith name trust?
@@ -1363,11 +1368,11 @@ where
       let that := t.that.filter fun (c, h) => !isSetting c || calls c || ks.any (·.ways.uses h)
       if that.isEmpty then none else some { t with that }
     -- Without the chip's setting, it may not have to be about a real chip at all.
-    if let some t := trust? then if t.real?.isSome && t.that.all (·.1 == sizeOfUSize) then
+    if let some t := trust? then if t.real?.isSome && t.that.all (onlyAboutLean env ·.1) then
       nowTrusts.set (t.that.map (·.1))
       throw (.internal needsTrust)
     if let (some t, false) := (trust?, made) then
-      let calls (c : Name) : Bool := isSetting c || calls c
+      let calls (c : Name) : Bool := isSetting c || calls c || ((inLean? env c).isSome && t.that.any fun (c', h) => c' == c && ks.any (·.ways.uses h))
       if (← asked.get).isSome && !t.that.all (calls ·.1) then
         nowTrusts.set ((t.that.map (·.1)).filter calls)
         throw (.internal needsTrust)
@@ -1577,7 +1582,7 @@ where
         check name (self ++ `keeps) (← mkForallFVars hyps (← inferType keeps)) (← mkLambdaFVars hyps keeps)
         addDocStringCore (self ++ `keeps) s!"`{name}` gives back all the memory that it gets."
     addDocStringCore code s!"The {backend.name} machine code of `{name}`."
-    addDocStringCore compiled (claimWords trusts s!"the {backend.name} machine code of `{name}` always gives the same answer as `{name}`, and it's Safe.")
+    addDocStringCore compiled (claimWords (← getEnv) trusts s!"the {backend.name} machine code of `{name}` always gives the same answer as `{name}`, and it's Safe.")
 
   /-- The code, and the proof that it's right. -/
   finish (trust? : Option Trust) (base : Array Expr) (ks : Array Taken) : MetaM Unit := do
@@ -2084,6 +2089,7 @@ def cCode (backend : Backend) (f n : Syntax) (source : TSyntax `str) (stack : Na
   let computer := backend.toComputer
   let name ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo f
   if (computer.callee? (← getEnv) name).isSome then throwErrorAt f "'{name}' has machine code already."
+  if let some g := inLean? (← getEnv) name then throwErrorAt f "There's a function in Lean for '{name}' already: '{g}'."
   unless stack < 2 ^ 31 do throwErrorAt n "That's more stack than a function may ask for."
   let symbol := (getExternNameFor (← getEnv) `c name).getD name.getString!
   let answer ← liftTermElabM do Meta.forallTelescopeReducing (← getConstInfo name).type fun _ type => smallInC type
@@ -2119,5 +2125,25 @@ elab (name := cCodeCmd) "c_code " f:ident &" stack " n:num " := " source:str : c
 
 @[inherit_doc cCodeCmd]
 elab "c_code " f:ident " for " &"arm" &" stack " n:num " := " source:str : command => cCode arm f n source n.getNat
+
+/-- What `lean_code` does. -/
+def leanCode (f g : Ident) : CommandElabM Unit := do
+  let env ← getEnv
+  let (c, c') ← liftCoreM do return (← realizeGlobalConstNoOverloadWithInfo f, ← realizeGlobalConstNoOverloadWithInfo g)
+  let some info := env.find? c | throwErrorAt f "I can't find '{c}'."
+  let some info' := env.find? c' | throwErrorAt g "I can't find '{c'}'."
+  unless info matches .opaqueInfo _ do throwErrorAt f "Lean says what '{c}' does, so you can prove that it's the same as '{c'}'. This is only for functions that Lean leaves to C."
+  unless info.levelParams.isEmpty && info'.levelParams.isEmpty do throwErrorAt f "So far this is only for functions with one fixed type."
+  unless info' matches .defnInfo _ do throwErrorAt g "'{c'}' has to be a function in Lean that says what it does."
+  unless ← liftTermElabM <| Meta.isDefEq info.type info'.type do throwErrorAt g "'{c'}' has another type than '{c}':{indentExpr info'.type}"
+  if info'.value?.any (·.getUsedConstants.contains c) then throwErrorAt g "'{c'}' calls '{c}' itself."
+  if let some g := inLean? env c then throwErrorAt f "There's a function in Lean for '{c}' already: '{g}'."
+  if [x86, arm].any fun b => (b.callee? env c).isSome then throwErrorAt f "'{c}' has machine code already."
+  modifyEnv (inLeans.addEntry · (c, c'))
+
+/-- `lean_code f := g` is for a function `f` that Lean leaves to C, like `Float.floor`. It says that `g` is the same function, written in Lean. Whoever calls `f` then gets the code of `g`.
+
+Lean says nothing about what comes out of `f`, so nobody can prove that the two are the same. Any claim that goes by it says so in front, as `∀ x, f x = g x`, and only if somebody asks for that with `trusting f`. -/
+elab "lean_code " f:ident " := " g:ident : command => leanCode f g
 
 end LeanLean.Compile.Command

@@ -235,7 +235,7 @@ structure Question where
   prop : Expr
   flip : Bool
 
-/-- What the claim takes for granted: for each C function that it does what it should, and a real chip if there's any C. Two names stand for something else: `numBits` for a `USize` having 64 bits, and `RealChip.Points` for the chip's usual setting for numbers with a decimal point. -/
+/-- What the claim takes for granted: for each C function that it does what it should, and a real chip if there's any C. For one that Lean leaves to C and that has a stand-in in Lean, it's that the two are the same. Two names stand for something else: `numBits` for a `USize` having 64 bits, and `RealChip.Points` for the chip's usual setting for numbers with a decimal point. -/
 structure Trust where
   real? : Option Expr := none
   that  : Array (Name × Expr)
@@ -254,6 +254,28 @@ def usualPoints : Name := ``X86.RealChip.Points
 /-- Is this one of those two? Nobody has to ask for them: a claim has them if its proof needs them. -/
 def isSetting (c : Name) : Bool := c == sizeOfUSize || c == usualPoints
 
+/-! ## What Lean leaves to C
+
+Lean says nothing about what comes out of a function like `Float.floor`: it's `opaque`, and C does the work. So nobody can prove anything about it. But somebody can write the same function in Lean, and then the compiler takes that one.
+All that a claim takes for granted then is that the two are the same: `∀ x, x.floor = Point.floor x`. `lean_code` in `Compile.lean` says which function that is. -/
+
+initialize inLeans : SimplePersistentEnvExtension (Name × Name) (NameMap Name) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m (f, g) => m.insert f g
+    addImportedFn := fun es => es.foldl (fun m e => e.foldl (fun m (f, g) => m.insert f g) m) {} }
+
+/-- The function in Lean that stands for `f`, if Lean itself leaves `f` to C. -/
+def inLean? (env : Environment) (f : Name) : Option Name := (inLeans.getState env).find? f
+
+/-- **Math:** f(x) = g(x) for all x
+
+**English:** the function `g` in Lean gives the same as `f`, which Lean leaves to C. -/
+def sameInLean (f g : Name) : MetaM Expr := do
+  forallTelescope (← getConstInfo f).type fun xs _ => do mkForallFVars xs (← mkEq (mkAppN (mkConst f) xs) (mkAppN (mkConst g) xs))
+
+/-- Is this a condition about Lean, and not about a chip? Then the claim needs no real one. -/
+def onlyAboutLean (env : Environment) (c : Name) : Bool := c == sizeOfUSize || (inLean? env c).isSome
+
 /-! ## Numbers with a decimal point -/
 
 /-- Lean's own functions that calculate with them. Each one is a little function in machine code, and `Programs/Points.lean` proves that those are right. -/
@@ -265,7 +287,7 @@ def pointLooks : List Name := [``Float.toUInt64, ``Float.toUInt32, ``Float.toUIn
 /-- And these are just a comparison of bits. The theorem says which one. -/
 def pointWays : List (Name × Name) := [(``Float.isNaN, ``Point.isNaN_way), (``Float.isFinite, ``Point.isFinite_way), (``Float.isInf, ``Point.isInf_way)]
 
-/-- What Lean can do with them, and there's no code for it here unless somebody brings some. Most of these are C in Lean too, like `Float.sin`. Those can get theirs from `c_code`, and `LeansPoints.lean` has a few. -/
+/-- What Lean can do with them, and there's no code for it here unless somebody brings some. Most of these are C in Lean too, like `Float.sin`. `lean_code` gives them one in Lean, and `LeansPoints.lean` does that for a few. -/
 def notYetPoints : List Name := [``Float.toString, ``Float.toUSize, ``Float.frExp, ``USize.toFloat,
   ``Float.sin, ``Float.cos, ``Float.tan, ``Float.asin, ``Float.acos, ``Float.atan, ``Float.atan2, ``Float.sinh, ``Float.cosh, ``Float.tanh, ``Float.asinh, ``Float.acosh, ``Float.atanh, ``Float.exp, ``Float.exp2, ``Float.log, ``Float.log2,
   ``Float.log10, ``Float.pow, ``Float.fma, ``Float.cbrt, ``Float.ceil, ``Float.floor, ``Float.round, ``Float.scaleB, ``Float.toInt64, ``Float.ofInt, ``Float.ofScientific,
@@ -2960,6 +2982,21 @@ def Backend.proof (b : Backend) (trust? : Option Trust) (lib? : Option Expr := n
   let speaks := mkAppN (mkConst ``Speaks.with) ((← inferType plain.2).getAppArgs ++ #[plain.2, none_, mkAppN (mkConst ``Lib.base) all, mkAppN (mkConst ``Lib.text) all])
   return (mkAppN (mkConst ``Lib.on) all, speaks)
 
+/-- How to say that it may go by this one. -/
+def sayTrusting (c : Name) : ReadM MessageData := do
+  let r ← read
+  let asked? ← asked.get
+  let all := match asked? with | some a => a.may.push c | none => #[c]
+  return m!"To use it anyway, say so: compile_def {(asked?.map (·.root)).getD r.self}{r.backend.after} trusting {MessageData.joinSep (all.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
+
+/-- The proof that this function, which Lean leaves to C, is the same as the one in Lean that stands for it. The claim says that in front, and somebody has to ask for it. -/
+def standsFor (c g : Name) : ReadM Expr := do
+  if let some (_, h) := (← read).trust?.bind (·.that.find? (·.1 == c)) then return h
+  if (← asked.get).any (·.may.contains c) then
+    nowTrusts.modify fun cs => if cs.contains c then cs else cs.push c
+    throw (.internal needsTrust)
+  throwError "Lean leaves '{c}' to C, and says nothing about what comes out of it. '{g}' is the same in Lean, but nobody can prove that it is.\n{← sayTrusting c}"
+
 /-- The function `f` with these arguments keeps its promise: the proof, and how much of the stack it needs. Also its number in the list of what gets called, what the promise says, and its code.
 Code that this compiler made can stand anywhere in shared code, so then the promise is about that place. Any other code is what it is. -/
 def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Expr × Expr) := do
@@ -2977,8 +3014,8 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
         nowTrusts.modify (·.push c)
         throw (.internal needsTrust)
       let why := if callee.isC then m!"'{c}' is C, and nobody has proved what it does." else m!"'{f}' calls '{c}'. That's C, and nobody has proved what it does."
-      let all := match asked? with | some a => a.may.push c | none => #[c]
-      throwError "{why}\nTo use it anyway, say so: compile_def {(asked?.map (·.root)).getD r.self}{r.backend.after} trusting {MessageData.joinSep (all.toList.map (m!"{·}")) " "}. Then the claim gets a condition that everyone can see."
+      let why := match inLean? (← getEnv) c with | some g => m!"'{f}' goes by '{c}', and Lean leaves that to C. '{g}' is the same in Lean, but nobody can prove that it is." | none => why
+      throwError "{why}\n{← sayTrusting c}"
   let that (c : Name) : Expr := ((r.trust?.map (·.that)).getD #[]).find? (·.1 == c) |>.map (·.2) |>.getD (mkConst c)
   let raw := args
   let args ← args.mapM fun a => do instantiateMVars (← known a)
@@ -2995,7 +3032,7 @@ def promiseOf (f : Name) (args : Array Expr) : ReadM (Nat × Expr × Expr × Exp
   let (proof, move?) ← match callee.isC, r.trust?.bind (·.real?) with
     | true, _ => pure (mkAppN (that f) args, none)
     | false, none => pure (compiled #[], none)
-    | false, some real => if callee.trusts.all (· == sizeOfUSize) then pure (compiled #[], some real) else pure (compiled #[real], none)
+    | false, some real => if callee.trusts.all (onlyAboutLean (← getEnv)) then pure (compiled #[], some real) else pure (compiled #[real], none)
   -- What else does it want to know? About memory, it asks with the reader's own placeholders.
   let mut proof := proof
   let mut type ← inferType proof
@@ -3416,9 +3453,13 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
     let h := mkAppN (mkConst way) r.val.getAppArgs
     let some (_, _, val) := (← inferType h).eq? | oops e "I can't look into this function."
     return ← follow e r last (next r.val { val, same? := some h } last)
+  if let some g := inLean? (← getEnv) f then
+    let r ← argsFirst e
+    let args := r.val.getAppArgs
+    return ← follow e r last (next r.val { val := mkAppN (mkConst g) args, same? := some (mkAppN (← standsFor f g) args) } last)
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv].contains f then if (← whnfR args[0]!).isConstOf ``Float then if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   if notYetPoints.contains f && ((← read).backend.callee? (← getEnv) f).isNone then
-    if (← getConstInfo f) matches .opaqueInfo _ then oops e m!"'{f}' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that."
+    if (← getConstInfo f) matches .opaqueInfo _ then oops e m!"'{f}' is C in Lean too, and Lean says nothing about what comes out of it. You can say what it does with a function of your own in Lean: lean_code {f} := …. Then the claim says that it goes by that."
     oops e m!"So far I can't do '{f}'. With numbers with a decimal point, I know + - * /, the square root, -x, |x|, < ≤ ==, isNaN, isFinite, isInf, minimum, maximum, toBits, ofBits, and whole numbers of up to 64 bits to decimal ones and back."
   if args.size == 6 && [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul].contains f then unless ← isNumberType args[2]! do if let some e' ← unfoldProjInst? e then return ← goThrough e'.headBeta last
   -- A number that Lean worked out when the value was made. It's in the cell, and it gets loaded from there.
@@ -3536,7 +3577,7 @@ partial def known? (e : Expr) (f : Name) (args : Array Expr) (last : Bool) : Rea
   | ``BitVec.toNat, _ | ``Nat.succ, _ | ``BitVec.ofNat, _ | ``UInt64.ofNat, _ | ``UInt8.ofNat, _ | ``Nat.toUInt64, _ | ``Nat.toUInt8, _ | ``Nat.add, _ | ``UInt64.add, _
   | ``UInt32.toNat, _ | ``UInt16.toNat, _ | ``Char.toNat, _ | ``UInt32.toUInt64, _ | ``UInt32.toUInt16, _ | ``UInt32.toUInt8, _ | ``UInt16.toUInt64, _ | ``UInt16.toUInt32, _ | ``UInt16.toUInt8, _ | ``UInt8.toUInt32, _ | ``UInt8.toUInt16, _
   | ``UInt64.toUInt32, _ | ``UInt64.toUInt16, _ | ``UInt32.ofNat, _ | ``UInt16.ofNat, _ | ``Nat.toUInt32, _ | ``Nat.toUInt16, _ | ``UInt32.add, _ | ``UInt32.sub, _ | ``UInt16.add, _ | ``UInt16.sub, _
-  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Bool.toNat, _ | ``Choice.which, _ | ``Along.plain, _ | ``USize.toUInt64, _ | ``Float.toBits, _ => return ← argsFirst e
+  | ``UInt8.add, _ | ``UInt64.sub, _ | ``UInt8.sub, _ | ``Bool.toUInt64, _ | ``Bool.toNat, _ | ``Choice.which, _ | ``Along.plain, _ | ``USize.toUInt64, _ | ``Float.toBits, _ | ``Float.ofBits, _ | ``Float.neg, _ | ``Float.abs, _ => return ← argsFirst e
   -- The number of a name says which one it is.
   | ``Choice.named, _ | ``Along.named, _ => return ← numberNamed (← argsFirst e (· == 2))
   | ``boolBy, _ => return ← numberNamed (← argsFirst e (· == 0))
