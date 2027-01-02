@@ -85,12 +85,17 @@ initialize needsCare : InternalExceptionId ← registerInternalExceptionId `LeaN
 initialize needsFewer : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsFewer
 /-- Or that a new cell needs more numbers at once than there are registers. None of the other ways helps with that, so it goes on with a part of the stack right away. -/
 initialize needsStack : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsStack
+/-- Or that it goes by a function that Lean leaves to C, and that has a stand-in in Lean. Then it starts again, and gets the proof that the two are the same as an argument. That's only there for the proofs. -/
+initialize needsSame : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsSame
+/-- Which one that is. -/
+initialize nowSame : IO.Ref Name ← IO.mkRef .anonymous
 /-- It goes through too much in one piece. Then it starts again, and comes in parts. -/
 initialize needsParts : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsParts
 /-- The parts don't take enough of the work away. Then it starts again in one piece. -/
 initialize needsWhole : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsWhole
 /-- What came out is very long. -/
 initialize needsShorter : InternalExceptionId ← registerInternalExceptionId `LeaNaeL.needsShorter
+
 
 /-- With only that around. -/
 def onlyLib {α : Type} (way : Way) (k : MetaM α) : MetaM α := do
@@ -107,6 +112,62 @@ def isPart (env : Environment) (f : Name) : Bool := (partsMade.getState env).any
 
 initialize lows : SimplePersistentEnvExtension Low (Array Low) ←
   registerSimplePersistentEnvExtension { addEntryFn := Array.push, addImportedFn := fun es => es.foldl (fun m e => m ++ e) #[] }
+
+/-! Some functions get a proof that's in no Lean program: the one that says `∀ x, x.toString = Point.text x`. It comes before all the other arguments, and everybody who calls such a function gets it too. -/
+
+/-- If this says that a function which Lean leaves to C is the same as its stand-in: which function that is. -/
+def sameOf? (env : Environment) (type : Expr) : Option Name := do
+  guard type.isForall
+  let (``Eq, #[_, a, b]) := type.getForallBody.getAppFnArgs | none
+  let f ← a.getAppFn.constName?
+  let g ← inLean? env f
+  guard (b.getAppFn.isConstOf g)
+  return f
+
+/-- The function without those proofs, and which ones it gets. -/
+def unmarked (env : Environment) (what : Expr) (cs : Array Name := #[]) : Expr × Array Name := match what with
+  | .lam _ t b _ => if let (some c, false) := (sameOf? env t, b.hasLooseBVars) then unmarked env b (cs.push c) else (what, cs)
+  | _ => (what, cs)
+
+/-- Which functions need such a proof, as far as that has turned out. -/
+initialize marks : IO.Ref (List (Expr × Name)) ← IO.mkRef []
+def mark (what : Expr) (c : Name) : MetaM Unit := do
+  if what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv)) then
+    throwError "So far a new function can't go by '{c}', because Lean leaves that to C. Call it before you make the new function, and let that one use what came out."
+  let (what, _) := unmarked (← getEnv) what
+  marks.modify fun l => if l.any (fun (w, c') => c' == c && w == what) then l else l ++ [(what, c)]
+
+/-- The proofs that this function gets. One that's compiled already says so itself. -/
+def marksOf (what : Expr) : MetaM (Array Name) := do
+  let env ← getEnv
+  let found := ((← marks.get).filter (·.1 == what)).map (·.2)
+  let there := (lows.getState env).foldl (init := []) fun l low => if !low.what.isLambda || !low.what.bindingDomain!.isForall then l else
+    let (w, cs) := unmarked env low.what
+    if !cs.isEmpty && w == what then l ++ cs.toList else l
+  return (found ++ there).eraseDups.toArray
+
+/-- Put those proofs in front. -/
+def withMarks (what : Expr) (cs : Array Name) : MetaM Expr := do
+  let env ← getEnv
+  cs.foldrM (init := what) fun c what => do
+    let some g := inLean? env c | throwError "I lost '{c}'."
+    return .lam (conditionName env c) (← sameInLean c g) what .default
+
+/-- The proof that this function of Lean's is the same as its stand-in. If the function that's being written doesn't have it, everything starts again. -/
+def sameProof (c : Name) : MetaM Expr := do
+  let some g := inLean? (← getEnv) c | throwError "I lost '{c}'."
+  let p ← sameInLean c g
+  for d in ← getLCtx do if d.type == p then return d.toExpr
+  nowSame.set c
+  throw (.internal needsSame)
+
+/-- Does this function have code that works in a pool? -/
+def makesValues (env : Environment) (c : Name) : Bool := (lows.getState env).any (·.what.getLambdaBody.getAppFn.isConstOf c)
+/-- Does this function need a pool? It does if it has code that works in one, or if it calls something that only has such code. -/
+def needsMemory (env : Environment) (f : Name) : Bool :=
+  makesValues env f || (env.find? f).any fun info => info.value?.any (·.getUsedConstants.any fun c => c != f && makesValues env c)
+/-- Does the stand-in for this function need a pool? That's clear once it's compiled. -/
+def standsInMemory (env : Environment) (c : Name) : Bool := (inLean? env c).any (needsMemory env)
 
 /-- Somebody who has something, at this point of the function. -/
 inductive Has where
@@ -1781,7 +1842,7 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if let (``HSub.hSub, #[_, _, _, _, a, b]) := e.getAppFnArgs then if (← whnfR type).isConstOf ``Nat then
     unless (← byNumbers? (← mkAppM ``LE.le #[b, a])).isSome do return false
   let env ← getEnv
-  if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome then return false
+  if (← getMatcherInfo? c).isSome || (← majorOf? c).isSome || standsInMemory env c then return false
   if (env.getModuleIdxFor? c).any fun i => [`Init, `Std].contains env.header.moduleNames[i.toNat]!.getRoot then
     -- Some of these start with a question too, like `Char.toUpper`.
     if e.hasFVar then if let some (.defnInfo d) := env.find? c then if (← startsWithChoice d.value) && !(← callsItself c) then return false
@@ -1790,7 +1851,10 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if (← mattersFor type) == .linked && !(← whnfR type).isConstOf ``Nat then if ← callsItself c then return false
   if ← valuesInside c then return false
   -- A function gets a yes or no the way it is, so nobody has to ask for it.
-  if ← getsCalled c then return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
+  if ← getsCalled c then
+    -- One that gets only numbers can still work with larger ones, and then it needs the pool.
+    if makesValues env c && [x86, arm].all fun b => (b.callee? env c).isNone then return false
+    return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -3137,6 +3201,8 @@ partial def rowing (s : Now) (e : Expr) (c : Name) (args : Array Expr) : MetaM (
   | _, _ => generic
 where
   another : MetaM (Option Spot) := do
+    if let some g := inLean? (← getEnv) c then
+      return some { todo := .again (mkAppN (mkConst g) args) (some (mkAppN (← sameProof c) args)), e }
     let some (e', h) ← otherWay? e | return none
     return some { todo := .first (mkConst ``True) (mkConst ``True.intro) fun _ => return (e', h), e }
   generic : MetaM (Option Spot) := do
@@ -5375,7 +5441,8 @@ def splitCall (s : Now) (e : Expr) : MetaM (Expr × Array Expr) := do
       | [] =>
         let what ← mkLambdaFVars (out ++ xs) (mkAppN f args')
         if what.hasFVar then throwError "So far I can't call a function when the type of what it gets depends on another value:{indentExpr e}"
-        return (named what, outside ++ dyn)
+        let cs ← marksOf what
+        return (← withMarks (named what) cs, (← cs.mapM sameProof) ++ outside ++ dyn)
       | (a, m) :: l =>
         if m == .gone && !(← isProof a) then
           -- What a loop does in one turn can speak of a proof that the loop gets too, like the one that its step isn't 0. Then it speaks of the loop's own.
@@ -7270,7 +7337,8 @@ def insideOf (e : Expr) : MetaM (Option (Expr × Option Expr)) := do
     let h := mkAppN (mkConst eq) e.getAppArgs
     let some (_, _, rhs) := (← inferType h).eq? | throwError "no equation"
     return some (rhs, some h)
-  let thm? ← match forLoop? (← getEnv) g with | some (_, thm) => pure (some thm) | none => getUnfoldEqnFor? g (nonRec := true)
+  -- Lean gives up at `x <<< 192` while it makes that equation, because it counts the 192 down one by one. For a function that doesn't call itself, there's another way.
+  let thm? ← match forLoop? (← getEnv) g with | some (_, thm) => pure (some thm) | none => tryCatchRuntimeEx (getUnfoldEqnFor? g (nonRec := true)) fun ex => do if ex.isInterrupt || (← callsItself g) then throw ex else return none
   if let some thm := thm? then
     -- `f = g` is an equation without arguments, so they come afterwards.
     let some eq := (← getEnv).find? thm | cantLook g
@@ -7646,7 +7714,7 @@ def promising (way : Way) (backend : Backend) (low : Low) : TermElabM Unit := do
   -- It can go by a `USize` having 64 bits. But it can't call C so far, because nobody would say what that does.
   let trusts := trustsOf backend (← getEnv) low.name
   if trusts.contains usualPoints then throwError "So far a new function can't calculate with numbers with a decimal point. What only looks at their bits works, like -x, x.abs and x.isNaN."
-  if let some c := trusts.find? (· != sizeOfUSize) then throwError "So far a new function can't call C, and this one calls '{c}'."
+  if let some c := trusts.find? (! onlyAboutLean (← getEnv) ·) then throwError "So far a new function can't call C, and this one calls '{c}'."
   let _ : Size := ⟨backend.bits⟩
   controlAt MetaM fun run => onlyLib way <| run do
   withTrust backend (trusts.map (·, 0)) fun trust? => do
@@ -7761,106 +7829,112 @@ structure Signed where
   homeIs : Option Expr
 
 /-- Make the second function for `what`. `root` is the function that somebody wants to compile, and `doing` are the ones that wait for this one. -/
-partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
-  let { careful, spares, .. } := how
-  let ours := way
-  let way := { way with early := way.early && how.early, packs := how.packs, framed := how.frames, parts := how.parts, reuses := how.reuses && !how.parts, regs := if how.frames then fun _ => 1000 else way.regs }
-  let chip := backend.names
-  if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
-  fillIn way.counts
-  let env ← getEnv
-  if doing.contains what then 
-    let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
-    throwError "These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: {MessageData.andList names}"
-  -- A long function has many parts, and each of them waits for the next one. Each of those is shorter, so that has an end.
-  let waits := doing.filter fun w => !w.getLambdaBody.getAppFn.constName?.any (isPart env)
-  if waits.length > 40 || doing.length > 1000 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
-  let short (what : Expr) := match what.getLambdaBody.getAppFn with
-    -- One that nobody proved to end has its code in `f.run`, and `f` is what people call it.
-    | .const (.str f "run") _ => if env.contains (f ++ `within) then toString ((f.components.filter (!chip.components.contains ·)).getLastD f) else "run"
-    | .const c _ => c.components.getLast!.toString
-    | _ => "part"
-  -- Functions that call each other get written together.
-  let whats ← matesOf what
-  for what in whats do lambdaTelescope what fun xs e => onlyOurs do
-    for x in xs do
-      let type ← inferType x
-      if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
-      unless (← isProp type) || (← isWorld type) do sayable type
-    sayable (← answerOf_ e).1
-  let mut names := #[]
-  for w in whats do
-    let base := if doing.isEmpty && w == what then root ++ `making else root ++ .mkSimple s!"making_{short w}"
-    let mut name := base
-    let mut i := 1
-    -- Its room comes first, and on the way there may already be another one that wants the same name.
-    while names.contains name || [name, name ++ `room].any (← getEnv).contains || (← inWork.get).contains name do
-      i := i + 1
-      name := base.appendIndexAfter i
-    names := names.push name
-  let name := names[0]!
-  if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
-  if what.getLambdaBody.isAppOf ``acted then return ← handedOver name (onRefs := true)
-  if what.getLambdaBody.isAppOfArity ``byItself 2 then return ← onItsOwn name
-  if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
-  let measures ← measuresIn whats
-  let itself := (measures[0]?.join).isSome
-  let used ← IO.mkRef (#[] : Array Low)
-  -- Once it's written down how much room it needs, a second try can't start from here.
-  let settled ← IO.mkRef false
-  let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do
-    -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
-    let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
-    let old ← getEnv
-    let before ← inWork.get
-    inWork.set (names.foldl (·.insert ·) before)
-    let (low, _) ← try (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
-      let low ← makeLow ours backend root (whats.toList ++ doing) w how
-      unless itself && low.deep do compileNow backend low how
-      return low).run
-      finally inWork.set before
-    if itself && low.deep then
-      -- `copies 3 x` always goes equally deep, also if `copies n x` doesn't. Then nobody has to look.
-      let known := lows.getState (← getEnv)
-      -- The same goes for a function that only makes calls like that. How much of the stack it needs is just a number then.
-      let clear ← if !low.spare && !(low.most.beta args).hasFVar then pure true else if (known.find? (·.name == low.name)).any (·.uses.any fun u => u != low.name && known.any fun l => l.name == u && l.deep) then pure false else match ← measureFor? w with
-        | some n => pure (← depth? (← zetaReduce (n.beta args))).isSome
-        | none => pure false
-      unless clear do throw (.internal needsCare)
-      (compileNow backend low { careful, done := ← IO.mkRef none, work := ← IO.mkRef 0 }).run'
-    unless old.contains low.name || (← settled.get) do how.done.set (some (← getEnv))
-    used.modify fun l => if l.any (·.name == low.name) then l else l.push low
-    return low
-  let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
-  -- Counting how much room it needs also finds everything whose code has to be there.
-  let places ← IO.mkRef (#[] : Array Low)
-  let place (low : Low) : MetaM Unit := places.modify fun l => if l.any (·.name == low.name) then l else l.push low
-  let sunk ← IO.mkRef false
-  let sinks : MetaM Unit := do
-    if careful then throw (.internal needsSpare)
-    sunk.set true
-  let needs ← addRooms root (whats.zip names |>.map fun (w, n) => (if doing.isEmpty && w == what then root ++ `room else n ++ `room, w)) way measures lowFor spares place sinks (if how.parts && how.sure then none else some how.work) (if how.parts then none else how.most?)
-  settled.set true
-  let (placed, block?) ← putInText name backend (← places.get)
-  let homed := !placed.isEmpty
-  let plans := (whats.zip names).mapIdx fun i (what, name) => ({ what, name, need := needs[i]!, measure? := (measures[i]?).join } : Plan)
-  let base : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := default, made := default, what, self := default, lowFor, placed, lifted, root }
-  let kept := if homed then some (name ++ `kept) else none
-  let mosts ← if plans.size == 1 then
-      match plans[0]? with
-      | none => throwError "nothing to do"
-      | some p => pure #[← writeOne p base how spares kept]
-    else writeAll plans base how spares kept
-  let deep := (← sunk.get) || (← used.get).any (·.deep)
-  for (p, most) in plans.zip mosts do
-    -- Whoever asked for a call to `f` means the function that does the work too.
-    if let some f := p.what.getLambdaBody.getAppFn.constName? then
-      if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) p.name .noinline))
-    let lib := takesLib (← getConstInfo p.name).type
-    modifyEnv (lows.addEntry · { name := p.name, chip, what := p.what, deep, careful := how.asked && spares, need? := some p.need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := kept, most })
-  let some low := (lows.getState (← getEnv)).find? (·.name == name) | throwError "I lost '{name}'."
-  return low
+partial def makeLow (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := do
+  try write way backend root doing what how catch e =>
+    if let .internal id _ := e then if id == needsSame then
+      -- So this one needs the proof too, and all the ones that it calls and that call it back.
+      for w in (← controlAt MetaM fun run => onlyLib way <| run (matesOf what)) do mark w (← nowSame.get)
+    throw e
 where
+  write (way : Way) (backend : Backend) (root : Name) (doing : List Expr) (what : Expr) (how : Going) : TermElabM Low := Term.withoutErrToSorry <| controlAt MetaM fun run => onlyLib way <| run do
+    let { careful, spares, .. } := how
+    let ours := way
+    let way := { way with early := way.early && how.early, packs := how.packs, framed := how.frames, parts := how.parts, reuses := how.reuses && !how.parts, regs := if how.frames then fun _ => 1000 else way.regs }
+    let chip := backend.names
+    if let some low := (lows.getState (← getEnv)).find? (fun l => l.what == what && l.chip == chip && !(if careful then l.deep else l.careful)) then return low
+    fillIn way.counts
+    let env ← getEnv
+    if doing.contains what then 
+      let names := doing.reverse.map fun w => m!"'{w.getLambdaBody.getAppFn}'"
+      throwError "These functions call each other through something else, like through a function that one of them hands over, and so far I can't do that: {MessageData.andList names}"
+    -- A long function has many parts, and each of them waits for the next one. Each of those is shorter, so that has an end.
+    let waits := doing.filter fun w => !w.getLambdaBody.getAppFn.constName?.any (isPart env)
+    if waits.length > 40 || doing.length > 1000 then throwError "I can't find an end to this. Each time that I look into it, it calls something new."
+    let short (what : Expr) := match what.getLambdaBody.getAppFn with
+      -- One that nobody proved to end has its code in `f.run`, and `f` is what people call it.
+      | .const (.str f "run") _ => if env.contains (f ++ `within) then toString ((f.components.filter (!chip.components.contains ·)).getLastD f) else "run"
+      | .const c _ => c.components.getLast!.toString
+      | _ => "part"
+    -- Functions that call each other get written together.
+    let whats ← matesOf what
+    for what in whats do lambdaTelescope what fun xs e => onlyOurs do
+      for x in xs do
+        let type ← inferType x
+        if (← whnf type).isSort then throwError "So far I can only compile functions for one fixed type, and '{← x.fvarId!.getUserName}' can be any type."
+        unless (← isProp type) || (← isWorld type) do sayable type
+      sayable (← answerOf_ e).1
+    let mut names := #[]
+    for w in whats do
+      let base := if doing.isEmpty && w == what then root ++ `making else root ++ .mkSimple s!"making_{short w}"
+      let mut name := base
+      let mut i := 1
+      -- Its room comes first, and on the way there may already be another one that wants the same name.
+      while names.contains name || [name, name ++ `room].any (← getEnv).contains || (← inWork.get).contains name do
+        i := i + 1
+        name := base.appendIndexAfter i
+      names := names.push name
+    let name := names[0]!
+    if what.getLambdaBody.isAppOf ``applied then return ← handedOver name
+    if what.getLambdaBody.isAppOf ``acted then return ← handedOver name (onRefs := true)
+    if what.getLambdaBody.isAppOfArity ``byItself 2 then return ← onItsOwn name
+    if ← lambdaTelescope what fun _ e => return (← asksHidden? e).isSome then return ← justLooking name
+    let measures ← measuresIn whats
+    let itself := (measures[0]?.join).isSome
+    let used ← IO.mkRef (#[] : Array Low)
+    -- Once it's written down how much room it needs, a second try can't start from here.
+    let settled ← IO.mkRef false
+    let lowFor (w : Expr) (args : Array Expr) : MetaM Low := do
+      -- Whoever calls a new function doesn't know how deep it goes, so that one has to look itself.
+      let careful := careful || w.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
+      let old ← getEnv
+      let before ← inWork.get
+      inWork.set (names.foldl (·.insert ·) before)
+      let (low, _) ← try (withSpare w.getLambdaBody.getAppFn.constName? careful fun how => do
+        let low ← makeLow ours backend root (whats.toList ++ doing) w how
+        unless itself && low.deep do compileNow backend low how
+        return low).run
+        finally inWork.set before
+      if itself && low.deep then
+        -- `copies 3 x` always goes equally deep, also if `copies n x` doesn't. Then nobody has to look.
+        let known := lows.getState (← getEnv)
+        -- The same goes for a function that only makes calls like that. How much of the stack it needs is just a number then.
+        let clear ← if !low.spare && !(low.most.beta args).hasFVar then pure true else if (known.find? (·.name == low.name)).any (·.uses.any fun u => u != low.name && known.any fun l => l.name == u && l.deep) then pure false else match ← measureFor? w with
+          | some n => pure (← depth? (← zetaReduce (n.beta args))).isSome
+          | none => pure false
+        unless clear do throw (.internal needsCare)
+        (compileNow backend low { careful, done := ← IO.mkRef none, work := ← IO.mkRef 0 }).run'
+      unless old.contains low.name || (← settled.get) do how.done.set (some (← getEnv))
+      used.modify fun l => if l.any (·.name == low.name) then l else l.push low
+      return low
+    let lifted := what.getLambdaBody.getAppFn.constName?.any (isLift (← getEnv))
+    -- Counting how much room it needs also finds everything whose code has to be there.
+    let places ← IO.mkRef (#[] : Array Low)
+    let place (low : Low) : MetaM Unit := places.modify fun l => if l.any (·.name == low.name) then l else l.push low
+    let sunk ← IO.mkRef false
+    let sinks : MetaM Unit := do
+      if careful then throw (.internal needsSpare)
+      sunk.set true
+    let needs ← addRooms root (whats.zip names |>.map fun (w, n) => (if doing.isEmpty && w == what then root ++ `room else n ++ `room, w)) way measures lowFor spares place sinks (if how.parts && how.sure then none else some how.work) (if how.parts then none else how.most?)
+    settled.set true
+    let (placed, block?) ← putInText name backend (← places.get)
+    let homed := !placed.isEmpty
+    let plans := (whats.zip names).mapIdx fun i (what, name) => ({ what, name, need := needs[i]!, measure? := (measures[i]?).join } : Plan)
+    let base : Maker := { way, desk := default, y := default, R := default, b := default, n := default, answer := default, made := default, what, self := default, lowFor, placed, lifted, root }
+    let kept := if homed then some (name ++ `kept) else none
+    let mosts ← if plans.size == 1 then
+        match plans[0]? with
+        | none => throwError "nothing to do"
+        | some p => pure #[← writeOne p base how spares kept]
+      else writeAll plans base how spares kept
+    let deep := (← sunk.get) || (← used.get).any (·.deep)
+    for (p, most) in plans.zip mosts do
+      -- Whoever asked for a call to `f` means the function that does the work too.
+      if let some f := p.what.getLambdaBody.getAppFn.constName? then
+        if Lean.Compiler.hasNoInlineAttribute (← getEnv) f || (← setApart.get).contains f then setEnv (← ofExcept (Lean.Compiler.setInlineAttribute (← getEnv) p.name .noinline))
+      let lib := takesLib (← getConstInfo p.name).type
+      modifyEnv (lows.addEntry · { name := p.name, chip, what := p.what, deep, careful := how.asked && spares, need? := some p.need, uses := (← used.get).map (·.name), lib, spare := spares, home := homed && !lifted, block?, kept? := kept, most })
+    let some low := (lows.getState (← getEnv)).find? (·.name == name) | throwError "I lost '{name}'."
+    return low
   /-- Everything that comes before the function's own work: its arguments, and what it wants to know about them. `most` stands for how many values it holds at once, until it's written. -/
   signed {α : Type} [Inhabited α] (p : Plan) (base : Maker) (spares : Bool) (kept : Option Name) (most : Expr) (k : Signed → TermElabM α) : TermElabM α := do
     let (what, need, way) := (p.what, p.need, base.way)
@@ -8508,15 +8582,27 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   asked.set (some { root := name, may })
   -- If it says no, nothing stays behind.
   let before ← getEnv
-  let low ← try withSpare (some name) false fun how => do
-      let low ← makeLow way backend after [] what how
-      compileNow backend low how
-      return low
-    catch e =>
-      setEnv before
-      throw e
-    finally asked.set none
-  let trusts := trustsOf backend (← getEnv) low.name
+  let rec write : Nat → TermElabM Low
+    | 0 => throwError "I can't find out what '{name}' goes by."
+    | more + 1 => do
+      let what ← withMarks what (← marksOf what)
+      try withSpare (some name) false fun how => do
+          let low ← makeLow way backend after [] what how
+          compileNow backend low how
+          return low
+        catch e =>
+          setEnv before
+          let .internal id _ := e | throw e
+          unless id == needsSame do throw e
+          let c ← nowSame.get
+          unless may.contains c do
+            let all := (may.push c).toList.map (m!"{·}")
+            throwError "Lean leaves '{c}' to C, and says nothing about what comes out of it. '{(inLean? before c).getD c}' is the same in Lean, but nobody can prove that it is.\nTo use it anyway, say so: compile_def {name}{backend.after} trusting {MessageData.joinSep all " "}. Then the claim gets a condition that everyone can see."
+          write more
+  let low ← try write 20 finally asked.set none; marks.set []
+  let what ← withMarks what (unmarked (← getEnv) low.what).2
+  let calls := trustsOf backend (← getEnv) low.name
+  let trusts := calls ++ (unmarked (← getEnv) what).2
   for c in may do unless trusts.contains c do
     setEnv before
     throwError "'{name}' doesn't call '{c}', so there's nothing to trust."
@@ -8526,11 +8612,14 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   claiming way backend low what code (after ++ `compiled)
   -- When somebody compiled one that calls this one, there can be code already, with the name of a part of the other. Here it gets the name that everybody looks for.
   let own := after ++ `making ++ backend.names
-  unless ((callees.getState (← getEnv)).find? own).isSome do modifyEnv (callees.addEntry · (own, { stack := 0, isC := false, trusts }))
+  unless ((callees.getState (← getEnv)).find? own).isSome do modifyEnv (callees.addEntry · (own, { stack := 0, isC := false, trusts := calls }))
   addDocStringCore code s!"The {backend.name} machine code of `{name}`, with everything that it calls."
-  addDocStringCore (after ++ `compiled) (claimWords trusts s!"the {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
+  addDocStringCore (after ++ `compiled) (claimWords (← getEnv) trusts s!"the {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and no cell gets lost, as `Makes` says.")
   Costs.withCost backend.toComputer f name other
+  -- From here on, everything there is to know about these is in their claims. To see if two calls are the same, Lean would look into both, and with a large number in there, that took half a minute for each call.
+  let old := (lows.getState before).size
+  for low in (lows.getState (← getEnv))[old:] do setIrreducibleAttribute low.name
 
 /-- A function can answer `Decidable p`: yes or no, with the proof. In a running program that's a `Bool`, as in Lean's own. So what gets compiled is `f.decided`, which gives that `Bool`, and its claim says that it's what `f` decides. For Arm it's `f.arm.decided`, so that two files can do this for two chips.
 
@@ -8569,11 +8658,11 @@ def decidedOf (backend : Backend) (name : Name) : MetaM Name := do
 def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Array Ident := #[]) : TermElabM Unit := do
   let may ← trusting.mapM fun c => do
     let c' ← realizeGlobalConstNoOverloadWithInfo c
-    unless (backend.callee? (← getEnv) c').any (·.isC) do throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
+    unless (inLean? (← getEnv) c').isSome || (backend.callee? (← getEnv) c').any (·.isC) do throwErrorAt c "'{c'}' isn't C, so there's nothing to trust."
     return c'
   -- One that hands references to another function always needs a pool, even if it answers with a number.
   let (acts, hands) ← getsActing name
-  if ← makesValue name <||> (pure acts <&&> (pure hands <||> usesRefs name)) then return ← compileMaking backend f (may := may)
+  if ← pure (may.any (standsInMemory (← getEnv))) <||> makesValue name <||> (pure acts <&&> (pure hands <||> usesRefs name)) then return ← compileMaking backend f (may := may)
   let before ← saveState
   if ← keepsValue name then
     -- Without a pool, there's nobody who could clean the value up.
@@ -8582,10 +8671,12 @@ def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Arra
       -- The other way can't do that either, and it would only ask for an `@&`.
       if e.toMessageData.hasTag (· == `swapped) then throw e
     return ← compile backend f trusting
-  try compile backend f trusting catch e =>
-    unless ← hasNat name do throw e
+  tryCatchRuntimeEx (compile backend f trusting) fun e => do
+    -- It may also get only small numbers, and call something that works with larger ones.
+    let larger := needsMemory (← getEnv) name
+    unless !e.isInterrupt && (larger || (← hasNat name)) do throw e
     before.restore
-    try compileMaking backend f (may := may) catch _ => before.restore; throw e
+    try compileMaking backend f (may := may) catch e' => before.restore; throw (if larger then e' else e)
 
 /-- The function to compile when somebody asks for this one. -/
 def decided (backend : Backend) (f : Ident) (name : Name) : MetaM (Ident × Name) := do

@@ -111,7 +111,7 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
   if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.components matches `Lean :: _ && f.components[1]?.any fun n => "mk".isPrefixOf n.toString) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
-  if of [`LeaNaeL] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned, ``Point.letterOf] then return .inside
+  if of [`LeaNaeL] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned] then return .inside
   if c.isC then return .called "code" none
   let claim := (← getConstInfo (f ++ `compiled)).type
   let kind ← forallTelescope claim fun xs said => do

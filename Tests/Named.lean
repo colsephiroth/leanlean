@@ -102,6 +102,8 @@ def downOrByte (x y other : UInt8) : UInt8 := (x.checkedShiftRight y).getD other
 /-- **Math:** a - b if b ≤ a, otherwise other -/
 def takeAway (a b other : Nat) : Nat := (a.checkedSub b).getD other
 def atLeastZero (a b : Nat) : Nat := a.saturatingSub b
+/-- With a large number that's written out. Lean could count down from there one by one, and nobody should have to wait for that. -/
+def wellBelow (a : Nat) : Nat := if 1085 ≤ a then a - 1085 else a
 def lastByte (n : Nat) : UInt8 := .ofNatWrapping n
 def byteOr (n : Nat) (other : UInt8) : UInt8 := (UInt8.ofNat? n).getD other
 

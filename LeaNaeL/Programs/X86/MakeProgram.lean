@@ -1,5 +1,6 @@
 import LeaNaeL.Programs.X86.Pictures
 import LeaNaeL.Compiler.Making
+import LeaNaeL.Compiler.Trusts
 
 /-! # Layer 6: from a Lean `main` to a file that Linux can run
 
@@ -90,6 +91,9 @@ def notOnPoints (g : Name) : MetaM Unit := do
   let claim := (← getConstInfo (g ++ `compiled)).type
   if claim.isForall && claim.bindingDomain!.isConstOf ``RealChip then
     throwError "So far a whole program can't calculate with numbers with a decimal point. What only looks at their bits works, like -x, x.abs and x.isNaN."
+  if claim.isForall then
+    if let some (f, h) ← Compile.Trusts.standsIn? claim.bindingDomain! then
+      throwError "So far a whole program can't go by '{f}' being the same as '{h}'. Nobody can prove that, and the claim about a program has no place for it yet."
 
 /-- What `compile_program` does with a program that shows pictures. -/
 def compilePictures (f : Ident) (name : Name) (it : Showing) (mega : Nat) : TermElabM Unit := do

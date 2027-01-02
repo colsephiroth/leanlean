@@ -1,38 +1,49 @@
 import Tests.X86.Points
+import LeaNaeL.Programs.PointRound
 import LeaNaeL.Programs.Pool.PointText
+import LeaNaeL.Programs.Pool.PointWave
 import LeaNaeL.Compiler.Trusts
 
-/-! Functions on numbers with a decimal point that call C.
+/-! Functions on numbers with a decimal point that Lean leaves to C.
 
-Lean's own `floor`, `sin` and `toString` are C, and Lean says nothing about what comes out of them. So nobody can prove anything about them either. What the C should do stands in the claim. -/
+Lean says nothing about what comes out of `floor`, `sin` and `toString`. So nobody can prove anything about them either. Here each of them has a function in Lean that does the same, and the claim says in front that it goes by that. -/
 
 namespace Tests.Points
 open LeaNaeL Compile LeaNaeL.X86
 
-/-! ## With the C that's here already -/
+/-! ## With the functions in Lean that are here already -/
 
 compile_def down trusting Float.floor
 compile_def up trusting Float.ceil
 compile_def nearest trusting Float.round
-compile_def sine trusting Float.sin
-compile_def cosine trusting Float.cos
 compile_def downTo trusting Float.floor
-/-- One letter of a number that's written out. `Tests/X86/NativePoints.lean` puts them together. -/
-def letterIn (x : Float) (k : UInt64) : UInt64 := (Point.letterOf x k.toNat).toUInt64
-compile_def letterIn trusting Point.letterOf
-compile_def Making.inWords trusting Point.letterOf
-compile_def Making.Place.said trusting Point.letterOf
+compile_def Making.inWords trusting Float.toString
+compile_def Making.Place.said trusting Float.toString
 compile_def Making.eachDown trusting Float.floor
+compile_def Making.farUp
+compile_def Making.sine trusting Float.sin
+compile_def Making.cosine trusting Float.cos
 
-/-- **Math:** (∀y, Float.floor.code comes back from y with ⌊y⌋) ⇒ (∀s ∀x, downTo.code comes back from (s, x) with ⌊x / s⌋ · s), on every chip with the usual setting
+/-- **Math:** (∀y, ⌊y⌋ by Lean = ⌊y⌋ by us) ⇒ (∀s ∀x, downTo.code comes back from (s, x) with ⌊x / s⌋ · s), on every chip with the usual setting
 
-**English:** if the C gives the whole number below that Lean means, then the rest is right, down to the last bit. Both conditions are in plain sight: the one about the chip's setting and the one about the C. -/
-theorem downTo_compiled (real : RealChip) (points : real.Points) (trust_floor : ∀ y : Float, Returns (linuxOn real) Float.floor.code y y.floor 128) (step x : Float) :
-    Returns (linuxOn real) downTo.code (step, x) (downTo step x) 160 := downTo.compiled real points trust_floor step x
+**English:** if Lean's `floor` gives the largest whole number that isn't above y, as ours does, then the answer is right, down to the last bit. Both conditions are in plain sight: the one about the chip's setting and the one about
+`floor`. There's no code in there that nobody has proved. -/
+theorem downTo_compiled (real : RealChip) (points : real.Points) (floor_is : ∀ y : Float, y.floor = Point.floor y) (step x : Float) :
+    Returns (linuxOn real) downTo.code (step, x) (downTo step x) 48 := downTo.compiled real points floor_is step x
+
+/-- **Math:** x is a number ⇒ floor(x) = ⌊x⌋
+
+**English:** and that ours does is proved. -/
+example (x : Float) (h : x.isFinite) : Point.value (Point.floor x) = (Point.value x).floor := Point.floor_value h
+
+/-! Without a number that's calculated by the chip, the claim isn't about a real one. -/
+
+theorem down_compiled (floor_is : ∀ y : Float, y.floor = Point.floor y) (x : Float) : Returns linux down.code x (down x) 32 := down.compiled floor_is x
 
 /--
-info: 'Tests.Making.inWords' trusts this code to do what it should, without a proof: LeaNaeL.Point.letterOf
+info: 'Tests.Making.inWords' trusts no other code.
 The proof is about calls where this holds:
+- `∀ (a : Float), a.toString = Point.text a`: 'Float.toString' is the same as 'Point.text'. Lean leaves the first one to C and says nothing about what comes out of it, so nobody can prove that. The second one is the same in Lean, and that's the code here
 - the pool at `desk` is in order, the way `leanCounts` says: everybody else in `others` has what they should
 -/
 #guard_msgs in
@@ -40,13 +51,68 @@ The proof is about calls where this holds:
 
 /-! Without `trusting`, nothing happens. -/
 
-def halfWave (x : Float) : Float := (x / 2).sin
+def halfWave (x : Float) : Float := (x / 2).floor
 /--
-error: 'Float.sin' is C, and nobody has proved what it does.
-To use it anyway, say so: compile_def Tests.Points.halfWave trusting Float.sin. Then the claim gets a condition that everyone can see.
+error: Lean leaves 'Float.floor' to C, and says nothing about what comes out of it. 'LeaNaeL.Point.floor' is the same in Lean, but nobody can prove that it is.
+To use it anyway, say so: compile_def Tests.Points.halfWave trusting Float.floor. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
 compile_def halfWave
+
+def higher (x : Float) : Float := x.ceil
+/-- error: 'Tests.Points.higher' doesn't call 'Float.floor', so there's nothing to trust. -/
+#guard_msgs in
+compile_def higher trusting Float.ceil Float.floor
+
+/-! ## With a function of your own
+
+It doesn't have to be about a `Float`. Lean knows nothing about `spelled`, and `spelledHere` says what it does. -/
+
+end Tests.Points
+namespace Tests.Making
+
+opaque spelled (n : UInt64) : String
+def spelledHere (n : UInt64) : String := "no. " ++ n.toNat.repr
+lean_code spelled := spelledHere
+
+def loud (n : UInt64) : String := spelled n ++ "!"
+/--
+error: Lean leaves 'Tests.Making.spelled' to C, and says nothing about what comes out of it. 'Tests.Making.spelledHere' is the same in Lean, but nobody can prove that it is.
+To use it anyway, say so: compile_def Tests.Making.loud trusting Tests.Making.spelled. Then the claim gets a condition that everyone can see.
+-/
+#guard_msgs in
+compile_def loud
+compile_def loud trusting spelled
+
+-- A list with 2⁶⁴ texts in it fits in no computer.
+set_option linter.panic false in
+/-- It's called from a function that calls itself, and from one that gets called. -/
+def countdown : Nat → List String
+  | 0 => []
+  | n + 1 => spelled n.toUInt64 :: loud n.toUInt64 :: countdown n
+compile_def countdown trusting spelled
+
+/-- error: Lean says what 'Tests.Making.spelledHere' does, so you can prove that it's the same as 'Tests.Making.loud'. This is only for functions that Lean leaves to C. -/
+#guard_msgs in
+lean_code spelledHere := loud
+/-- error: There's a function in Lean for 'Tests.Making.spelled' already: 'Tests.Making.spelledHere'. -/
+#guard_msgs in
+lean_code spelled := spelledHere
+opaque spoken (n : UInt64) : String
+/--
+error: 'Tests.Points.halfWave' has another type than 'Tests.Making.spoken':
+  Float → Float
+-/
+#guard_msgs in
+lean_code spoken := Points.halfWave
+def aloud (n : UInt64) : String := spoken n
+/-- error: 'Tests.Making.aloud' calls 'Tests.Making.spoken' itself. -/
+#guard_msgs in
+lean_code spoken := aloud
+
+end Tests.Making
+namespace Tests.Points
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## With C of your own
 
@@ -103,7 +169,7 @@ c_code more stack 0 := "double cos(double); double more(double x) { return cos(x
 /-- error: It has memory of its own (.data). Nobody hands that over in a call, so the condition would be false. -/
 #guard_msgs in
 c_code more stack 0 := "static double last = 1; double more(double x) { return last += x; }"
-/-- error: 'Float.sin' has machine code already. -/
+/-- error: There's a function in Lean for 'Float.sin' already: 'LeaNaeL.Point.sin'. -/
 #guard_msgs in
 c_code Float.sin stack 0 := "double sin(double x) { return x; }"
 

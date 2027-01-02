@@ -7,6 +7,7 @@ They're compared with two things. For one step, that's what Lean says about it: 
 them, through C. -/
 
 namespace Tests.Points
+open LeaNaeL (Point.text Point.sin Point.cos)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false
@@ -28,8 +29,6 @@ def exact (f : Float.Model → Float.Model → Float.Model) (x y : Float) : Floa
 @[noinline] def downBefore := down
 @[noinline] def upBefore := up
 @[noinline] def nearestBefore := nearest
-@[noinline] def sineBefore := sine
-@[noinline] def cosineBefore := cosine
 
 use_compiled sum
 use_compiled minus
@@ -67,9 +66,6 @@ use_compiled bright
 use_compiled down trusting Float.floor
 use_compiled up trusting Float.ceil
 use_compiled nearest trusting Float.round
-use_compiled sine trusting Float.sin
-use_compiled cosine trusting Float.cos
-use_compiled letterIn trusting LeaNaeL.Point.letterOf
 
 /-! ## Trying them -/
 
@@ -98,15 +94,7 @@ def alike (x y : Float) : Bool := x.toBits == y.toBits
 /-- The same, or the next one to it. Lean asks the C library of the computer for a sine, and that one may be off by one in the last bit. -/
 def close (x y : Float) : Bool := alike x y || x.toBits + 1 == y.toBits || y.toBits + 1 == x.toBits
 
-/-- A number written out, with our code for each letter. Lean's own C for that isn't asked. -/
-def inLetters (x : Float) : String := Id.run do
-  let mut s := ""
-  for k in [0:400] do
-    let c := letterIn x k.toUInt64
-    if c = 0xffffffff then break
-    s := s.push (.ofNat c.toNat)
-  return s
-
+/-- `toString`, `sin` and `cos` need a pool, and a normal Lean program has none of ours. So here it's the functions in Lean that get compared, and not their machine code. `scripts/chips` runs that. -/
 def tryAll (check : String → Bool → IO Unit) : IO Unit := do
   for _ in [0:20000] do
     let (v, w) := (← someBits, ← someBits)
@@ -150,15 +138,15 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "largerNumber" (alike (largerNumber x y) (exact .maximumNumber x y))
     check "percent" (percent n w == percentBefore n w)
     check "bright" (bright n₁ m₁ k₁ == brightBefore n₁ m₁ k₁)
-    -- And these are C in Lean too.
+    -- Lean leaves these to C.
     check "down" (alike (down z) (downBefore z))
     check "up" (alike (up z) (upBefore z))
     check "nearest" (alike (nearest z) (nearestBefore z))
-    check "sine" (close (sine x) (sineBefore x))
-    check "cosine" (close (cosine x) (cosineBefore x))
-    check "letterIn" (inLetters z == z.toString)
-    check "letterIn" (inLetters x == x.toString)
+    check "text" (Point.text z == z.toString)
+    check "text" (Point.text x == x.toString)
+    check "sin" (close (Point.sin x) x.sin)
+    check "cos" (close (Point.cos x) x.cos)
   IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
-  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin and cos: the same, or the next number to it"
+  IO.println "floor, ceil and round: our code gives the same as Lean's own C, 20000 times. Our toString in Lean too, and sin and cos give the same, or the next number to it"
 
 end Tests.Points

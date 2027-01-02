@@ -10,4 +10,5 @@ import LeaNaeL.Runtime.Core.RowRoom
 import LeaNaeL.Runtime.Core.BigMath
 import LeaNaeL.Runtime.Core.Signed
 import LeaNaeL.Runtime.Core.PointMath
+import LeaNaeL.Runtime.Core.PointRound
 import LeaNaeL.Runtime.Core.Fractions

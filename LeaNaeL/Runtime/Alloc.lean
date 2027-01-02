@@ -24,9 +24,10 @@ import LeaNaeL.Runtime.Alloc.BigBits
 import LeaNaeL.Runtime.Alloc.BigDivide
 import LeaNaeL.Runtime.Alloc.BigSteps
 import LeaNaeL.Runtime.Alloc.BigText
-import LeaNaeL.Runtime.Alloc.PointText
 import LeaNaeL.Runtime.Alloc.Log
 import LeaNaeL.Runtime.Alloc.PointWhole
+import LeaNaeL.Runtime.Alloc.PointText
+import LeaNaeL.Runtime.Alloc.PointWave
 import LeaNaeL.Runtime.Alloc.BigInt
 import LeaNaeL.Runtime.Alloc.Whole
 import LeaNaeL.Runtime.Alloc.Maps

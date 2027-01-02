@@ -12,8 +12,8 @@ It needs real numbers, and plain Lean has none. [Mathlib](https://github.com/lea
 
 This is how it was on January 2, 2027.
 
-- **Our sine is still C,** in `LeaNaeL/Compiler/LeansPoints.lean`, and it's being written in Lean. This piece is about the one in Lean, so it waits for that. The steps are the same: take away whole turns, add up x - x³/6 + x⁵/120 - … with 192 bits after the point, and round once at the end. Tests say that it gives the nearest `Float`, and nobody has proved it.
-- **Lean says nothing about `Float.sin`.** It's C there, and `opaque`. So the theorem can only be about our function. If a program says `x.sin`, its claim needs one more condition: that Lean means ours.
+- **Our sine is `Point.sin`,** an ordinary Lean function in `LeaNaeL/Runtime/Alloc/PointWave.lean`. It takes away whole turns, adds up x - x³/6 + x⁵/120 - … with 192 bits after the point, and rounds once at the end. Its machine code is proved for both chips. Tests say that it gives the nearest `Float`, and nobody has proved it.
+- **Lean says nothing about `Float.sin`.** It's C there, and `opaque`. So the theorem can only be about our function. If a program says `x.sin`, its claim has one more condition in front: `∀ x, x.sin = Point.sin x`, so that Lean means ours.
 - **Mathlib's own bounds are too rough.** It has π to 20 digits, and `Real.sin_bound` stops after x³/6. For the largest `Float`, we need 2/π to more than 1,000 bits.
 - **[FloatLib](https://github.com/lean-dojo/FloatLib) has better ones,** for Lean 4.37 and with Mathlib: π to any number of digits, and the sum with as many parts as you like. It also has a sine of its own that always gives the nearest number, with a proof. It works out more and more digits until it's clear which way to round, and that this always ends is proved too. We've read it, and not built it.
 
