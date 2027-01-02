@@ -16,8 +16,8 @@ Run them at the top of the repository, after `lake build`. The top of each scrip
 
   ```sh
   sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
-  lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/steps_x86.py      # the instructions
-  lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py    # the functions
+  lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/compare_x86.py    # the instructions
+  lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/run_x86.py        # the functions
   ```
 
 - **Linux:** what we say about it, next to the Linux of your own computer, and whole programs one instruction at a time next to what Lean says:
@@ -31,8 +31,8 @@ Run them at the top of the repository, after `lake build`. The top of each scrip
 
   ```sh
   sudo apt install llvm python3       # and qemu-user for the emulator
-  lake env lean --run scripts/chips/StepsArm.lean | scripts/chips/steps_arm.py
-  lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/compare_arm.py
+  lake env lean --run scripts/chips/StepsArm.lean | scripts/chips/compare_arm.py
+  lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/run_arm.py
   ```
 
 - **WebAssembly:** this asks every engine that your computer has: Chrome's, also the one in Node, Firefox's, and Safari's, which Linux has as `jsc`:

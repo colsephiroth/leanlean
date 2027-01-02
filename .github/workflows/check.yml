@@ -215,8 +215,8 @@ jobs:
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
         run: |
-          lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/steps_x86.py
-          lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py
+          lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/compare_x86.py
+          lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/run_x86.py
       - name: Call the compiled functions from a normal Lean program
         if: steps.look.outputs.skip != 'yes'
         run: lake exe native

@@ -1,4 +1,4 @@
-"""An Arm chip for `steps_arm.py` and `compare_arm.py`: the one of this very computer, or the emulator QEMU. Both load a program that's nothing but pages of code and memory. Then somebody outside sets the registers, lets it run,
+"""An Arm chip for `compare_arm.py` and `run_arm.py`: the one of this very computer, or the emulator QEMU. Both load a program that's nothing but pages of code and memory. Then somebody outside sets the registers, lets it run,
 and looks at everything again."""
 import atexit
 import ctypes

@@ -144,8 +144,8 @@ class Check:
         intel, arm = os.uname().machine == "x86_64", os.uname().machine == "aarch64"
         emulator = [] if arm else ["qemu-aarch64"]
         for name, cases, script, needs, can in (
-                ("Arm instructions", "StepsArm", "steps_arm.py", ["llvm-mc", *emulator], True), ("Intel instructions", "StepsX86", "steps_x86.py", ["llvm-mc"], intel),
-                ("Arm", "CasesArm", "compare_arm.py", emulator, True), ("Intel", "CasesX86", "compare_x86.py", [], intel), ("Linux", "CasesLinux", "compare_linux.py", ["readelf"], intel)):
+                ("Arm instructions", "StepsArm", "compare_arm.py", ["llvm-mc", *emulator], True), ("Intel instructions", "StepsX86", "compare_x86.py", ["llvm-mc"], intel),
+                ("Arm", "CasesArm", "run_arm.py", emulator, True), ("Intel", "CasesX86", "run_x86.py", [], intel), ("Linux", "CasesLinux", "compare_linux.py", ["readelf"], intel)):
             if not can:
                 self.names.add(name)
                 self.missing.append(f"{name} (that takes an Intel or AMD chip)")
@@ -156,7 +156,7 @@ class Check:
     def some(self):
         """Only some tests. Lean finds the functions in there by itself, so a copy of the usual program with other imports is enough."""
         commands, imports = {}, set(self.files)
-        for name, chip, cases, script, needs in ("Arm", "arm", "CasesArm", "compare_arm.py", [] if os.uname().machine == "aarch64" else ["qemu-aarch64"]), ("Intel", "x86", "CasesX86", "compare_x86.py", []):
+        for name, chip, cases, script, needs in ("Arm", "arm", "CasesArm", "run_arm.py", [] if os.uname().machine == "aarch64" else ["qemu-aarch64"]), ("Intel", "x86", "CasesX86", "run_x86.py", []):
             if name == "Intel" and os.uname().machine != "x86_64": continue
             mine = [f for f in self.files if f.startswith("Tests.")]
             if not mine: continue

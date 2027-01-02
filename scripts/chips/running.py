@@ -1,4 +1,4 @@
-"""Runs the compiled functions, one kind after the other. `compare_x86.py` and `compare_arm.py` both use this, each with a way to call code on its own chip. What the functions should do is in `functions.py`, and `before.py`
+"""Runs the compiled functions, one kind after the other. `run_x86.py` and `run_arm.py` both use this, each with a way to call code on its own chip. What the functions should do is in `functions.py`, and `before.py`
 says which of them don't have to run again."""
 import functools
 import json

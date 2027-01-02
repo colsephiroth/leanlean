@@ -2,7 +2,7 @@ import LeanLean.Compiler.X86.Spelled
 import Tests.Random
 import chips.WrongX86
 
-/-! Writes test cases for `steps_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every instruction is there with every choice of registers. `WrongX86.lean` has descriptions that
+/-! Writes test cases for `compare_x86.py`: what our description of x86-64 says that one instruction does from a random state. Every instruction is there with every choice of registers. `WrongX86.lean` has descriptions that
 are wrong on purpose, and for each of them there's a case where it shows. One case per line.
 
 Nothing here knows the compiler, so these cases only have to run again when the description of the chip changes, or how it gets compared. The compiled functions are in `CasesX86.lean`. -/

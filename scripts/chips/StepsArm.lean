@@ -2,7 +2,7 @@ import LeanLean.Compiler.Arm.Spelled
 import Tests.Random
 import chips.WrongArm
 
-/-! Writes test cases for `steps_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder sees in random words. `WrongArm.lean` has descriptions that are
+/-! Writes test cases for `compare_arm.py`: what our description of Arm says that one instruction does from a random state, and which instructions our decoder sees in random words. `WrongArm.lean` has descriptions that are
 wrong on purpose, and for each of them there's a case where it shows. One case per line.
 
 Nothing here knows the compiler, so these cases only have to run again when the description of the chip changes, or how it gets compared. The compiled functions are in `CasesArm.lean`. -/

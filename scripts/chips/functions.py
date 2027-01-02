@@ -1,4 +1,4 @@
-"""What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
+"""What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `run_x86.py` and `run_arm.py` both use this."""
 import collections
 import functools
 import itertools

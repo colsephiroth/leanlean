@@ -6,7 +6,7 @@ import Tests.Exprs
 import Tests.Inside
 import Tests.NewExprs
 
-/-! Writes down for `compare_arm.py` what it runs: the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust. It also says which file each one is from, so
+/-! Writes down for `run_arm.py` what it runs: the bytes of the compiled functions, each with how much of the stack it says that it needs, and of the C that some of them trust. It also says which file each one is from, so
 that the script can run the ones from some files alone. Then come some values to try them on, with the answers from Lean's own compiler. One function or value per line.
 
 `StepsArm.lean` has the single instructions. -/

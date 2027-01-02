@@ -1,4 +1,4 @@
-"""Another process on this x86-64 computer, for `steps_x86.py` and `compare_x86.py`: they put code and numbers in there, let the chip run it, and look at everything again."""
+"""Another process on this x86-64 computer, for `compare_x86.py` and `run_x86.py`: they put code and numbers in there, let the chip run it, and look at everything again."""
 import ctypes
 import mmap
 import os
