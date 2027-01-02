@@ -30,6 +30,11 @@ def exact (f : Float.Model → Float.Model → Float.Model) (x y : Float) : Floa
 @[noinline] def nearestBefore := nearest
 @[noinline] def sineBefore := sine
 @[noinline] def cosineBefore := cosine
+@[noinline] def inTwosBefore := inTwos
+@[noinline] def inEsBefore := inEs
+@[noinline] def inTensBefore := inTens
+@[noinline] def doubledBefore := doubled
+@[noinline] def grownBefore := grown
 
 use_compiled sum
 use_compiled minus
@@ -69,6 +74,11 @@ use_compiled up trusting Float.ceil
 use_compiled nearest trusting Float.round
 use_compiled sine trusting Float.sin
 use_compiled cosine trusting Float.cos
+use_compiled inTwos trusting Float.log2
+use_compiled inEs trusting Float.log
+use_compiled inTens trusting Float.log10
+use_compiled doubled trusting Float.exp2
+use_compiled grown trusting Float.exp
 use_compiled letterIn trusting LeanLean.Point.letterOf
 
 /-! ## Trying them -/
@@ -95,7 +105,7 @@ def someBits : IO UInt64 := do
 /-- The same down to the last bit. For numbers that aren't one, Lean has only one pattern. -/
 def alike (x y : Float) : Bool := x.toBits == y.toBits
 
-/-- The same, or the next one to it. Lean asks the C library of the computer for a sine, and that one may be off by one in the last bit. -/
+/-- The same, or the next one to it. Lean asks the C library of the computer for a sine or a logarithm, and that one may be off by one in the last bit. -/
 def close (x y : Float) : Bool := alike x y || x.toBits + 1 == y.toBits || y.toBits + 1 == x.toBits
 
 /-- A number written out, with our code for each letter. Lean's own C for that isn't asked. -/
@@ -156,9 +166,14 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "nearest" (alike (nearest z) (nearestBefore z))
     check "sine" (close (sine x) (sineBefore x))
     check "cosine" (close (cosine x) (cosineBefore x))
+    for y in [x, z] do check "inTwos" (close (inTwos y) (inTwosBefore y))
+    for y in [x, z] do check "inEs" (close (inEs y) (inEsBefore y))
+    for y in [x, z] do check "inTens" (close (inTens y) (inTensBefore y))
+    for y in [x, z] do check "doubled" (close (doubled y) (doubledBefore y))
+    for y in [x, z] do check "grown" (close (grown y) (grownBefore y))
     check "letterIn" (inLetters z == z.toString)
     check "letterIn" (inLetters x == x.toString)
   IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
-  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin and cos: the same, or the next number to it"
+  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin, cos, exp, exp2, log, log2 and log10: the same, or the next number to it"
 
 end Tests.Points

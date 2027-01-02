@@ -1,5 +1,6 @@
 """What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
 import collections
+import decimal
 import functools
 import itertools
 import json
@@ -491,6 +492,29 @@ def turned(x, ahead):
     return (-total if quarters > 1 else total) / 2**300
 
 
+EXACTLY = decimal.Context(prec=60, Emax=10**9, Emin=-10**9)
+LN2 = EXACTLY.ln(decimal.Decimal(2))
+
+
+def doublings(x, what):
+    """The logarithm of x: the number with a decimal point that's closest to it. This works with 60 digits, and `float` rounds those once."""
+    if x == 0:
+        return -math.inf
+    if not 0 < x < math.inf:
+        return x if x > 0 else math.nan
+    half, k = math.frexp(x)
+    return float(k - 1) if what == "log2" and half == 0.5 else float(EXACTLY.divide(EXACTLY.ln(decimal.Decimal(x)), LN2) if what == "log2" else getattr(EXACTLY, what)(decimal.Decimal(x)))
+
+
+def growing(x, doubled):
+    """eˣ or 2ˣ, as close as it gets."""
+    if math.isnan(x) or abs(x) > 2000:
+        return 0.0 if x < 0 else abs(x) * math.inf
+    if doubled and x == int(x):
+        return math.ldexp(1.0, int(x)) if x < 1024 else math.inf
+    return float(EXACTLY.exp(EXACTLY.multiply(decimal.Decimal(x), LN2) if doubled else decimal.Decimal(x)))
+
+
 def letter_of(v, k):
     s = in_words(v)
     return ord(s[k]) if k < len(s) else 2**32 - 1
@@ -527,10 +551,10 @@ def mandelbrot(cx, cy, x, y, left):
 
 
 def on_points(names, functions):
-    """`functions` work with the numbers themselves, and the code gets and gives their bits. In the lists, P, CROSSING and TURN stand for such a number."""
+    """`functions` work with the numbers themselves, and the code gets and gives their bits. In the lists, P, CROSSING, TURN, EXPONENT and AMOUNT stand for such a number."""
     def with_bits(gets, what):
         def on_bits(*args):
-            out = what(*(point(a) if g in (P, CROSSING, TURN) else a for g, a in zip(gets, args)))
+            out = what(*(point(a) if g in (P, CROSSING, TURN, EXPONENT, AMOUNT) else a for g, a in zip(gets, args)))
             return its_bits(out) if isinstance(out, float) else out
         return gets, on_bits
     return {names + name: with_bits(*f) for name, f in functions.items()}
@@ -550,6 +574,15 @@ ANY_WHOLE = lambda: random.choice([anything(), random.getrandbits(random.randran
 CROSSING = lambda: random.choice([P(), random.randrange(0x3fe << 52, 0x440 << 52), random.choice([its_bits(2.0**e) for e in (0, 8, 16, 32, 52, 53, 63, 64)]) + random.randrange(-3, 4), its_bits(random.uniform(0, 300))])
 # Angles, also close to a multiple of π / 2.
 TURN = lambda: random.choice([P(), its_bits(random.uniform(-10, 10)), its_bits(random.uniform(-1.1e6, 1.1e6)), its_bits(random.randrange(-3000, 3000) * math.pi / 2), random.randrange(0x3e0 << 52, 0x3ff << 52)])
+# How often something doubles: also right next to 0, and where the answer gets too large or too small for a number with a decimal point.
+EXPONENT = lambda: random.choice([P(), its_bits(random.uniform(-760, 720)), its_bits(random.uniform(-1100, 1030)), its_bits(float(random.randrange(-1080, 1030))), random.randrange(0x3c0 << 52, 0x3ff << 52) | random.choice([0, 2**63]),
+                               its_bits(random.choice([709.782712893384, -745.1332191019411, 1024.0, -1022.0, -1074.0, -1075.0])) + random.randrange(-3, 4)])
+# Any size, and a lot of them close to 1. The logarithm of 1 is 0, so there the first digits cancel out.
+AMOUNT = lambda: random.choice([P(), random.randrange(0x7ff << 52), (0x3ff << 52) + random.randrange(-2**random.randrange(1, 52), 2**random.randrange(1, 52)), its_bits(10.0**random.randrange(-30, 30)), its_bits(2.0**random.randrange(-1074, 1024)),
+                                random.randrange(2**random.randrange(1, 53))])
+POWERS = {"log2": ([AMOUNT], lambda x: doublings(x, "log2")), "log": ([AMOUNT], lambda x: doublings(x, "ln")), "log10": ([AMOUNT], lambda x: doublings(x, "log10")), "exp2": ([EXPONENT], lambda x: growing(x, True)), "exp": ([EXPONENT], lambda x: growing(x, False))}
+ON_NUMBERS |= on_points("Float.", POWERS)
+ON_NUMBERS |= on_points("Points.", dict(zip(("inTwos", "inEs", "inTens", "doubled", "grown"), POWERS.values())))
 ON_NUMBERS |= on_points("Float.", {
     "floor": ([CROSSING], rounded_to(math.floor)), "ceil": ([CROSSING], rounded_to(math.ceil)), "round": ([CROSSING], rounded_to(lambda x: int(abs(x)) + (abs(x) % 1 >= 0.5))), "sin": ([TURN], lambda x: turned(x, 0)), "cos": ([TURN], lambda x: turned(x, 1)),
     "add": ([P] * 2, lambda x, y: x + y), "sub": ([P] * 2, lambda x, y: x - y), "mul": ([P] * 2, lambda x, y: x * y), "div": ([P] * 2, over), "sqrt": ([P], root),
@@ -589,7 +622,7 @@ DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *
 # These only look at the bits of a number with a decimal point. Nobody has described yet how an Arm chip calculates with one, so the others are for x86-64 alone.
 ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
 # These call C, and C may use every register for such numbers. All but the ones in the second line also have code for Arm.
-C_ON_BOTH = {*("Float." + n for n in "floor ceil round sin cos".split()), "Point.letterOf", *("Points." + n for n in "down up nearest sine cosine wave waveTwice".split()), *("Making." + n for n in ("inWords", "Place.said", "eachDown"))}
+C_ON_BOTH = {*("Float." + n for n in "floor ceil round sin cos exp exp2 log log2 log10".split()), "Point.letterOf", *("Points." + n for n in "down up nearest sine cosine inTwos inEs inTens doubled grown wave waveTwice".split()), *("Making." + n for n in ("inWords", "Place.said", "eachDown"))}
 C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "downTo letterIn above other others turned turnedTwice".split()}
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}

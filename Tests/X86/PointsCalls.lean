@@ -16,6 +16,11 @@ compile_def up trusting Float.ceil
 compile_def nearest trusting Float.round
 compile_def sine trusting Float.sin
 compile_def cosine trusting Float.cos
+compile_def inTwos trusting Float.log2
+compile_def inEs trusting Float.log
+compile_def inTens trusting Float.log10
+compile_def doubled trusting Float.exp2
+compile_def grown trusting Float.exp
 compile_def downTo trusting Float.floor
 /-- One letter of a number that's written out. `Tests/X86/NativePoints.lean` puts them together. -/
 def letterIn (x : Float) (k : UInt64) : UInt64 := (Point.letterOf x k.toNat).toUInt64

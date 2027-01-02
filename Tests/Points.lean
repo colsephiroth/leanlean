@@ -68,6 +68,13 @@ def up (x : Float) : Float := x.ceil
 def nearest (x : Float) : Float := x.round
 def sine (x : Float) : Float := x.sin
 def cosine (x : Float) : Float := x.cos
+/-- How many doublings is it from 1 to x? With e and with 10 in place of 2, it's the two after that. -/
+def inTwos (x : Float) : Float := x.log2
+def inEs (x : Float) : Float := x.log
+def inTens (x : Float) : Float := x.log10
+def doubled (x : Float) : Float := x.exp2
+/-- What becomes of 1 after the time x, if it always grows as fast as it's large. -/
+def grown (x : Float) : Float := x.exp
 /-- The largest multiple of `step` that isn't above x. -/
 def downTo (step x : Float) : Float := (x / step).floor * step
 /-- The sine of x, for whoever brings C of their own. That it's `opaque` means that Lean knows nothing about it, and it's like that for its own `Float.sin` too. The C is in `Tests/X86/PointsCalls.lean`. -/

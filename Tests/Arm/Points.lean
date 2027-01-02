@@ -33,6 +33,11 @@ compile_def up for arm trusting Float.ceil
 compile_def nearest for arm trusting Float.round
 compile_def sine for arm trusting Float.sin
 compile_def cosine for arm trusting Float.cos
+compile_def inTwos for arm trusting Float.log2
+compile_def inEs for arm trusting Float.log
+compile_def inTens for arm trusting Float.log10
+compile_def doubled for arm trusting Float.exp2
+compile_def grown for arm trusting Float.exp
 compile_def Making.inWords for arm trusting Point.letterOf
 compile_def Making.Place.said for arm trusting Point.letterOf
 compile_def Making.eachDown for arm trusting Float.floor

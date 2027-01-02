@@ -461,7 +461,7 @@ theorem whole_way (n : Nat) : Float.ofNat n = whole n
 - **Math:** whole(n) = the `Float` that's closest to n, for every n ∈ ℕ. If two are just as close, it's the one that ends in an even digit. From 2¹⁰²⁴ − 2⁹⁷⁰ on, it's ∞.
 - **English:** `whole` is our own function, and this says that it gives exactly what Lean's gives. So `average` compiles for a list of any numbers. `Float.ofScientific m below e` is m · 10ᵉ or m / 10ᵉ, and that's what Lean does with `1.5e300` in a file. It goes the same way, after multiplying or dividing by the power of ten, and it's the closest `Float` too.
 
-`floor`, `ceil`, `round`, `sin`, `cos` and `toString` are C in Lean too. Lean says nothing about what comes out of them, so nobody can prove it, and the claim [names the C that it trusts](#calling-c):
+`floor`, `ceil`, `round`, `sin`, `cos`, `exp`, `log` and `toString` are C in Lean too. Lean says nothing about what comes out of them, so nobody can prove it, and the claim [names the C that it trusts](#calling-c):
 
 ```lean
 def downTo (step x : Float) : Float := (x / step).floor * step
@@ -490,9 +490,9 @@ compile_def Making.inWords trusting Point.letterOf
 - **Math:** letterOf(x, k) is the k-th letter of toString(x), and toString(x) is those letters one after the other
 - **English:** whatever Lean's C gives, it's a string, so it has letters. That all of them together give the string again is proved, and only which letters they are is trusted.
 
-**`sin` and `cos` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real sine. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 number in 1,000. Lean doesn't say which of them it means, so the claim can't either.
+**`sin`, `exp` and `log` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real answer, and that goes for `cos`, `exp2`, `log2` and `log10` too. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 sine in 1,000. Lean doesn't say which of them it means, so the claim can't either.
 
-**What doesn't work yet:** `exp`, `log`, `x ^ y` and the other functions that Lean leaves to C, unless you bring some C for them. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
+**What doesn't work yet:** `tan`, `x ^ y` and the other functions that Lean leaves to C, unless you bring some C for them. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
 
 ## Loops
 

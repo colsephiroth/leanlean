@@ -275,12 +275,12 @@
   },
   {
    "id": "floatmore",
-   "name": "exp, log and the others",
-   "full": "exp, log and the other functions on a Float",
+   "name": "tan, powers and the others",
+   "full": "tan, powers and the other functions on a Float",
    "stop": "any",
    "step": 7,
    "size": "small",
-   "what": "`exp`, `log`, `tan`, `x ^ y` and a few more are C in Lean. `sin` and `floor` have some C here already, and the claim names it. These need the same."
+   "what": "`tan`, `x ^ y`, `atan` and a few more are C in Lean. `sin`, `exp` and `log` have some C here already, and the claim names it. These need the same."
   },
   {
    "id": "floatarm",

@@ -10,11 +10,11 @@ Lean's own code asks the C library of the computer that it runs on. Our code can
 gives doesn't depend on any setting of the chip, and it's the same on x86-64 and on Arm.
 
 - **`floor`, `ceil` and `round`:** there's only one right answer, and every C library gives that.
-- **`sin` and `cos`:** the right answer hardly ever fits in 64 bits. This gives the `Float` that's nearest to it. C libraries promise less, and they don't all agree: the one on most Linux computers gives the one next to it for about
+- **`sin`, `cos`, `exp`, `exp2`, `log`, `log2` and `log10`:** the right answer hardly ever fits in 64 bits. This gives the `Float` that's nearest to it. C libraries promise less, and they don't all agree: the one on most Linux computers gives the one next to it for about
   1 number in 1,000. So `x.sin` in an ordinary Lean program can end in another last bit than it does here, and it can also do that from one computer to the next.
 - **`toString`:** six digits after the point, like `%f` in C. The number gets written out exactly, up to 309 digits in front of the point, and only the last digit is rounded.
 
-To see what else is C in Lean and has nothing here, like `exp` and `log`, look at `notYetPoints` in `Read.lean`. Bring some C for them with `c_code`. -/
+To see what else is C in Lean and has nothing here, like `tan` and `x ^ y`, look at `notYetPoints` in `Read.lean`. Bring some C for them with `c_code`. -/
 
 namespace LeanLean
 open Lean Compile
@@ -48,13 +48,11 @@ whole_c Float.floor := "double floor(double x) { return __builtin_bit_cast(doubl
 whole_c Float.ceil := "double ceil(double x) { return __builtin_bit_cast(double, whole(__builtin_bit_cast(uint64_t, x), 1)); }"
 whole_c Float.round := "double round(double x) { return __builtin_bit_cast(double, whole(__builtin_bit_cast(uint64_t, x), 2)); }"
 
-/-! ## Sine and cosine
+/-! ## Numbers between 0 and 1
 
-First, how many quarters of a turn is it? That's x · 2/π. For a large x, only the digits of 2/π far behind the point matter, because 4 quarters are a whole turn. So there's a table of 1,344 bits of it, and `wave` takes the 320 that
-count. What's left over is at most half a quarter, an angle of up to π/4. The sine of that is a - a³/6 + a⁵/120 - …, and the cosine is 1 - a²/2 + a⁴/24 - …. All of this has 192 bits after the point, and only the end gets rounded. -/
+What comes next calculates with `part`s: 192 bits after the point, in three words. That's far more than a `Float` has, so it's enough to round once, at the end. -/
 
-/-- The sine, and a quarter of a turn `ahead` of that it's the cosine. -/
-def waveC : String := "
+def partC : String := "
 typedef unsigned __int128 two;
 typedef struct { uint64_t w[3]; } part;
 
@@ -83,7 +81,24 @@ static part plus(part a, part b) {
     return a;
 }
 static part opposite(part a) { return plus((part) {{~a.w[0], ~a.w[1], ~a.w[2]}}, (part) {{0, 0, 1}}); }
+"
 
+/-- The end of most of them. -/
+def roundedC : String := "
+// The number of 53 bits that's nearest to a · 2^(e - 1022). None of these numbers is right in the middle between two.
+static uint64_t rounded(part a, int e, uint64_t minus) {
+    while (!(a.w[0] >> 63)) { a = plus(a, a); e--; }
+    return (minus << 63 | (uint64_t) e << 52) + (a.w[0] >> 11 & 0xfffffffffffff) + (a.w[0] >> 10 & 1);
+}
+"
+
+/-! ## Sine and cosine
+
+First, how many quarters of a turn is it? That's x · 2/π. For a large x, only the digits of 2/π far behind the point matter, because 4 quarters are a whole turn. So there's a table of 1,344 bits of it, and `wave` takes the 320 that
+count. What's left over is at most half a quarter, an angle of up to π/4. The sine of that is a - a³/6 + a⁵/120 - …, and the cosine is 1 - a²/2 + a⁴/24 - …. All of this has 192 bits after the point, and only the end gets rounded. -/
+
+/-- The sine, and a quarter of a turn `ahead` of that it's the cosine. -/
+def waveC : String := partC ++ roundedC ++ "
 static uint64_t wave(uint64_t v, uint64_t ahead) {
     static const uint64_t quarters[21] = {
         0xa2f9836e4e441529, 0xfc2757d1f534ddc0, 0xdb6295993c439041, 0xfe5163abdebbc561, 0xb7246e3a424dd2e0,
@@ -127,8 +142,7 @@ static uint64_t wave(uint64_t v, uint64_t ahead) {
     if (turn & 1) sum = opposite(sum);
     e = 1022;
     if (turn & 1 && !(sum.w[0] | sum.w[1] | sum.w[2])) return minus << 63 | 0x3ff0000000000000;
-    while (!(sum.w[0] >> 63)) { sum = plus(sum, sum); e--; }
-    return (minus << 63 | (uint64_t) e << 52) + (sum.w[0] >> 11 & 0xfffffffffffff) + (sum.w[0] >> 10 & 1);
+    return rounded(sum, e, minus);
 }
 "
 local macro "wave_c " f:ident " := " c:str : command => do
@@ -137,6 +151,105 @@ local macro "wave_c " f:ident " := " c:str : command => do
 
 wave_c Float.sin := "double sin(double x) { return __builtin_bit_cast(double, wave(__builtin_bit_cast(uint64_t, x), 0)); }"
 wave_c Float.cos := "double cos(double x) { return __builtin_bit_cast(double, wave(__builtin_bit_cast(uint64_t, x), 1)); }"
+
+/-! ## Powers and logarithms
+
+Both go through powers of 2. For `exp`, eˣ is 2^(x · log₂ e). The whole part of that is the exponent of the answer. For what's behind the point, f, 2ᶠ is 1 + g + g²/2 + g³/6 + … with g = f · ln 2. For `log2`, x is 2ᵏ · z with a z between √½ and √2,
+and ln z is 2 · (s + s³/3 + s⁵/5 + …) with s = (z - 1) / (z + 1). The other logarithms are that one times ln 2 or times log₁₀ 2. -/
+
+def powerC : String := partC ++ "
+static uint64_t some(part a) { return a.w[0] | a.w[1] | a.w[2]; }
+// The number of times n + a, where n goes up too.
+static uint64_t scaled(uint64_t n, part *a, part by) {
+    uint64_t up = 0;
+    *a = times(*a, by);
+    for (int i = 2; i >= 0; i--) { two s = (two) by.w[i] * n + a->w[i] + up; a->w[i] = s; up = s >> 64; }
+    return up;
+}
+#define doubling (part) {{0xb17217f7d1cf79ab, 0xc9e3b39803f2f6af, 0x40f343267298b62d}}
+#define back (part) {{0x71547652b82fe177, 0x7d0ffda0d23a7d11, 0xd6aef551bad2b4b1}}
+#define tenth (part) {{0x4d104d427de7fbcc, 0x47c4acd605be48bc, 0x13569862a1e8f9a4}}
+#define none (part) {{0, 0, 0}}
+"
+
+/-- How many doublings it takes from 1 to x, times `by`. With 0 for `by` it's just how many. -/
+def doublingsC : String := powerC ++ roundedC ++ "
+static uint64_t doublings(uint64_t v, part by) {
+    if (!(v << 1)) return 0xfff0000000000000;
+    if (v > 0x7ff0000000000000) return 0x7ff8000000000000;
+    if (v == 0x7ff0000000000000) return v;
+    int k = (int) (v >> 52) - 1023;
+    uint64_t m = v & 0xfffffffffffff;
+    if (k > -1023) m |= 0x10000000000000; else for (k++; !(m >> 52); k--) m += m;
+    uint64_t one = 0x10000000000000;
+    if (m > 0x16a09e667f3bcc) { one += one; k++; }
+    uint64_t less = m < one, rest = less ? one - m : m - one;
+    part s = none;
+    for (int i = 0; i < 192; i++) {
+        uint64_t fits = (rest += rest) >= m + one;
+        s.w[i / 64] = s.w[i / 64] << 1 | fits;
+        if (fits) rest -= m + one;
+    }
+    part square = times(s, s), sum = s;
+    for (uint64_t n = 3; some(s); n += 2) { s = times(s, square); sum = plus(sum, over(s, n)); }
+    sum = plus(sum, times(sum, back));
+    sum = plus(sum, sum);
+    uint64_t minus = k < 0 || (!k && less), n = k < 0 ? -k : k;
+    if (n && minus != less && some(sum)) { n--; sum = opposite(sum); }
+    if (some(by)) n = scaled(n, &sum, by);
+    if (!n && !some(sum)) return 0;
+    int e = 1022;
+    for (; n; n >>= 1) {
+        for (int i = 2; i > 0; i--) sum.w[i] = sum.w[i] >> 1 | sum.w[i - 1] << 63;
+        sum.w[0] = sum.w[0] >> 1 | n << 63;
+        e++;
+    }
+    return rounded(sum, e, minus);
+}
+"
+local macro "log_c " f:ident " := " c:str : command => do
+  let all := Lean.Syntax.mkStrLit (doublingsC ++ c.getString)
+  `(points_c $f stack 640 := $all)
+
+log_c Float.log2 := "double log2(double x) { return __builtin_bit_cast(double, doublings(__builtin_bit_cast(uint64_t, x), none)); }"
+log_c Float.log := "double log(double x) { return __builtin_bit_cast(double, doublings(__builtin_bit_cast(uint64_t, x), doubling)); }"
+log_c Float.log10 := "double log10(double x) { return __builtin_bit_cast(double, doublings(__builtin_bit_cast(uint64_t, x), tenth)); }"
+
+/-- 1, doubled x · (1 + `by`) times. -/
+def doubledC : String := powerC ++ "
+static uint64_t doubled(uint64_t v, part by) {
+    uint64_t minus = v >> 63, m = v & 0xfffffffffffff;
+    int e = v >> 52 & 2047;
+    if (e == 2047 && m) return 0x7ff8000000000000;
+    if (e > 1033) return minus ? 0 : 0x7ff0000000000000;
+    if (e < 959) return 0x3ff0000000000000;
+    m |= 0x10000000000000;
+    part f = none;
+    uint64_t n = m + scaled(m, &f, by);
+    for (int k = 1075 - e; k > 0; k -= 32) {
+        int by = k < 32 ? k : 32;
+        for (int i = 2; i > 0; i--) f.w[i] = f.w[i] >> by | f.w[i - 1] << (64 - by);
+        f.w[0] = f.w[0] >> by | n << (64 - by);
+        n >>= by;
+    }
+    int k = n;
+    if (minus) { k = -k; if (some(f)) { k--; f = opposite(f); } }
+    if (k > 1023) return 0x7ff0000000000000;
+    if (k < -1075 || (k == -1075 && !some(f))) return 0;
+    f = times(f, doubling);
+    part term = f, sum = f;
+    for (uint64_t n = 2; some(term); n++) { term = over(times(term, f), n); sum = plus(sum, term); }
+    if (k > -1023) return ((uint64_t) (k + 1023) << 52) + (sum.w[0] >> 12) + (sum.w[0] >> 11 & 1);
+    uint64_t last = (0x8000000000000000 | sum.w[0] >> 1) >> (-k - 1012);
+    return (last >> 1) + (last & 1);
+}
+"
+local macro "exp_c " f:ident " := " c:str : command => do
+  let all := Lean.Syntax.mkStrLit (doubledC ++ c.getString)
+  `(points_c $f stack 640 := $all)
+
+exp_c Float.exp2 := "double exp2(double x) { return __builtin_bit_cast(double, doubled(__builtin_bit_cast(uint64_t, x), none)); }"
+exp_c Float.exp := "double exp(double x) { return __builtin_bit_cast(double, doubled(__builtin_bit_cast(uint64_t, x), back)); }"
 
 /-! ## The letters of a number
 

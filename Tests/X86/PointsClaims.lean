@@ -90,14 +90,14 @@ example : (Float.nan == Float.nan) = false := by decide +kernel
 
 Each of these says what's missing. -/
 
-def grown (x : Float) : Float := x.exp * 2
+def slope (x : Float) : Float := x.tan * 2
 /--
 error: I can't turn this into x86-64 code yet:
-  x.exp
-'Float.exp' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that.
+  x.tan
+'Float.tan' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that.
 -/
 #guard_msgs in
-compile_def grown
+compile_def slope
 
 def added (x y z : Float) : Float := x.fma y z
 /--
