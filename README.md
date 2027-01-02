@@ -4,7 +4,7 @@
 
 Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeaNaeL goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
-The goal is to write any kind of software in Lean, and have all of it formally verified. The end goal is to look at the [LeaNaeL website](https://leanlean.fillinger.xyz), rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeaNaeL. The big first step is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
+The goal is to write any kind of software in Lean, and have all of it formally verified. The end goal is to look at the [LeaNaeL website](https://leanael.org), rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeaNaeL. The big first step is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
 Everything made with Claude Duet.
 

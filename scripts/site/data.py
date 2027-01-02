@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like.
+"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, LeaNaeL/site, so nothing here has to know what the page looks like.
 
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Game of Life has to be built before, with `lake build Demo`
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`
@@ -75,7 +75,7 @@ def put():
         git("add", "-A", at=folder)
         git(*who, "commit", "-q", "-m", f"What the site shows about {commit}", at=folder)
         git("push", "-q", f"--force-with-lease=site-data:{there}", git("remote", "get-url", "--push", "origin"), "site-data", at=folder)
-    print("The site can get it now: https://github.com/colsephiroth/leanlean-site says how.")
+    print("The site can get it now: https://github.com/LeaNaeL/site says how.")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"): sys.exit(__doc__)
