@@ -9,7 +9,7 @@ autoImplicit = false
 [[require]]
 name = "explorer"
 git = "https://github.com/colsephiroth/explorer"
-rev = "736648d89dea6755a5dfbade90bf9f4862b2326b"
+rev = "21a31613e09c11d7655a0296b66a8eeb2204a02c"
 
 [[require]]
 name = "leanlean"
