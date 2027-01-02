@@ -14,6 +14,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 top = os.path.dirname(here)
 REPO = os.environ.get("GITHUB_REPOSITORY", "colsephiroth/leanlean")
 BOT = "github-actions[bot]"
+# Who says when it's time for a piece, and gives back anybody's: the name for our answers, and GitHub's number for the account. The number is what counts, because a name can go to somebody else. GitHub calls nobody the owner of a
+# repository that belongs to an organization.
+OWNER, OWNER_ID = "colsephiroth", 5067255
 QUIET = 3        # days without a word before a piece is free again
 MOST = 2         # pieces that one person can have at a time. The owner has no such limit, because all of our own tasks go by one name
 COLORS = {"piece": "5319e7", "free": "0e8a16", "taken": "fbca04", "in review": "1d76db", "waits": "c5c5c5", "on hold": "e99695", "later": "bfdadc"}
@@ -197,20 +200,20 @@ def answer(gh, n):
     if not ours(i) or p is None or "piece" not in labels(i) or i["state"] != "open": return print("This is no piece of the board.")
     comments = sorted(gh.all(f"issues/{n}/comments"), key=lambda c: c["id"])
     who, upto = holder(comments)
-    owner = lambda c: c["author_association"] == "OWNER"
+    owner = lambda c: c["user"]["id"] == OWNER_ID
     for c in comments:
         m = re.match(r"/(claim|release)(?:[ \t]+(\S+))?[ \t]*(?:\r?\n|$)", c["body"])
         if c["id"] <= upto or c["user"]["type"] == "Bot" or not m: continue
         me, branch = c["user"]["login"], m[2] or ""
         if m[1] == "release":
             if who and (me.lower() == who[0].lower() or owner(c) or c["author_association"] == "COLLABORATOR"): who, say = None, "It's free again."
-            else: say = "Nobody has it." if not who else f"@{who[0]} has it, so only they can give it back, or @{REPO.split('/')[0]}."
+            else: say = "Nobody has it." if not who else f"@{who[0]} has it, so only they can give it back, or @{OWNER}."
         elif not re.fullmatch(r"[A-Za-z0-9][\w./-]{0,79}", branch): say = f"Please name your branch too, like `/claim {p['id']}`. The branch says which of your tasks has the piece."
         elif who and (me.lower(), branch) == (who[0].lower(), who[1]): say = f"It's yours, @{me}, on the branch `{branch}`."
         elif who: say = f"Not free: @{who[0]} has it, on the branch `{who[1]}`, since {who[2][:10]}. Please take another one."
-        elif p["later"] and not owner(c): say = f"This one is for later, because nothing on the way to Lean itself needs it. @{REPO.split('/')[0]} says when it's time. The pieces with the label `free` can start now."
+        elif p["later"] and not owner(c): say = f"This one is for later, because nothing on the way to Lean itself needs it. @{OWNER} says when it's time. The pieces with the label `free` can start now."
         elif p["waits"]: say = "It can't start yet. First comes: " + ", ".join(p["waits"]) + "."
-        elif p["held"] and not owner(c): say = f"We've started this one ourselves, and it's on hold. @{REPO.split('/')[0]} can say if somebody else should take it."
+        elif p["held"] and not owner(c): say = f"We've started this one ourselves, and it's on hold. @{OWNER} can say if somebody else should take it."
         elif not owner(c) and sum(me.lower() in [a["login"].lower() for a in j.get("assignees", [])] for j in issues(gh).values() if j["number"] != n) >= MOST: say = f"You have {MOST} pieces already, @{me}. Finish one or give it back with `/release` first."
         else:
             who = (me, branch, c["created_at"])
