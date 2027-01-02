@@ -1393,7 +1393,8 @@ def sameWord (x e : Expr) : MetaM Bool := do
     if m == n then return true
     if (← workedOut m) || (← workedOut n) then return false
     if shortTypes.any (fun c => n.isAppOfArity (c ++ `toNat) 1) && m.isApp && m.appFn! == n.appFn! then if (← plainField m.appArg!) == (← plainField n.appArg!) then return true
-    return (← whnf m) == (← whnf n)
+    -- For `s - 400`, Lean takes 400 steps inside of each other and gives up. Then it's another number, and somebody works it out.
+    tryCatchRuntimeEx (return (← whnf m) == (← whnf n)) fun ex => if ex.isInterrupt then throw ex else return false
   | (``BitVec.setWidth, #[_, _, m]), (``BitVec.setWidth, #[_, _, n]) => return m == n
   | _, _ => return false
 where

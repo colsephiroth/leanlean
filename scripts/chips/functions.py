@@ -261,7 +261,7 @@ ON_NUMBERS |= {"Named." + name: f for name, f in {
     "upOr": ([A, PLACES, A], lambda x, y, z: x << y if y < 64 else z), "downOr": ([A, PLACES, A], lambda x, y, z: x >> y if y < 64 else z),
     "downOrByte": ([BYTE] * 3, lambda x, y, z: x >> y if y < 8 else z),
     "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
-    "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
+    "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "wellBelow": ([lambda: random.choice([random.randrange(3000), anything()])], lambda a: a - 1085 if a >= 1085 else a), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
 # The ones that use small functions from Lean's library. An answer like less, equal or greater is 0, 1 or 2.
 CLOSE = lambda: random.choice([0, 1, 9, 10, 2**63, 2**64 - 1, random.randrange(4), anything()])
 which = lambda x, y: (x > y) - (x < y) + 1
