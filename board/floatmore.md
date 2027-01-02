@@ -1,4 +1,4 @@
-`Float.floor`, `sin`, `cos` and `toString` compile. `exp`, `log`, `tan`, `x ^ y` and the other functions that Lean leaves to C stop with an error, unless whoever compiles brings some C for them.
+`Float.floor`, `sin`, `cos` and `toString` compile. `exp`, `log`, `tan`, `x ^ y` and the other functions that Lean leaves to C stop with an error, unless whoever compiles brings some C for them. Lean's own source uses one of these: `Float.log2`, where it picks theorems that could help with a proof.
 
 ## Where to start
 

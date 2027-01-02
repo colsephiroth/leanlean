@@ -25,6 +25,8 @@ import LeanLean.Runtime.Alloc.BigDivide
 import LeanLean.Runtime.Alloc.BigSteps
 import LeanLean.Runtime.Alloc.BigText
 import LeanLean.Runtime.Alloc.PointText
+import LeanLean.Runtime.Alloc.Log
+import LeanLean.Runtime.Alloc.PointWhole
 import LeanLean.Runtime.Alloc.BigInt
 import LeanLean.Runtime.Alloc.Whole
 import LeanLean.Runtime.Alloc.Maps
