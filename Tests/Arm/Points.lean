@@ -1,6 +1,8 @@
 import Tests.Points
+import LeanLean.Programs.PointRound
 import LeanLean.Programs.Points
 import LeanLean.Programs.Pool.PointTextArm
+import LeanLean.Programs.Pool.PointWaveArm
 import LeanLean.Programs.Pool.LogArm
 import LeanLean.Compiler.Making
 import LeanLean.Programs.Pool.Arm

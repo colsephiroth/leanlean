@@ -1,5 +1,7 @@
 import Tests.X86.Points
+import LeanLean.Programs.PointRound
 import LeanLean.Programs.Pool.PointText
+import LeanLean.Programs.Pool.PointWave
 import LeanLean.Compiler.Trusts
 
 /-! Functions on numbers with a decimal point that Lean leaves to C.
@@ -35,7 +37,7 @@ example (x : Float) (h : x.isFinite) : Point.value (Point.floor x) = (Point.valu
 
 /-! Without a number that's calculated by the chip, the claim isn't about a real one. -/
 
-theorem down_compiled (floor_is : ∀ y : Float, y.floor = Point.floor y) (x : Float) : Returns linux down.code x (down x) := down.compiled floor_is x
+theorem down_compiled (floor_is : ∀ y : Float, y.floor = Point.floor y) (x : Float) : Returns linux down.code x (down x) 32 := down.compiled floor_is x
 
 /--
 info: 'Tests.Making.inWords' trusts no other code.
@@ -81,6 +83,8 @@ To use it anyway, say so: compile_def Tests.Making.loud trusting Tests.Making.sp
 compile_def loud
 compile_def loud trusting spelled
 
+-- A list with 2⁶⁴ texts in it fits in no computer.
+set_option linter.panic false in
 /-- It's called from a function that calls itself, and from one that gets called. -/
 def countdown : Nat → List String
   | 0 => []
@@ -107,6 +111,7 @@ lean_code spoken := aloud
 
 end Tests.Making
 namespace Tests.Points
+open LeanLean Compile LeanLean.X86
 
 /-! ## With C of your own
 

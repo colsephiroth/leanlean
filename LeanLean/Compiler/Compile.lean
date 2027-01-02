@@ -2047,6 +2047,7 @@ The code of a function that `f` uses is part of `f.code`, once, however many oth
 compiled first.
 
 `compile_def f trusting g` is for a function that calls the C function `g`. Then `f.compiled` has a condition: `g`'s C code does what `g` says.
+It's also for a function that calls `g`, if Lean leaves `g` to C and `lean_code` says which function in Lean stands for it. Then the condition is that the two are the same.
 
 `compile_def f for arm` makes code for a 64-bit Arm, and calls it `f.arm.code` and `f.arm.compiled`. The claims are about `Arm.bare` there, and everything else is the same. The functions
 that `f` calls have to be compiled for Arm too. -/

@@ -1,5 +1,6 @@
 import LeanLean.Programs.Rows
 import LeanLean.Programs.Points
+import LeanLean.Programs.PointRound
 import LeanLean.Programs.Heap.Code
 import LeanLean.Programs.Heap.Arm
 import LeanLean.Programs.Pool.Ready
@@ -13,9 +14,12 @@ import LeanLean.Programs.Pool.Digits
 import LeanLean.Programs.Pool.DigitsArm
 import LeanLean.Programs.Pool.PointText
 import LeanLean.Programs.Pool.PointTextArm
+import LeanLean.Programs.Pool.PointWave
+import LeanLean.Programs.Pool.PointWaveArm
 import LeanLean.Programs.Pool.Log
 import LeanLean.Programs.Pool.LogArm
 import LeanLean.Programs.Pool.PointWhole
+import LeanLean.Programs.Pool.PointWholeArm
 import LeanLean.Programs.X86.Start
 import LeanLean.Programs.X86.Pictures
 import LeanLean.Programs.X86.MakeProgram

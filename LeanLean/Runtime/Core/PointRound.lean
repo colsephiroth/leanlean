@@ -47,19 +47,19 @@ set_option linter.panic false in
 /-- **Math:** ⌊x⌋, the largest whole number that isn't above x
 
 This is `Float.floor`, written in Lean. `floor_value` says that it's right. -/
-def floor (x : Float) : Float :=
+@[noinline] def floor (x : Float) : Float :=
   if x.toBits < 0x8000000000000000 then .ofBits (down x.toBits) else .ofBits (up (x.toBits &&& 0x7fffffffffffffff) ||| 0x8000000000000000)
 
 /-- **Math:** ⌈x⌉, the smallest whole number that isn't below x
 
 This is `Float.ceil`, written in Lean. `ceil_value` says that it's right. -/
-def ceil (x : Float) : Float :=
+@[noinline] def ceil (x : Float) : Float :=
   if x.toBits < 0x8000000000000000 then .ofBits (up x.toBits) else .ofBits (down (x.toBits &&& 0x7fffffffffffffff) ||| 0x8000000000000000)
 
 /-- **Math:** ⌊x + ½⌋ for x ≥ 0, and -⌊-x + ½⌋ for x < 0: the nearest whole number, and the one further away from 0 if it's exactly in the middle
 
 This is `Float.round`, written in Lean. `round_value` says that it's right. -/
-def round (x : Float) : Float :=
+@[noinline] def round (x : Float) : Float :=
   if x.toBits < 0x8000000000000000 then .ofBits (near x.toBits) else .ofBits (near (x.toBits &&& 0x7fffffffffffffff) ||| 0x8000000000000000)
 
 /-! ## What they are

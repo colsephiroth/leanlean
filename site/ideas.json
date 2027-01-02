@@ -585,6 +585,7 @@
    ],
    "on": [
     "LeanLean/Programs/Points.lean",
+    "LeanLean/Programs/PointRound.lean",
     "LeanLean/Runtime/Core/PointMath.lean",
     "LeanLean/Runtime/Core/Fractions.lean",
     "LeanLean/Runtime/Alloc/PointWhole.lean",
@@ -592,8 +593,11 @@
     "LeanLean/Runtime/Core/PointRound.lean",
     "LeanLean/Runtime/Alloc/PointText.lean",
     "LeanLean/Runtime/Alloc/PointWave.lean",
+    "LeanLean/Programs/Pool/PointWholeArm.lean",
     "LeanLean/Programs/Pool/PointText.lean",
     "LeanLean/Programs/Pool/PointTextArm.lean",
+    "LeanLean/Programs/Pool/PointWave.lean",
+    "LeanLean/Programs/Pool/PointWaveArm.lean",
     "LeanLean/Compiler/LeansPoints.lean"
    ],
    "tried": [
