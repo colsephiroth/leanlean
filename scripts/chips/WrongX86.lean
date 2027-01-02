@@ -1,7 +1,7 @@
 import LeaNaeL.Machine.X86
 import chips.Points
 
-/-! Descriptions of x86-64 that are wrong on purpose, for `CasesX86.lean`. Each one is like ours, apart from one mistake that somebody could make. `CasesX86.lean` looks for a case where the mistake shows, and stops
+/-! Descriptions of x86-64 that are wrong on purpose, for `StepsX86.lean`. Each one is like ours, apart from one mistake that somebody could make. `StepsX86.lean` looks for a case where the mistake shows, and stops
 if there's none. Then `compare_x86.py` has to notice it on a real chip. So a comparison that doesn't look at something, or cases that never get there, can't stay hidden.
 
 Nothing here is used for a proof. -/

@@ -4,7 +4,7 @@
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Game of Life has to be built before, with `lake build Demo`
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`
 
-`put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
+`put` goes after a merge, in the folder where `check.py` passed: `build`, `test` and `demo`. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
 The commit may be another one, like after a merge, as long as the files are the same. It has to be on main, and doesn't have to be the newest one there. The branch always has just one commit, and only somebody who may write to it can use this.
 
 What's in the file:
@@ -66,7 +66,7 @@ def put():
     for what in [], ["DemoChecks"]:
         # With --no-build, Lake only looks if that has passed for the files as they are now, and builds nothing. The demo has its own question because the normal build leaves it out, and the site says that its proofs were checked.
         if subprocess.run(["lake", "build", "--no-build", *what], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for the files as they are now, so the site gets nothing. Start this in the folder where the full check passed, or run `python3 -I scripts/check.py full` here first.")
+            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for the files as they are now, so the site gets nothing. Start this in the folder where `check.py` passed, or run `build`, `test` and `demo` here first.")
     with tempfile.TemporaryDirectory() as folder:
         write(os.path.join(folder, "leanlean.json.xz"))
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"): sys.exit("Something changed here in the meantime, so the site gets nothing.")

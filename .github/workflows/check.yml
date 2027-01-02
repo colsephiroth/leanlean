@@ -204,10 +204,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends llvm libjavascriptcoregtk-bin
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake build chips.CasesX86
+        run: lake build chips.StepsX86 chips.CasesX86
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py
+        run: |
+          lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/compare_x86.py
+          lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/run_x86.py
       - name: Call the compiled functions from a normal Lean program
         if: steps.look.outputs.skip != 'yes'
         run: lake exe native
