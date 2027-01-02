@@ -176,7 +176,7 @@ What's in it:
 - **The comparisons:** [x86-64, Arm and Linux](scripts/README.md). They draw new random numbers each time and say which ones, so put the seeds into the pull request. WebAssembly isn't in there, so run that one if its description changes.
 - **The ordinary programs:** nothing in `Corpus/` that compiled before got lost.
 - **Game of Life:** its proofs, with `lake build DemoChecks`, and the program has to show the same as the recording on the site.
-- **The words:** the Lean in the README and in `Snippets` is what's in the code, and the words next to a proof [still fit](explorer/README.md#what-gets-checked-and-what-doesnt).
+- **The words:** the Lean in the README and in `Snippets` is what's in the code, and the words next to a proof [still fit](https://github.com/colsephiroth/explorer#what-gets-checked-and-what-doesnt).
 - **The website:** what it shows about LeanLean [can be written down](#the-website), and the board fits together. The page itself isn't in there.
 
 If the computer can't do one of them, the script says so at the end. Then that one runs somewhere else, for the same tree. For a comparison, `python3 -I scripts/check.py files` makes what it needs there, without going over the proofs, and then [its own command](scripts/README.md) runs it.

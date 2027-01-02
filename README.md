@@ -123,7 +123,7 @@ LeanLean is six libraries. Each one only uses the ones above it here, and the bu
 | [`scripts`](scripts/README.md) | comparing all of this with real chips, with Linux and with browsers |
 | `Snippets` | the chapters of the design |
 | [`board`](board/README.md) | what's still to build, a text for each piece, and what's built |
-| [`explorer`](explorer/README.md) | makes a page for each function and claim, with its proof step by step |
+| [`explorer`](explorer/README.md) | what LeanLean adds to the [proof explorer](https://github.com/colsephiroth/explorer), which makes a page for each function and claim, with its proof step by step |
 | `.memory-graph` | [what we learned](CONTRIBUTING.md#whats-known-already) on the way |
 
 `import LeanLean.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:

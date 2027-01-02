@@ -1,19 +1,31 @@
-name = "explorer"
+name = "leanlean_explorer"
 version = "0.1.0"
 defaultTargets = ["explorer"]
 
 [leanOptions]
 autoImplicit = false
 
+# The proof explorer has a repository of its own. This is the version that LeanLean uses. README.md says how to take a newer one.
+[[require]]
+name = "explorer"
+git = "https://github.com/colsephiroth/explorer"
+rev = "736648d89dea6755a5dfbade90bf9f4862b2326b"
+
 [[require]]
 name = "leanlean"
 path = ".."
 
 [[lean_lib]]
-name = "Explorer"
-globs = ["Explorer.+"]
+name = "MachineCode"
+needs = ["page"]
 
 [[lean_exe]]
 name = "explorer"
 root = "Main"
 supportInterpreter = true
+
+# The pages are a part of the program, so a change to them builds it again.
+[[input_dir]]
+name = "page"
+path = "page"
+text = true
