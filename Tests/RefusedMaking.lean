@@ -71,20 +71,6 @@ compile_def Lean.mkApp
 #guard_msgs in
 compile_def Lean.mkApp trusting mixHash Lean.Expr.mkAppData
 
-/-! ## What it does -/
-
-/-- Two functions that call each other, and the type of what they get has a length in it. That length would have to change along with the list. -/
-def sorted (xs : List UInt64) : List UInt64 := xs.mergeSort
-/--
-error: I can't put something else in the place of this:
-  v✝²
-in
-  List.MergeSort.Internal.mergeTR (List.MergeSort.Internal.mergeSortTR₂.run'✝ (fun a b => decide (a ≤ b)) v✝)
-    (List.MergeSort.Internal.mergeSortTR₂.run✝ (fun a b => decide (a ≤ b)) ⟨snd✝, h✝¹⁰⟩) fun a b => decide (a ≤ b)
--/
-#guard_msgs in
-compile_def sorted
-
 /-! ## In `New` -/
 
 def noMake (xs : List UInt64) : New (List UInt64) := return half xs

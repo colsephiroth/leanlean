@@ -197,6 +197,10 @@ structure Way where
   packs  : Bool := false
   /-- Does the function have a part of the stack for itself, because the registers aren't enough? -/
   framed : Bool := false
+  /-- Does the function come in parts, each of them a function of its own? That's for when it would be too long in one piece. -/
+  parts  : Bool := false
+  /-- Does it look if an old cell can be used again? Then the code goes one way or the other, and everything after that is there twice. So a long function just asks for a new one. -/
+  reuses : Bool := true
   /-- The computer that it's for. Only functions that get handed around need to know. -/
   target : Expr := default
   /-- How many registers there are to work in, for a function that gets so many numbers. If it gets more than there are registers for them, it has a part of the stack for itself anyway. -/
