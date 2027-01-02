@@ -1,4 +1,4 @@
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Compiler.Trusts
 import Tests.All
 import Tests.Claims
 import Tests.Elsewhere
@@ -7,7 +7,7 @@ import Tests.X86.Program
 /-! `#trusts` has to say everything that a claim leaves to somebody else. "Proved all the way down" is only for a claim with nothing in front of it. -/
 
 namespace Tests.Trusts
-open LeanLean LeanLean.X86 LeanLean.Compile
+open LeaNaeL LeaNaeL.X86 LeaNaeL.Compile
 
 /-! ## A condition that can never hold
 
@@ -397,7 +397,7 @@ The proof is about calls where this holds:
 #guard_msgs in
 #trusts Lean.mkApp
 /--
-info: 'Lean.mkConst' trusts this code to do what it should, without a proof: LeanLean.levelData, mixHash, LeanLean.exprData
+info: 'Lean.mkConst' trusts this code to do what it should, without a proof: LeaNaeL.levelData, mixHash, LeaNaeL.exprData
 The proof is about calls where this holds:
 - the pool at `desk` is in order, the way `leanCounts` says: `declName_word` stands for `declName`, `us_word` stands for `us`, and everybody else in `others` has what they should
 -/

@@ -4,7 +4,7 @@ import Tests.X86.FreshMore
 /-! What a claim about a function that makes new functions looks like, and one with nothing left open. -/
 
 namespace Tests.Fresh
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## The claims -/
 

@@ -1,7 +1,7 @@
 import Tests.Mutual
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
-import LeanLean.Programs.Heap.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Heap.Code
 
 /-! Functions from `Tests/Mutual.lean` as x86-64 machine code: functions that call each other, for which Lean knows that they end. -/
 

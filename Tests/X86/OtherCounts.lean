@@ -5,7 +5,7 @@ import Tests.OtherCounts
 /-! Functions that make values, as x86-64 machine code with the made-up layout from `Tests/OtherCounts.lean`. -/
 
 namespace Tests
-open LeanLean Compile
+open LeaNaeL Compile
 
 run_cmd Lean.Elab.Command.liftTermElabM do Command.compilePool (withOther Command.x86 `other) ``otherCounts
 

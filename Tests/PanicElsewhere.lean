@@ -1,4 +1,4 @@
-/-! Functions for `Panic.lean`, in a file that doesn't import LeanLean. So nobody got a warning here. -/
+/-! Functions for `Panic.lean`, in a file that doesn't import LeaNaeL. So nobody got a warning here. -/
 
 namespace Tests.Elsewhere
 

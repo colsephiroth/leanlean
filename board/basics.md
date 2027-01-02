@@ -19,17 +19,17 @@ Each function says in math and in plain English what it promises, and the proof 
 ## What to settle first
 
 - **Where's the line to Extras?** For now it goes like this: what most programs use is in Basics, and one bigger job, like reading HTML, is in Extras. Ask @colsephiroth when something could be in both.
-- **Where do the files go?** We'd put them in a folder next to `LeanLean`, like the demo, so that it's easy to see that nothing in the compiler uses them. But unlike the demo, we'd have the normal build check it.
+- **Where do the files go?** We'd put them in a folder next to `LeaNaeL`, like the demo, so that it's easy to see that nothing in the compiler uses them. But unlike the demo, we'd have the normal build check it.
 - **Which thing is first?** The one that the first program with a real `main` misses most.
 
 ## Where to start
 
 - **What Lean has:** `Init/System/IO.lean` for files and the command line. `IO.FS.lines` reads a whole file at once, and `IO.FS.Handle.getLine` reads one line. Lake has `Lake/Util/Cli.lean` for options, but only for itself.
-- **A library of its own in the build:** `Demo` in `lakefile.toml`. `fromBelow` in `Checks.lean` checks who imports whom, and it doesn't know about a library outside of `LeanLean` yet.
+- **A library of its own in the build:** `Demo` in `lakefile.toml`. `fromBelow` in `Checks.lean` checks who imports whom, and it doesn't know about a library outside of `LeaNaeL` yet.
 
 ## Done when
 
 - One of our own programs uses something from it, and compiles whole.
 - What's in it has its math, its plain English and its proofs, and con-leche has accepted them all.
-- It builds with Lean alone. If one of its files imports something from LeanLean or Extras, or if LeanLean imports one of them, the build stops. Try both once, and say so in the pull request.
+- It builds with Lean alone. If one of its files imports something from LeaNaeL or Extras, or if LeaNaeL imports one of them, the build stops. Try both once, and say so in the pull request.
 - The README says what it's for, under "Where everything is".

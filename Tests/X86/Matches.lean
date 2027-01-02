@@ -1,5 +1,5 @@
 import Tests.Matches
-import LeanLean.Programs.Pool.Whole
+import LeaNaeL.Programs.Pool.Whole
 
 /-! The functions from `Tests/Matches.lean`, as x86-64 machine code. -/
 

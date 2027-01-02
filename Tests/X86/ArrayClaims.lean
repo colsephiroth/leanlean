@@ -5,7 +5,7 @@ import Tests.Arm.ArrayLoops
 /-! What the claims about functions that make and change arrays look like, how much memory they need, and what `compile_def` says no to. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- However long the array is, sorting it needs the same stack. -/
 theorem sort_compiled (xs : Array Nat) (desk w : Word) (others : List Holder) (P : Pool)

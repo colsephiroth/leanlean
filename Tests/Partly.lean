@@ -1,5 +1,5 @@
 import Tests.Values
-import LeanLean.Compiler.Within
+import LeaNaeL.Compiler.Within
 
 /-! `partial` functions. Lean knows nothing about what those do, so the claim about one is about what comes of its text, for the calls that end. -/
 

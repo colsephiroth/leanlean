@@ -1,12 +1,12 @@
 import Tests.New
 import Tests.X86.CallsC
-import LeanLean.Programs.Heap.Code
-import LeanLean.Compiler.X86.Real
+import LeaNaeL.Programs.Heap.Code
+import LeaNaeL.Compiler.X86.Real
 
 /-! The functions from `Tests/New.lean`, as machine code. Each claim is about any heap: big, small, full or in pieces. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 compile_def copyInto
 compile_def copy

@@ -1,6 +1,6 @@
 import Tests.WithIO
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/WithIO.lean` as Arm machine code. -/
 

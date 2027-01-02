@@ -1,12 +1,12 @@
-import LeanLean.Runtime.Alloc.New
-import LeanLean.Lint.Named
-import LeanLean.Lint.PanicMath
+import LeaNaeL.Runtime.Alloc.New
+import LeaNaeL.Lint.Named
+import LeaNaeL.Lint.PanicMath
 
 /-! Functions that look at lists, at an `Option` and at types of their own, in ordinary Lean. What their machine code does is in `X86/Values.lean` and `Arm/Values.lean`, and `Layouts.lean` has it
 for a made-up layout too. -/
 
 namespace Tests.Values
-open LeanLean
+open LeaNaeL
 
 /-! ## Lists -/
 

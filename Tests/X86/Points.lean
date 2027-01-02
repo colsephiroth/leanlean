@@ -1,9 +1,9 @@
 import Tests.Points
-import LeanLean.Programs.Points
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
-import LeanLean.Programs.Pool.PointWhole
-import LeanLean.Programs.Pool.Ints
+import LeaNaeL.Programs.Points
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.PointWhole
+import LeaNaeL.Programs.Pool.Ints
 
 /-! Functions from `Tests/Points.lean` as x86-64 machine code. -/
 

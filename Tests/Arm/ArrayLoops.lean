@@ -1,11 +1,11 @@
 import Tests.Arrays
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Loops over arrays: the functions from `Tests/Arrays.lean`, as machine code. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def halves for arm
 compile_def numbered for arm

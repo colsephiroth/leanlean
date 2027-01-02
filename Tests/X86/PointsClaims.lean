@@ -1,10 +1,10 @@
 import Tests.X86.Points
-import LeanLean
+import LeaNaeL
 
 /-! What a claim looks like for a function on numbers with a decimal point, and what it asks of the chip. -/
 
 namespace Tests.Points
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** Returns(code, (x, y), √(x² + y²)), rounded in each step the way Lean says, for all x and y, on every chip that has the usual setting -/
 theorem far_compiled (real : RealChip) (points : real.Points) (x y : Float) : Returns (linuxOn real) far.code (x, y) (far x y) 48 := far.compiled real points x y
@@ -110,8 +110,8 @@ compile_def added
 
 /-! On the heap it's the same as in registers: in a list, each of them is a cell with its 64 bits. What the chip calculates goes by the same condition. -/
 
-example (real : RealChip) (points : real.Points) (k : Float) (xs : List Float) (desk xs_word : Word) (others : List Holder) (P : LeanLean.Pool)
-    (pool : LeanLean.Fine leanCounts desk P.bytes.out (.value xs_word (made xs) :: others)) :
+example (real : RealChip) (points : real.Points) (k : Float) (xs : List Float) (desk xs_word : Word) (others : List Holder) (P : LeaNaeL.Pool)
+    (pool : LeaNaeL.Fine leanCounts desk P.bytes.out (.value xs_word (made xs) :: others)) :
     Makes (linuxOn real) Making.scaled.code leanCounts desk (desk, k, xs_word, P) (Making.scaled k xs) others P (Making.scaled.room k xs) 320 :=
   Making.scaled.compiled real points k xs desk xs_word others P pool
 

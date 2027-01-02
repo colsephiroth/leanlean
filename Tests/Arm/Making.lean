@@ -1,11 +1,11 @@
 import Tests.Making
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/Making.lean`, as machine code for Arm. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def halve for arm
 compile_def half for arm

@@ -1,5 +1,5 @@
 import Tests.X86.Exprs
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! A normal Lean program hands Lean's own names, levels and expressions to the proved bytes. Some of them were made while the program runs, some are in the program's file from the start, and some come from the part of Lean
 that's written in C++. The claims say that the number in each cell is the one that Lean's own function gives, so this also looks if that's true for all of these. It's part of `lake exe native`.
@@ -7,7 +7,7 @@ that's written in C++. The claims say that the number in each cell is the one th
 `use_compiled` says no to these types, because there's a `Nat` in them, and that can be too big for a word. The functions here never look at one, so `run_code` calls them. -/
 
 namespace Tests.Exprs
-open LeanLean Compile Lean
+open LeaNaeL Compile Lean
 
 run_code isHave.code in "uint8_t (*)(lean_object*)" "CODE(#1)" def isHave' (e : @& Expr) : Bool := isHave e
 run_code hasFVar.code in "uint8_t (*)(lean_object*)" "CODE(#1)" def hasFVar' (e : @& Expr) : Bool := hasFVar e

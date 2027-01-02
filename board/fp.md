@@ -20,8 +20,8 @@ This is how it was on January 2, 2027.
 
 ## Where to start
 
-- **Lean's model:** `Init/Data/Float/Model` in Lean's own source, and `LeanLean/Machine/Point.lean` for how our description of the chip uses it.
-- **One number, many patterns of bits:** Lean has only one "not a number", and a chip has many. `LeanLean/Machine/Along.lean` deals with that for 64 bits, and here it has to hold for every width.
+- **Lean's model:** `Init/Data/Float/Model` in Lean's own source, and `LeaNaeL/Machine/Point.lean` for how our description of the chip uses it.
+- **One number, many patterns of bits:** Lean has only one "not a number", and a chip has many. `LeaNaeL/Machine/Along.lean` deals with that for 64 bits, and here it has to hold for every width.
 - **In a register:** an `Fp 5 11` is 16 bits. How they lie there comes from "One proof for every whole number that fits in a register", so that one goes first.
 
 ## Done when

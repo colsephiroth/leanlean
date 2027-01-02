@@ -3,7 +3,7 @@ import Tests.X86.Rows
 /-! What it means that an array or a string is in memory, tried out on real bytes. -/
 
 namespace Tests.Rows
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! This is `#[77]`, the way Lean has it. The row at 200 has a 1 at 208: that's how many things are in it. How much room there is would be at 216, and nobody may count on that. The one link is at 224, and
 goes to 240, where the number is. The string `"hi"` is at 300: it has 3 boxes with the 0 at the end, 2 letters, and the bytes start at 332. -/

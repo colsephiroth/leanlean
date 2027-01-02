@@ -1,10 +1,10 @@
-import LeanLean.Machine.X86.File
+import LeaNaeL.Machine.X86.File
 
 /-! Descriptions of Linux that are wrong on purpose, for `CasesLinux.lean`. It's the same as in `WrongX86.lean`: each one has a mistake that somebody could make, `CasesLinux.lean` finds a case where it shows, and
 `compare_linux.py` has to notice it on a real Linux. Nothing here is used for a proof. -/
 
 namespace WrongLinux
-open LeanLean X86 Linux
+open LeaNaeL X86 Linux
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

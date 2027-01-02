@@ -1,11 +1,11 @@
 import Tests.X86.Partly
-import LeanLean.Programs.X86.Native
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Programs.X86.Native
+import LeaNaeL.Compiler.Trusts
 
 /-! What the claim about a `partial` function looks like, and what comes of one. Lean knows nothing about what such a function does, so the claim is about its text. -/
 
 namespace Tests.Partly
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- If any function at all is what the inner calls give, then `once` gives what somebody wrote, with that function in it. This holds without any condition. -/
 theorem gcd_once (g : UInt64 → UInt64 → UInt64) (again : UInt64 → UInt64 → Option UInt64) (inner : ∀ a b, again a b = some (g a b)) (a b : UInt64) :
@@ -40,7 +40,7 @@ theorem gcds_is (as_written : ∀ a b, gcd a b = if b == 0 then a else gcd b (a 
 #eval steps.within 112 27
 
 theorem steps_compiled (n k y : Nat) (ends : steps.within k n = some y) (desk w : Word) (others : List Holder) (P : Pool)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) (small : 32 * k + 624 < 2 ^ 31) :
+    (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) (small : 32 * k + 624 < 2 ^ 31) :
     Makes linux steps.code leanCounts desk (desk, w, P) y others P (steps.room n k (by simp [ends])) (32 * k + 624) :=
   steps.compiled n k y ends desk w others P h small
 

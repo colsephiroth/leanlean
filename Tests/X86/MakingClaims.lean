@@ -6,7 +6,7 @@ import Tests.X86.MakingMore
 something simple. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86 Tests.Values
+open LeaNaeL Compile LeaNaeL.X86 Tests.Values
 
 /-! ## How much memory
 

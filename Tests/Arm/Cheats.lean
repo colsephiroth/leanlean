@@ -5,7 +5,7 @@ import Tests.Arm.Compiled
 "Not `Returns`" always means: nobody can prove it, whatever they try. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 /-! ## A way to try code out -/
 

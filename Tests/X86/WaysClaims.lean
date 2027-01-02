@@ -3,7 +3,7 @@ import Tests.X86.Ways
 /-! What a claim looks like about a function that answers with a way to do something. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** if w stands for n in a pool where everything is right, then the code always comes back from w with a word that stands for [n, n], or with 0 if there weren't 48 free boxes in a row. It needs 192 boxes of stack -/
 theorem startWith_compiled (n : Nat) (desk w : Word) (others : List Holder) (P : Pool) (h : Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) :
@@ -25,7 +25,7 @@ theorem place_is (it : Std.Iter (α := Std.Iterators.Types.ListIterator Nat) Nat
 end Tests.Making
 
 namespace Tests.FromLean
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** for every x, calling the code with x always comes back with (x + 1) mod 2⁶⁴ -/
 theorem oneMore_compiled (x : UInt64) : Returns linux oneMore.code x (oneMore x) := oneMore.compiled x
@@ -33,7 +33,7 @@ theorem oneMore_compiled (x : UInt64) : Returns linux oneMore.code x (oneMore x)
 end Tests.FromLean
 
 namespace Tests.Fresh
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** made(i) = made(f), for every i in `Hashable UInt64` with the function f in it -/
 theorem hashable_is (lib : Lib linux leanCounts) (i : Hashable UInt64) : made i = made i.hash := rfl

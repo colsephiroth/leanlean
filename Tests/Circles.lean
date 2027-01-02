@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Functions that the compiler once couldn't get through. It put a number into a box and took it out again, or it made an array out of an array, over and over.
 `Tests/X86/Circles.lean` and `Tests/Arm/Circles.lean` compile them. -/

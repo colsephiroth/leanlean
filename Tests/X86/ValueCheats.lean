@@ -6,7 +6,7 @@ import Tests.X86.Cheats
 "Not `Returns`" always means: nobody can prove it, whatever they try. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86 Tests.Values
+open LeaNaeL Compile LeaNaeL.X86 Tests.Values
 
 /-! ## A value in memory
 

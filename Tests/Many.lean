@@ -1,5 +1,5 @@
-import LeanLean.Runtime.Alloc.New
-import LeanLean.Lint.Named
+import LeaNaeL.Runtime.Alloc.New
+import LeaNaeL.Lint.Named
 
 /-! Functions with many arguments, and functions that have to remember a lot. The rules for calls put six numbers in registers on x86-64 and eight on Arm, and the others go on the stack. `Tests/X86/Many.lean` and
 `Tests/Arm/Many.lean` compile them.
@@ -7,7 +7,7 @@ import LeanLean.Lint.Named
 A wrong answer should show which number went astray. So they all count differently. -/
 
 namespace Tests.Many
-open LeanLean
+open LeaNaeL
 
 /-- One more than fits on x86-64. -/
 @[noinline] def weighSeven (a b c d e f g : UInt64) : UInt64 :=

@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 import Tests.Exprs
 import Lean.Meta.Basic
 

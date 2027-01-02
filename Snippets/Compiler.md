@@ -473,7 +473,7 @@ theorem downTo_compiled (real : RealChip) (points : real.Points) (trust_floor : 
 ```
 
 - **Math:** (∀y: Float.floor.code comes back from y with ⌊y⌋) ⇒ (∀s, x: downTo.code comes back from (s, x) with ⌊x / s⌋ · s, rounded in each step), on every chip with the usual setting
-- **English:** if the C gives the whole number below y, then everything around it is right down to the last bit. The C is in [`LeansPoints.lean`](../LeanLean/Compiler/LeansPoints.lean). It only calculates with whole numbers, so it works on Arm too.
+- **English:** if the C gives the whole number below y, then everything around it is right down to the last bit. The C is in [`LeansPoints.lean`](../LeaNaeL/Compiler/LeansPoints.lean). It only calculates with whole numbers, so it works on Arm too.
 
 Writing a number out works the same way. Our own code makes the string, and asks the C for one letter after the other:
 
@@ -554,7 +554,7 @@ def allTurned (ts out : List Rose) : List Rose := match ts with
   | t :: ts => allTurned ts (t.turned :: out)
 end
 
-theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : Pool) (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made t) :: others))
+theorem turned_compiled (t : Rose) (desk w : Word) (others : List Holder) (P : Pool) (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made t) :: others))
     (small : 48 * deep t + 480 < 2 ^ 31) : Makes linux Rose.turned.code leanCounts desk (desk, w, P) t.turned others P (Rose.turned.room t) (48 * deep t + 480)
 ```
 
@@ -643,7 +643,7 @@ So no claim can say what `steps n` is. It names the answer instead, as `y`:
 #eval Partly.steps.within 112 27 -- some 111
 
 theorem steps_compiled (n k y : Nat) (ends : steps.within k n = some y) (desk w : Word) (others : List Holder) (P : Pool)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) (small : 32 * k + 624 < 2 ^ 31) :
+    (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made n) :: others)) (small : 32 * k + 624 < 2 ^ 31) :
     Makes linux steps.code leanCounts desk (desk, w, P) y others P (steps.room n k (by simp [ends])) (32 * k + 624)
 ```
 
@@ -1062,7 +1062,7 @@ The default is the one that Lean has for that type: 0, `""`, `[]`, `#[]`, or wha
 
 **What the claim doesn't say:** when something is missing, a program from Lean's own compiler also prints a message, like `PANIC at …`. Our code prints nothing, and goes on without a word. Nothing in Lean's logic says that there's a message, so no claim can speak of one. If you want to notice it, use `xs[i]?` or an error.
 
-Whether a project allows such answers is up to [the lint](Safe.md#when-something-goes-wrong), and not to the compiler. You get a warning where the function is written. If nobody could warn you there, like for one from Lean's library, it's at `compile_def`. With `weak.linter.panic.strict = true` in `lakefile.toml`, it's an error. LeanLean's own code has that on.
+Whether a project allows such answers is up to [the lint](Safe.md#when-something-goes-wrong), and not to the compiler. You get a warning where the function is written. If nobody could warn you there, like for one from Lean's library, it's at `compile_def`. With `weak.linter.panic.strict = true` in `lakefile.toml`, it's an error. LeaNaeL's own code has that on.
 
 **What doesn't work yet:** a default that's a new value, like the `#[]` in `rows[i]![j]!`, in a function that only borrows `rows` with `@&`. Without the `@&`, it works.
 
@@ -1220,7 +1220,7 @@ compile_def allNotZero
 ```
 
 - **Math:** allNotZero(xs) = error "zero" if 0 ∈ xs, and else ok xs
-- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeanLean/Runtime/Core/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
+- **English:** one turn for each number. If there's a 0, the loop is over, and the array that it had so far is cleaned up. `LeaNaeL/Runtime/Core/RowWays.lean` proves that such a loop is a function that calls itself, for anything that a loop can run in.
 
 A function in `IO` can also be a value. This makes a list of things to do, and nobody has done any of them yet:
 
@@ -1540,7 +1540,7 @@ class OneByOne (σ β : Type) where
 - **Math:** a map step : σ → (σ × β) ∪ σ ∪ {done} and a map left : σ → ℕ, so that left(s′) < left(s) for each step from s to s′
 - **English:** from where it is now, an iterator gives something and goes on, or only goes on, or it's done. `left` gets smaller each time, so it ends.
 
-For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeanLean/Runtime/Core/IterWays.lean` is that proof for `for x in it do …`.
+For each kind of iterator there's a proof that this loop does the same as Lean's. So the claim is about the function that you wrote, and it's as strong as any other: the code always comes back, with the answer that Lean says. `iter_way` in `LeaNaeL/Runtime/Core/IterWays.lean` is that proof for `for x in it do …`.
 
 What's left for the machine is a plain loop. `map`, `filter`, `filterMap` and `takeWhile` go into the body of the loop that they're about. A loop over numbers counts, one over a string goes from byte to byte, and `s.contains`, `s.all` and `s.split` look for the next letter that fits. `s.startsWith t` goes through both texts at the same time. From the end of a string, all its letters go in an array first.
 
@@ -2159,7 +2159,7 @@ So the four rules say what comes of it, and there's no fifth one for `f`. The cl
 
 ```lean
 theorem feed_compiled (lib : Lib linux leanCounts) (world : Void IO.RealWorld) (desk w v spare : Word) (others : List Holder) (P : Pool)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made r) :: .store S.made :: .note spare :: others)) (does : (feed.does f r).on S = some (y, S')) (small : spare.toNat < 2 ^ 31) :
+    (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made f) :: .value v (made r) :: .store S.made :: .note spare :: others)) (does : (feed.does f r).on S = some (y, S')) (small : spare.toNat < 2 ^ 31) :
     MakesOnAnywhere lib.on feed.code leanCounts desk (desk, w, v, P) (ST.Out.mk y world : ST.Out IO.RealWorld Nat) S' (feed.does f r) S (.note spare :: others) P (feed.room lib f r S world spare) (max 208 spare.toNat)
 
 theorem feed_says (is : S.get? r = some n) (h : (f n).on S = some (y, S')) : (feed.does f r).on S = some (y, S')
@@ -2191,7 +2191,7 @@ def bump (c : Remembers Nat) (x : Nat) : BaseIO Nat := do
   return old
 
 theorem feed_bump (base : Word) (low : base.toNat < 2 ^ 63) (is : S.get? r = some n) (world : Void IO.RealWorld) (desk w v : Word) (others : List Holder) (P : Pool)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, r, none) : Remembers Nat)) :: .value v (made r) :: .store S.made :: .note 1280 :: others)) :
+    (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made ((base.toNat, r, none) : Remembers Nat)) :: .value v (made r) :: .store S.made :: .note 1280 :: others)) :
     MakesOnAnywhere (linux.with base bump.code) feed.code leanCounts desk (desk, w, v, P) (ST.Out.mk n world : ST.Out IO.RealWorld Nat) (S.put r (n + n)) (feed.does (bump.does (base.toNat, r, none)) r) S (.note 1280 :: others) P (2 ^ 64) 1280
 ```
 

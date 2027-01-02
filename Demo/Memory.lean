@@ -5,7 +5,7 @@ import Demo.Picture
 them knows beforehand how much it needs. -/
 
 namespace Life
-open LeanLean
+open LeaNaeL
 
 /-! ## A step -/
 

@@ -1,9 +1,9 @@
-import LeanLean
+import LeaNaeL
 
 /-! A tiny made-up machine to try `Safe` on. It isn't Arm. A program is a list of instructions, and there is one register. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 inductive Instr where
   /-- Copy a box into the register. -/

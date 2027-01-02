@@ -3,7 +3,7 @@ import Tests.X86.Handed
 /-! What a claim about a function that gets another one looks like, and that it can be used: here's a function that's really there, as a cell and some code, and it gets handed over. -/
 
 namespace Tests.Handed
-open LeanLean Compile LeanLean.X86 Tests.Values
+open LeaNaeL Compile LeaNaeL.X86 Tests.Values
 
 /-! ## The claims -/
 

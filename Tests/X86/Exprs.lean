@@ -1,8 +1,8 @@
 import Tests.Exprs
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
-import LeanLean.Programs.Pool.Ints
-import LeanLean.Programs.Pool.Whole
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.Ints
+import LeaNaeL.Programs.Pool.Whole
 
 /-! The functions from `Tests/Exprs.lean`, as x86-64 machine code, and some from Lean itself. Nothing about those was changed. -/
 
@@ -29,7 +29,7 @@ compile_def Lean.Name.isAnonymous
 compile_def Lean.Level.isNeverZero
 
 namespace Tests.Exprs
-open LeanLean Compile LeanLean.X86 Lean
+open LeaNaeL Compile LeaNaeL.X86 Lean
 
 /-- **Math:** for every name n that's in memory, hashOf.code comes back with n.hash. If n has parts, then the eight boxes behind the two links say that number.
 

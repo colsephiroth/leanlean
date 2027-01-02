@@ -1,13 +1,13 @@
 import Tests.Arm.Compiled
 import Tests.Named
 import Tests.Making
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/Named.lean`, all the way to the bytes. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 compile_def Named.plain for arm
 compile_def Named.adds for arm

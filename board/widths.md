@@ -22,10 +22,10 @@ This is how it was on January 2, 2027, on x86-64.
 ## Where to start
 
 - **See it fail:** compile `def less (x y : Int32) : Bool := x < y` and `def times (x y : BitVec 12) : BitVec 12 := x * y`, and look at the claim of the second one.
-- **How a number gets passed:** the instances of `Passed` in `LeanLean/Machine/Permission.lean`. There's one for each type, and each has its own proof of nearly the same thing.
-- **What the compiler knows:** `basicTypes`, `basicSteps` and `shortTypes` in `LeanLean/Compiler/Read.lean`, and `nativeTypes` in `Making.lean`.
+- **How a number gets passed:** the instances of `Passed` in `LeaNaeL/Machine/Permission.lean`. There's one for each type, and each has its own proof of nearly the same thing.
+- **What the compiler knows:** `basicTypes`, `basicSteps` and `shortTypes` in `LeaNaeL/Compiler/Read.lean`, and `nativeTypes` in `Making.lean`.
 - **The steps without a sign:** `+`, `-`, `*`, `&&&`, `|||`, `^^^`, `~~~` and `<<<` can run on all 64 bits, and then the extra ones go. `BitVec.setWidth_add` is Lean's own proof for `+`.
-- **The steps with a sign:** `LeanLean/Runtime/Core/Signed.lean` divides in a register, but it rounds like `Int`: there -7 / 2 is -4, and for an `Int8` it's -3. Lean's own theorems, like `Int64.toBitVec_div`, say which step on a `BitVec` each one is.
+- **The steps with a sign:** `LeaNaeL/Runtime/Core/Signed.lean` divides in a register, but it rounds like `Int`: there -7 / 2 is -4, and for an `Int8` it's -3. Lean's own theorems, like `Int64.toBitVec_div`, say which step on a `BitVec` each one is.
 
 ## Done when
 

@@ -6,11 +6,11 @@
 
 A function has at least the level of everything that it calls.
 
-Our own libraries `Core` and `Alloc`, in `LeanLean/Runtime`, are sorted the same way, and `System` joins them once there's something in it. The build stops if a file in Core imports one in Alloc. But an import can't say everything: `mapOver` needs a pool once it's compiled, because it makes an array, and it imports nothing about a pool. Arrays and lists are Lean's own, so somebody had to see that by hand, and it's in Alloc now. This piece is about every function that somebody compiles, and it finds what no import shows.
+Our own libraries `Core` and `Alloc`, in `LeaNaeL/Runtime`, are sorted the same way, and `System` joins them once there's something in it. The build stops if a file in Core imports one in Alloc. But an import can't say everything: `mapOver` needs a pool once it's compiled, because it makes an array, and it imports nothing about a pool. Arrays and lists are Lean's own, so somebody had to see that by hand, and it's in Alloc now. This piece is about every function that somebody compiles, and it finds what no import shows.
 
 ## What's proved already
 
-- **Core and alloc can be read off the claim.** `Returns` says that the code touches only its own stack and what came with the call. So if there's no pool and no heap among that, the function is core. We tried it: the claims about `sum` and `twice` have none, and the ones about `half`, `isThere` and `twice at any size` have a pool in them. `costFrom` in `LeanLean/Compiler/Cost.lean` asks nearly the same question for `room`.
+- **Core and alloc can be read off the claim.** `Returns` says that the code touches only its own stack and what came with the call. So if there's no pool and no heap among that, the function is core. We tried it: the claims about `sum` and `twice` have none, and the ones about `half`, `isThere` and `twice at any size` have a pool in them. `costFrom` in `LeaNaeL/Compiler/Cost.lean` asks nearly the same question for `room`.
 - **System can't yet.** Today, a claim about something in `IO` says what it answers and not what it did. "Which things got done, and in which order" changes that, so the third level waits for it. The first two don't have to.
 
 There's nothing new to trust. The level is one more thing next to `f.cost`, with a proof of its own.
@@ -29,9 +29,9 @@ Core says nothing about how much stack a function needs. On a computer without a
 
 ## Where to start
 
-- **How a cost gets its proof:** `costFrom`, `addCost` and `costHolds` in `LeanLean/Compiler/Cost.lean`. A level can go the same way: `f.level` and `f.level_holds`.
-- **The claims:** `Returns` in `LeanLean/Machine/Call.lean`, and `Makes` with its relatives in `LeanLean/Runtime/Alloc/Steps.lean`. `isMaking` in `Cost.lean` has the list.
-- **Which way a function goes:** `compileEither` in `LeanLean/Compiler/Making.lean`, and "Which way a function goes" in `Snippets/Compiler.md`.
+- **How a cost gets its proof:** `costFrom`, `addCost` and `costHolds` in `LeaNaeL/Compiler/Cost.lean`. A level can go the same way: `f.level` and `f.level_holds`.
+- **The claims:** `Returns` in `LeaNaeL/Machine/Call.lean`, and `Makes` with its relatives in `LeaNaeL/Runtime/Alloc/Steps.lean`. `isMaking` in `Cost.lean` has the list.
+- **Which way a function goes:** `compileEither` in `LeaNaeL/Compiler/Making.lean`, and "Which way a function goes" in `Snippets/Compiler.md`.
 - **What a person sees:** `#cost`, and `costs.txt` for all functions in the tests.
 
 ## Done when

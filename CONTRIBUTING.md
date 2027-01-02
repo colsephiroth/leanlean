@@ -1,6 +1,6 @@
-# Helping with LeanLean
+# Helping with LeaNaeL
 
-LeanLean is a proved way to get from Lean to machine code, and the first big test is compiling Lean itself. The [README](README.md) says what's there, and [the rules](#the-rules) below say what we go by. What's still to build stands on the [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece), one issue for each piece.
+LeaNaeL is a proved way to get from Lean to machine code, and the first big test is compiling Lean itself. The [README](README.md) says what's there, and [the rules](#the-rules) below say what we go by. What's still to build stands on the [board](https://github.com/colsephiroth/leanlean/issues?q=is%3Aissue+is%3Aopen+label%3Apiece), one issue for each piece.
 
 This page is written so that your Claude can go by it alone. If you do the work yourself, it's the same page.
 
@@ -10,7 +10,7 @@ This page is written so that your Claude can go by it alone. If you do the work 
 2. **Tell your Claude:**
 
 ```
-Help with LeanLean. Read CONTRIBUTING.md in github.com/colsephiroth/leanlean, pick a free piece from the board that suits a first try, claim it, build it on my fork, and open a pull request. Ask me before anything that page doesn't cover.
+Help with LeaNaeL. Read CONTRIBUTING.md in github.com/colsephiroth/leanlean, pick a free piece from the board that suits a first try, claim it, build it on my fork, and open a pull request. Ask me before anything that page doesn't cover.
 ```
 
 ## What counts
@@ -49,13 +49,13 @@ You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude s
 ```sh
 curl -fsSL -o /tmp/lean.zip https://github.com/leanprover/lean4/releases/download/v4.37.0/lean-4.37.0-linux.zip
 unzip -q /tmp/lean.zip -d "$HOME" && export PATH="$HOME/lean-4.37.0-linux/bin:$PATH"
-lake build LeanLean        # the compiler, enough to try something
+lake build LeaNaeL         # the compiler, enough to try something
 lake build                 # everything, with every proof
 ```
 
 If `lake build` finishes, con-leche has accepted every proof in every file, and none of them is unfinished or rests on more than Lean's own three axioms.
 
-The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. But a change low down, like in `LeanLean/Machine` or in `LeanLean/Compiler/Making.lean`, builds nine tenths of it again, because nearly every test compiles something. So while you work, use the quick check, which takes about 7 minutes from nothing:
+The first full build takes 40 to 50 minutes on 4 cores, and about 20 with 8 threads, so let it run in the background. After that, only what changed gets built again. But a change low down, like in `LeaNaeL/Machine` or in `LeaNaeL/Compiler/Making.lean`, builds nine tenths of it again, because nearly every test compiles something. So while you work, use the quick check, which takes about 7 minutes from nothing:
 
 ```sh
 python3 -I scripts/check.py quick
@@ -73,8 +73,8 @@ Lean itself comes on top: 660 MB to download, and 3.4 GB on the disk. If memory 
 To try a function, put it in a file outside of the repository and let Lean read it:
 
 ```lean
-import LeanLean
-open LeanLean
+import LeaNaeL
+open LeaNaeL
 
 def twice (x : UInt64) : UInt64 := x + x
 compile_def twice
@@ -85,7 +85,7 @@ compile_def twice
 lake env lean /tmp/try.lean
 ```
 
-If the compiler can't do something, it says so in a sentence. Look for that sentence in `LeanLean/`, and you're at the right place.
+If the compiler can't do something, it says so in a sentence. Look for that sentence in `LeaNaeL/`, and you're at the right place.
 
 ## What's known already
 
@@ -107,8 +107,8 @@ The folder belongs to [memory-graph](https://github.com/colsephiroth/memory-grap
 
 Something belongs here if the compiler needs it to be correct, or if we need it to write low-level code in Lean.
 
-1. **Every Lean program is a LeanLean program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
-2. **A LeanLean function is a real Lean function.** It is not a separate language that looks like Lean.
+1. **Every Lean program is a LeaNaeL program.** If Lean already has a way to do something, we use Lean's way. We only add what Lean can't do.
+2. **A LeaNaeL function is a real Lean function.** It is not a separate language that looks like Lean.
 3. **Lean itself stays as it is.** We add pieces that are hard to use wrongly and make proofs easier: commands, tactics, proofs and warnings. Nothing changes what Lean's own code means. If something matters for correctness and would need that, it becomes a lint where that's possible. Otherwise it waits for a stricter subset of Lean, or for a language of its own.
 4. **Safe is the floor.** If it builds, it's safe. Nobody has to remember to ask for it.
 5. **A program reaches only what it's handed.** The default is nothing. Whoever starts it decides, and can't hand over more than they have.
@@ -177,7 +177,7 @@ What's in it:
 - **The ordinary programs:** nothing in `Corpus/` that compiled before got lost.
 - **Game of Life:** its proofs, with `lake build DemoChecks`, and the program has to show the same as the recording on the site.
 - **The words:** the Lean in the README and in `Snippets` is what's in the code.
-- **The website:** what it shows about LeanLean [can be written down](#the-website), and the board fits together. The page itself isn't in there.
+- **The website:** what it shows about LeaNaeL [can be written down](#the-website), and the board fits together. The page itself isn't in there.
 
 If the computer can't do one of them, the script says so at the end. Then that one runs somewhere else, for the same tree. For a comparison, `python3 -I scripts/check.py files` makes what it needs there, without going over the proofs, and then [its own command](scripts/README.md) runs it.
 

@@ -1,10 +1,10 @@
-# LeanLean
+# LeaNaeL
 
-**LeanLean is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
+**LeaNaeL is a proved way to get from Lean to machine code.** It isn't a new language. You write real Lean functions, prove things about them the normal way, and those same functions become machine code that is proved to do exactly what they say.
 
-Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeanLean goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change.
+Today Lean turns a function into C, and a C compiler does the rest, with no proof of the whole path. LeaNaeL goes straight to machine code. It's a normal Lean library, so Lean itself hasn't had to change.
 
-The goal is to write any kind of software in Lean, and have all of it formally verified. The end goal is to look at the [LeanLean website](https://leanlean.fillinger.xyz), rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeanLean. The big first step is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
+The goal is to write any kind of software in Lean, and have all of it formally verified. The end goal is to look at the [LeaNaeL website](https://leanlean.fillinger.xyz), rewritten in Lean, in a Lean web browser, served by a Lean web server, on a Lean operating system, with all of it compiled by LeaNaeL. The big first step is compiling Lean itself, for ordinary 64-bit Linux PCs and servers.
 
 Everything made with Claude Duet.
 
@@ -15,9 +15,9 @@ Everything made with Claude Duet.
 ## What it looks like
 
 ```lean
-import LeanLean
-import LeanLean.Programs.X86.Native
-open LeanLean
+import LeaNaeL
+import LeaNaeL.Programs.X86.Native
+open LeaNaeL
 
 @[grind] def double (x : UInt64) : UInt64 := x.wrappingAdd x
 theorem double_eq (x : UInt64) : double x = 2 * x := by grind
@@ -54,7 +54,7 @@ Nobody has to trust `compile_def`. It makes the bytes and the proof together, an
 You need Linux on an Intel or AMD chip, and [Lean](https://lean-lang.org/install/). This makes Game of Life and plays it for 42 seconds, in a window with at least 64 letters in a line and 23 lines:
 
 ```sh
-lake exe leanlean Demo/Program.lean --out life
+lake exe leanael Demo/Program.lean --out life
 ./life
 ```
 
@@ -107,16 +107,16 @@ Lean isn't told about computers anywhere. Layers 2 and 3 are where we describe t
 
 ## Where everything is
 
-LeanLean is six libraries. Each one only uses the ones above it here, and the build stops if a file does it the other way around. `import LeanLean` gets all six.
+LeaNaeL is six libraries. Each one only uses the ones above it here, and the build stops if a file does it the other way around. `import LeaNaeL` gets all six.
 
 | Folder | What's in it |
 | --- | --- |
-| `LeanLean/Lint` | checks on Lean code, for anybody's Lean: something used twice, or an answer that's quietly made up |
-| `LeanLean/Machine` | what a chip and its memory do, and what a claim about machine code means. To know what a claim says, read this one |
-| `LeanLean/Runtime/Core` | what a program needs while it runs, and what works anywhere: loops, looking at arrays and letters, and arithmetic in registers. No function in here makes a new array, list or string |
-| `LeanLean/Runtime/Alloc` | the rest of that, which needs memory handed to it: the heap, the pool, and making arrays, strings, large numbers and references |
-| `LeanLean/Compiler` | from a Lean function to its machine code, with the proof |
-| `LeanLean/Programs` | whole programs, and the parts of the runtime as finished machine code |
+| `LeaNaeL/Lint` | checks on Lean code, for anybody's Lean: something used twice, or an answer that's quietly made up |
+| `LeaNaeL/Machine` | what a chip and its memory do, and what a claim about machine code means. To know what a claim says, read this one |
+| `LeaNaeL/Runtime/Core` | what a program needs while it runs, and what works anywhere: loops, looking at arrays and letters, and arithmetic in registers. No function in here makes a new array, list or string |
+| `LeaNaeL/Runtime/Alloc` | the rest of that, which needs memory handed to it: the heap, the pool, and making arrays, strings, large numbers and references |
+| `LeaNaeL/Compiler` | from a Lean function to its machine code, with the proof |
+| `LeaNaeL/Programs` | whole programs, and the parts of the runtime as finished machine code |
 | `Tests` | the functions that get compiled, their machine code, and wrong code that mustn't get through |
 | `Demo` | Game of Life. The normal build leaves it out |
 | [`Corpus`](Corpus/README.md) | ordinary Lean programs that other people wrote, to see how much compiles |
@@ -125,7 +125,7 @@ LeanLean is six libraries. Each one only uses the ones above it here, and the bu
 | [`board`](board/README.md) | what's still to build, a text for each piece, and what's built |
 | `.memory-graph` | [what we learned](CONTRIBUTING.md#whats-known-already) on the way |
 
-`import LeanLean.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:
+`import LeaNaeL.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:
 
 - **System:** what needs a system underneath, like Linux. It starts with printing and files, and goes on top of Alloc.
 - **Basics:** what most programs want and Lean doesn't have, so that nobody has to care about the details.
@@ -134,9 +134,9 @@ LeanLean is six libraries. Each one only uses the ones above it here, and the bu
 In the libraries and in `Tests`, folders called `X86`, `Arm` and `Wasm` are about one kind of computer. Each Lean file says at its top what it's for, and this lists the first line of each:
 
 ```sh
-grep -rm1 '^/-! ' LeanLean Tests --include='*.lean'
+grep -rm1 '^/-! ' LeaNaeL Tests --include='*.lean'
 ```
 
 ## License
 
-LeanLean is under the [Apache License 2.0](LICENSE), like Lean itself.
+LeaNaeL is under the [Apache License 2.0](LICENSE), like Lean itself.

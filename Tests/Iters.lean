@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Loops over strings, ranges and iterators, written the way that Lean's own library has them. `Tests/X86/Iters.lean` and `Tests/Arm/Iters.lean` compile them. -/
 

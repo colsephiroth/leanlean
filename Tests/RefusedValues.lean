@@ -1,10 +1,10 @@
 import Tests.X86.Values
-import LeanLean.Programs.Rows
+import LeaNaeL.Programs.Rows
 
 /-! Functions on lists and values that the compiler says no to, and what it tells you then. -/
 
 namespace Tests.Values
-open LeanLean Compile
+open LeaNaeL Compile
 
 /-! ## A function that answers with a number
 
@@ -137,8 +137,8 @@ what else is in the cell, and `Values.lean` has some of those. Everything else i
 /-- There's no cell for `Level.zero`, so its number isn't in memory. Lean's own C works that one out. -/
 def levelData (l : @& Lean.Level) : UInt64 := l.data
 /--
-error: 'LeanLean.levelData' is C, and nobody has proved what it does.
-To use it anyway, say so: compile_def Tests.Values.levelData trusting LeanLean.levelData. Then the claim gets a condition that everyone can see.
+error: 'LeaNaeL.levelData' is C, and nobody has proved what it does.
+To use it anyway, say so: compile_def Tests.Values.levelData trusting LeaNaeL.levelData. Then the claim gets a condition that everyone can see.
 -/
 #guard_msgs in
 compile_def levelData

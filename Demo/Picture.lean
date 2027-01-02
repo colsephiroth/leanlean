@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 import Demo.Life
 
 /-! A picture of a board as machine code. `Program.lean` makes a program out of it. -/

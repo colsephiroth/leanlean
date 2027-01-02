@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Values with many answers in them, like the settings of a program. To change one part, the compiler copies all the others from one cell to the next. `X86/Settings.lean` and `Arm/Settings.lean` compile these. -/
 

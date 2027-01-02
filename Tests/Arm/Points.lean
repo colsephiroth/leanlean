@@ -1,14 +1,14 @@
 import Tests.Points
-import LeanLean.Programs.Points
-import LeanLean.Programs.Pool.PointTextArm
-import LeanLean.Programs.Pool.LogArm
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Programs.Points
+import LeaNaeL.Programs.Pool.PointTextArm
+import LeaNaeL.Programs.Pool.LogArm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/Points.lean` as Arm machine code: the ones that only look at the bits, or leave the rest to C. There's no description yet of how an Arm chip calculates with numbers with a decimal point. -/
 
 namespace Tests.Points
-open LeanLean Compile
+open LeaNaeL Compile
 
 compile_def opposite for arm
 compile_def size for arm

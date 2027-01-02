@@ -5,7 +5,7 @@ import Tests.Refused
 past the same promise. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## Several arguments -/
 

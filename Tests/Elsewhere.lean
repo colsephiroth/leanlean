@@ -6,7 +6,7 @@ On both kinds of computer that there's code for, code lies in the same memory as
 byte of code has nothing to do with an address. Here's a small made-up machine like that. `Returns` holds for its code, word for word the same claim as on a PC. -/
 
 namespace Tests.Elsewhere
-open LeanLean Compile Sizes
+open LeaNaeL Compile Sizes
 
 variable {bits : Nat}
 

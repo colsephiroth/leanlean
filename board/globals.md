@@ -3,7 +3,7 @@ Lean keeps its tactics, commands and options in tables that get filled before `m
 ## Where to start
 
 - **How Lean does it:** `initialize` and `builtin_initialize`, in `Lean/Compiler/InitAttr.lean`. What they make is `opaque` for Lean's logic.
-- **What our programs do before `main`:** `Starts` in `LeanLean/Machine/X86/Program.lean`, and the code in front in `LeanLean/Programs/X86/Start.lean`.
+- **What our programs do before `main`:** `Starts` in `LeaNaeL/Machine/X86/Program.lean`, and the code in front in `LeaNaeL/Programs/X86/Start.lean`.
 
 ## Done when
 
