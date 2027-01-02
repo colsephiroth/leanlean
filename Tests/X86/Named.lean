@@ -36,6 +36,7 @@ compile_def Named.downOr
 compile_def Named.downOrByte
 compile_def Named.takeAway
 compile_def Named.atLeastZero
+compile_def Named.wellBelow
 compile_def Named.lastByte
 compile_def Named.byteOr
 
