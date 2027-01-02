@@ -5,7 +5,7 @@ import Tests.X86.Cheats
 The loan is Lean's own `@&`. In what the machine code promises, it shows up as `Lent`. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## Functions that only look -/
 

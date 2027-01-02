@@ -4,7 +4,7 @@ import Tests.X86.LoopCheats
 /-! What the claims say about loops that count in bigger steps, and wrong code for one, which doesn't get past the promise. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** for every n, the code always comes back from n with evens(n), or with 0 if there were fewer than room(evens, n) boxes that nobody had ever used
 
@@ -26,7 +26,7 @@ compile_def writeEach
 end Tests.Making
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** for all a, n, s < 2⁶⁴ with s > 0, the code always comes back from (a, n, s) with a + (a + s) + … mod 2⁶⁴
 

@@ -1,6 +1,6 @@
 import Tests.Values
 import Tests.Rows
-import LeanLean.Compiler.Compile
+import LeaNaeL.Compiler.Compile
 
 /-! A tiny made-up layout, to see that no habit of Lean's own got into the parts that should work for any layout.
 
@@ -8,7 +8,7 @@ It's different wherever a layout can be: the box that says which constructor it 
 an address can be odd. Every number sits in the link itself, and a constructor without parts is just its number. -/
 
 namespace Tests
-open LeanLean Compile
+open LeaNaeL Compile
 
 /-- **Math:** 1 + the sizes of the parts before part i -/
 def tinyAt (ks : List Kind) (i : Nat) : Nat := 1 + ((ks.takeAtMost i).map Kind.size).sum

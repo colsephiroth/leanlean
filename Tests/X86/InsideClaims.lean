@@ -3,7 +3,7 @@ import Tests.X86.Inside
 /-! What a claim looks like about a function in `CoreM` or `MetaM`, and what comes of one. -/
 
 namespace Tests.Refs
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 open ST.Internal (Void)
 
 variable {S S' : Store} {r : IO.Ref (List Nat)} {xs : List Nat} {x : Nat} {context : Lean.Core.Context} {state : ST.Ref IO.RealWorld Lean.Core.State}

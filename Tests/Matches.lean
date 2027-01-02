@@ -1,4 +1,4 @@
-import LeanLean.Lint.Panic
+import LeaNaeL.Lint.Panic
 
 /-! Kinds of `match` that take more than one look at a constructor. Lean turns each of them into a function of its own, and puts proofs around what comes next, like that a number is a 5. `X86/Matches.lean` and `Arm/Matches.lean` compile these. -/
 

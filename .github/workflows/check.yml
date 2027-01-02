@@ -145,7 +145,7 @@ jobs:
       - name: Build everything, and on a pull request check every proof
         if: steps.look.outputs.skip != 'yes'
         # On main, everything but the last check, because the job `again` does that. memory.py says which files needed the most memory.
-        run: python3 -I .github/memory.py lake build ${{ github.event_name != 'pull_request' && 'LeanLean App Tests scripts Costs' || '' }}
+        run: python3 -I .github/memory.py lake build ${{ github.event_name != 'pull_request' && 'LeaNaeL App Tests scripts Costs' || '' }}
       - name: Build the demo, and check every proof of it
         if: steps.demo.outputs.changed == 'yes' && steps.look.outputs.skip != 'yes'
         run: lake build ${{ github.event_name != 'pull_request' && 'Demo' || 'DemoChecks' }}
@@ -214,7 +214,7 @@ jobs:
       - name: Make a program out of a Lean file with the compiler, and run it
         if: steps.look.outputs.skip != 'yes'
         run: |
-          lake exe leanlean Tests/X86/Program.lean --program Tests.X86.Program.main --out /tmp/gcd
+          lake exe leanael Tests/X86/Program.lean --program Tests.X86.Program.main --out /tmp/gcd
           test "$(/tmp/gcd)" = 21
       - name: Compare our description of Linux with this one, and run the whole programs
         if: steps.look.outputs.skip != 'yes'
@@ -230,7 +230,7 @@ jobs:
       - name: Write the demo to the disk and run it
         if: steps.demo.outputs.changed == 'yes'
         run: |
-          lake exe leanlean Demo/Program.lean --out life
+          lake exe leanael Demo/Program.lean --out life
           ./life > film.txt
           # 840 pictures, and each one begins at the top of the screen.
           test "$(grep -c $'\x1b\\[H' film.txt)" = 840

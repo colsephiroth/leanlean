@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Structures with a proof in them about one of their own fields: a piece of a text, a stretch of a list, and a letter that's a digit. The proof isn't there when the program runs. But when that field gets another name on the way, the proof has to be about the new one.
 `Tests/X86/Places.lean` and `Tests/Arm/Places.lean` compile them. -/

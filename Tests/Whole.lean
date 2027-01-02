@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 
 /-! Functions that work with `Int`, so with numbers that can be below 0. `Tests/X86/Whole.lean` and `Tests/Arm/Whole.lean` compile them. -/
 

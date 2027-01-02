@@ -1,11 +1,11 @@
 import Tests.MakingMany
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/MakingMany.lean`, as machine code. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def eightNumbers for arm
 compile_def joinSeven for arm
@@ -17,7 +17,7 @@ compile_def nineIn for arm
 end Tests.Making
 
 namespace Tests.Fresh
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def threeKept for arm
 

@@ -11,7 +11,7 @@ function that it makes, the heap, the pool, and the whole programs. The build st
 C from `c_code` isn't ours, so the check goes around it. -/
 
 namespace Tests.Signals
-open Lean Elab Command LeanLean LeanLean.Compile LeanLean.Compile.Command
+open Lean Elab Command LeaNaeL LeaNaeL.Compile LeaNaeL.Compile.Command
 
 -- This only looks at code. No claim is built from it, and a wrong default could only make the check fail.
 set_option linter.panic false

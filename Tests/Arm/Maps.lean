@@ -1,5 +1,5 @@
 import Tests.Maps
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/Maps.lean` as Arm machine code. The ones that put something in a map take longest, so they're in `MapsInsert.lean`. -/
 

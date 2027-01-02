@@ -3,7 +3,7 @@ import Tests.X86.WithIO
 /-! What a claim about a function in `IO` looks like, and what comes of one. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 open ST.Internal (Void)
 
 /-- **Math:** for all x, y and every world, the code always comes back from (x, y) with bothOf(x, y), or with 0 if there were fewer than room(bothOf, x, y) boxes that nobody had ever used -/

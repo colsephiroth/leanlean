@@ -1,9 +1,9 @@
-import LeanLean
+import LeaNaeL
 
 /-! What can go wrong with permissions, and why they are defined the way they are. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 /-! ## Memory -/
 
@@ -54,7 +54,7 @@ theorem telling_lean_proves_anything (Perm : Piece → Type) (rule : ∀ a b, Pe
 The private constructor stops you if you ask for it by name. Proof mode doesn't look at `private`, so there the use-it-once check
 has to say no. The function still exists after the error, but the file doesn't build. -/
 
-/-- error: Invalid `⟨...⟩` notation: Constructor for `LeanLean.Permission` is marked as private -/
+/-- error: Invalid `⟨...⟩` notation: Constructor for `LeaNaeL.Permission` is marked as private -/
 #guard_msgs in
 example (c : Erased Piece) : Permission c := ⟨⟩
 

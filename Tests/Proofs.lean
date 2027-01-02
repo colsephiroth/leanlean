@@ -1,4 +1,4 @@
-import LeanLean.Runtime.Core.Letters
+import LeaNaeL.Runtime.Core.Letters
 
 /-! Functions that ask for a proof, and ones that call those. A proof isn't there when the program runs, so none of this costs anything. `Tests/X86/Proofs.lean` and `Tests/Arm/Proofs.lean` compile them. -/
 

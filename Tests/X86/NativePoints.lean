@@ -1,5 +1,5 @@
 import Tests.X86.PointsCalls
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! Functions on numbers with a decimal point, on the chip of the computer that this runs on. `lake exe native` tries them.
 
@@ -69,7 +69,7 @@ use_compiled up trusting Float.ceil
 use_compiled nearest trusting Float.round
 use_compiled sine trusting Float.sin
 use_compiled cosine trusting Float.cos
-use_compiled letterIn trusting LeanLean.Point.letterOf
+use_compiled letterIn trusting LeaNaeL.Point.letterOf
 
 /-! ## Trying them -/
 

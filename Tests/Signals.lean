@@ -1,5 +1,5 @@
-import LeanLean.Compiler.X86.Straight
-import LeanLean.Compiler.Arm.Straight
+import LeaNaeL.Compiler.X86.Straight
+import LeaNaeL.Compiler.Arm.Straight
 
 /-! # Nothing of ours below the stack pointer
 
@@ -15,7 +15,7 @@ as they were, but what was below the stack pointer is gone.
 Our compiler makes neither. This file has the check that says so for some bytes, and `AllSignals.lean` does it for all the code that we make. -/
 
 namespace Tests.Signals
-open LeanLean Compile
+open LeaNaeL Compile
 
 -- This only looks at code. No claim is built from it, and a wrong default could only make the check fail.
 set_option linter.panic false

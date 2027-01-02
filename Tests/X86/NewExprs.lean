@@ -1,12 +1,12 @@
 import Tests.NewExprs
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
-import LeanLean.Programs.Pool.Ints
-import LeanLean.Programs.Pool.Whole
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.Ints
+import LeaNaeL.Programs.Pool.Whole
 
 /-! The functions from `Tests/NewExprs.lean`, as x86-64 machine code, and some from Lean itself. Nothing about those was changed. Behind `trusting` is the C that the claim takes at its word. -/
 
-open LeanLean
+open LeaNaeL
 
 namespace Tests.Exprs
 compile_def plainLet trusting mixHash32 exprData
@@ -41,7 +41,7 @@ compile_def Lean.mkStrLit trusting mixHash textHash exprData
 compile_def Lean.mkProj trusting mixHash mixHash32 exprData
 
 namespace Tests.Exprs
-open LeanLean.Compile LeanLean.X86 Lean
+open LeaNaeL.Compile LeaNaeL.X86 Lean
 
 /-- **Math:** (∀f, a: mkAppData.code comes back from (f, a) with mkAppData(f, a)) ⇒ mkApp.code makes f a, or says that there's no room, on any real chip
 

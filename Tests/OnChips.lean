@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 import Tests.All
 import Tests.App
 import Tests.X86.Native
@@ -22,7 +22,7 @@ run_cmd do
   let there := env.header.moduleNames
   -- A file that isn't here could have a function in it that nobody knows about.
   let root := (((System.FilePath.mk (← getFileName)).parent.bind (·.parent)).getD ".")
-  for part in ["LeanLean", "Tests"] do
+  for part in ["LeaNaeL", "Tests"] do
     for file in ← (root / part).walkDir do
       if file.extension == some "lean" then
         let name := ((file.withExtension "").components.drop root.components.length).foldl .str .anonymous
@@ -71,7 +71,7 @@ compile_def plusFiveMore.tiny
 
 run_cmd do
   for f in [``plusFiveMore, ``makingTea, ``quiet, ``Shop.other, ``Shop.other.price, ``plusFiveMore.tiny] do
-    let some c := (LeanLean.Compile.Command.callees.getState (← getEnv)).find? f | throwError "'{f}' has no code."
+    let some c := (LeaNaeL.Compile.Command.callees.getState (← getEnv)).find? f | throwError "'{f}' has no code."
     unless (← liftTermElabM (fateOf f c)) matches .called "code" _ do throwError "'{f}' has code, and nobody would notice that it never runs."
 
 end Tests

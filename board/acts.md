@@ -3,9 +3,9 @@ Today a claim about `IO` says what a function answers and not what it did. Code 
 ## Where to start
 
 - **The gap, proved:** `Tests/X86/HowOften.lean`. `once_passes_for_twice` is a true theorem, and it shouldn't be one any more when this is done.
-- **What's there for references:** `Doing` in `LeanLean/Machine/Doing.lean` is a list of steps, and the claim goes by it. Printing needs the same: a step that says what gets done.
-- **What's there for whole programs:** `Act`, `Plays` and `film` in `LeanLean/Machine/X86/Program.lean` already say what a program shows, and in which order.
-- **What Linux does:** `Event` and `process` in `LeanLean/Machine/X86/Linux.lean`.
+- **What's there for references:** `Doing` in `LeaNaeL/Machine/Doing.lean` is a list of steps, and the claim goes by it. Printing needs the same: a step that says what gets done.
+- **What's there for whole programs:** `Act`, `Plays` and `film` in `LeaNaeL/Machine/X86/Program.lean` already say what a program shows, and in which order.
+- **What Linux does:** `Event` and `process` in `LeaNaeL/Machine/X86/Linux.lean`.
 - **The plan so far:** before a function can get something to do that prints or writes, its claim has to say which things got done, how often and in which order.
 
 ## What to settle first

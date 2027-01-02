@@ -3,7 +3,7 @@ import Tests.Rules
 /-! Functions with rules, all the way from Lean to Arm code. They're the same as in `Tests/X86/Rules.lean`. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 compile_def exactChange for arm
 theorem exactChange_compiled (paid price : Nat) (h : price ≤ paid) (paid_fits : paid < 2 ^ 64) (price_fits : price < 2 ^ 64) :

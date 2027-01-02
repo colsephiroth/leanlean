@@ -1,11 +1,11 @@
-import LeanLean.Programs.X86.MakeProgram
+import LeaNaeL.Programs.X86.MakeProgram
 import Demo.Memory
 
-/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe leanlean Demo/Program.lean --out life` writes it to the disk. The rules and the quick
+/-! Game of Life as a whole program: a file that Linux can run, with nothing in it from Lean's runtime or from C. `lake exe leanael Demo/Program.lean --out life` writes it to the disk. The rules and the quick
 functions are in `Demo/Life.lean`, with the proof that they agree. -/
 
 namespace Life
-open LeanLean LeanLean.X86 Linux
+open LeaNaeL LeaNaeL.X86 Linux
 
 /-- An ordinary Lean program. It runs as one too. -/
 def main : IO Unit := do

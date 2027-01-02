@@ -3,7 +3,7 @@ import Tests.X86.Refs
 /-! What a claim about a function with references looks like, and what comes of one. -/
 
 namespace Tests.Refs
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 open ST.Internal (Void)
 
 variable {S S' : Store} {r s : IO.Ref (List Nat)} {xs ys : List Nat} {x : Nat}

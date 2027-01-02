@@ -1,6 +1,6 @@
 import Lean
 import ConLeche
--- Lean's own too, and `LeanLean/Programs/App.lean` uses these two. `everythingBelow` says why they're open here.
+-- Lean's own too, and `LeaNaeL/Programs/App.lean` uses these two. `everythingBelow` says why they're open here.
 import LeanExport.Basic
 import LeanExport.Parse
 
@@ -25,18 +25,17 @@ def here : IO ConLeche.Place := return { lean := (← IO.appDir) / ".." / "lib" 
 /-- Where Lean finds a file that something imports, and con-leche too: with Lean's own files first, and then with what we built. -/
 def ownFirst : IO System.SearchPath := return (← here).folders
 
-/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. The folder `explorer` right at the top stays out too. It's a package of its own that uses LeanLean from the
-outside, so nothing in here can use it, and no proof is in there. -/
+/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. -/
 partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
   let mut found := #[]
   for file in ← folder.readDir do
     if ← file.path.isDir then
-      unless [".lake", ".git"].contains file.fileName || file.path == ("." / "explorer" : FilePath) do found := found ++ (← leanFiles file.path)
+      unless [".lake", ".git"].contains file.fileName do found := found ++ (← leanFiles file.path)
     else if file.path.extension == some "lean" then
       found := found.push file.path
   return found
 
-/-- The name that Lean knows a file by: `./LeanLean/Machine/Buf.lean` is `LeanLean.Machine.Buf`, and `./scripts/chips/CasesArm.lean` is `chips.CasesArm`. -/
+/-- The name that Lean knows a file by: `./LeaNaeL/Machine/Buf.lean` is `LeaNaeL.Machine.Buf`, and `./scripts/chips/CasesArm.lean` is `chips.CasesArm`. -/
 def nameOf (file : FilePath) : Name :=
   let parts := (file.withExtension "").components.filter (· != ".")
   (if parts.head? == some "scripts" then parts.tail else parts).foldl .str .anonymous
@@ -45,7 +44,7 @@ def nameOf (file : FilePath) : Name :=
 def builtFrom (file : FilePath) : IO Name := do
   let name := nameOf file
   unless ← (modToFilePath ".lake/build/lib/lean" name "olean").pathExists do
-    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeanLean` or `Tests`, or add it to `lakefile.toml`."
+    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeaNaeL` or `Tests`, or add it to `lakefile.toml`."
   return name
 
 /-- Is this a file of the demo? -/
@@ -74,15 +73,15 @@ def withoutDemo (files : Array Name) : IO Unit := do
       if ofDemo i.toName || i.toName == `Checks then
         throw <| .userError s!"{file} imports {i}, but only the demo may do that. The normal build doesn't check the demo."
 
-/-- The libraries in the folder `LeanLean`, from the bottom up. -/
-def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime.Core, `LeanLean.Runtime.Alloc, `LeanLean.Compiler, `LeanLean.Programs]
+/-- The libraries in the folder `LeaNaeL`, from the bottom up. -/
+def libraries : List Name := [`LeaNaeL.Lint, `LeaNaeL.Machine, `LeaNaeL.Runtime.Core, `LeaNaeL.Runtime.Alloc, `LeaNaeL.Compiler, `LeaNaeL.Programs]
 
 /-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
 def fromBelow (files : Array Name) : IO Unit := do
   for file in files do
     let some own := libraries.findIdx? (·.isPrefixOf file) | continue
     for i in ← importsOf file do
-      let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeanLean then libraries.length else 0)
+      let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeaNaeL then libraries.length else 0)
       if own < other then throw <| .userError s!"{file} imports {i}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
 
 /-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
@@ -269,7 +268,7 @@ run_cmd do
   fromBelow files
   unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
   sweep files
-  let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
+  let (library, programs) := files.partition ([`LeaNaeL, `Tests].contains ·.getRoot)
   let (below, imports) ← everythingBelow (← getEnv) files
   let now := (← ConLeche.now (← here) below).map (·.lines)
   let changed ← toCheck below imports now

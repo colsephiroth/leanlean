@@ -17,7 +17,7 @@ import os, re, shutil, signal, subprocess, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SLOW = os.path.join(ROOT, "scripts", "slow.txt")
 # The library, and the programs that use it and are built quickly.
-LIBRARIES = ["LeanLean", "App", "site.Links", "corpus.Corpus"]
+LIBRARIES = ["LeaNaeL", "App", "site.Links", "corpus.Corpus"]
 # Everything that `lake build` makes, except for the last check. lakefile.toml has the list.
 def targets():
     with open(os.path.join(ROOT, "lakefile.toml"), encoding="utf-8") as f: line = next(l for l in f if l.startswith("defaultTargets"))
@@ -164,7 +164,7 @@ class Full:
         # One after the other from here, because each of them uses the whole computer.
         for name, command, folder, needs in (
                 ("the demo's proofs", "lake build DemoChecks", ".", []),
-                ("the demo", "lake exe leanlean Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c Demo/film.txt.gz | cmp - .lake/check/film.txt", ".", []),
+                ("the demo", "lake exe leanael Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c Demo/film.txt.gz | cmp - .lake/check/film.txt", ".", []),
                 ("ordinary programs", "python3 -I scripts/corpus/corpus.py build && python3 -I scripts/corpus/corpus.py --at-once 4 check", ".", []),
                 # The website has a repository of its own. Only what it gets from here belongs to this check, and the page doesn't.
                 ("the site's data", "python3 -I .github/board.py check && python3 -I scripts/site/data.py .lake/check/leanlean.json.xz", ".", [])):

@@ -1,12 +1,12 @@
 import Tests.NewExprs
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
-import LeanLean.Programs.Pool.IntsArm
-import LeanLean.Programs.Pool.WholeArm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
+import LeaNaeL.Programs.Pool.IntsArm
+import LeaNaeL.Programs.Pool.WholeArm
 
 /-! The functions from `Tests/NewExprs.lean`, as Arm machine code, and some from Lean itself. Nothing about those was changed. Behind `trusting` is the C that the claim takes at its word. -/
 
-open LeanLean
+open LeaNaeL
 
 namespace Tests.Exprs
 compile_def plainLet for arm trusting mixHash32 exprData

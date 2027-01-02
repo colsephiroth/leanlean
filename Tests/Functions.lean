@@ -1,9 +1,9 @@
-import LeanLean
+import LeaNaeL
 
 /-! The design's functions, as normal Lean functions with normal proofs. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 def good (b : Buf) (h : 0 < b.size) : Buf := b.set 0 7
 

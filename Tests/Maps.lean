@@ -1,4 +1,4 @@
-import LeanLean.Compiler.Making
+import LeaNaeL.Compiler.Making
 
 /-! Functions that work with a `USize`, and functions on Lean's own hash maps. `Tests/X86/Maps.lean`, `Tests/Arm/Maps.lean` and the files next to them compile these.
 

@@ -2,8 +2,8 @@
 
 ## Where to start
 
-- **See it fail:** compile `def grown (x : Float) : Float := x.exp`. The list of what's missing is `notYetPoints` in `LeanLean/Compiler/Read.lean`.
-- **What it should look like:** `LeanLean/Compiler/LeansPoints.lean` has the C for the sine. It works with whole numbers of 192 bits and rounds once, at the end. So it gives the closest `Float`, and it's the same on every chip. `exp` and `log` can use the same steps.
+- **See it fail:** compile `def grown (x : Float) : Float := x.exp`. The list of what's missing is `notYetPoints` in `LeaNaeL/Compiler/Read.lean`.
+- **What it should look like:** `LeaNaeL/Compiler/LeansPoints.lean` has the C for the sine. It works with whole numbers of 192 bits and rounds once, at the end. So it gives the closest `Float`, and it's the same on every chip. `exp` and `log` can use the same steps.
 - **How to check it:** `turned` in `scripts/chips/functions.py` is a second way to get a sine, with far more bits. The comparison with a chip runs both.
 
 ## Done when

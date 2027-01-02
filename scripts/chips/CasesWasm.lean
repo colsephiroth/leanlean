@@ -1,11 +1,11 @@
-import LeanLean.Machine.Wasm.Target
+import LeaNaeL.Machine.Wasm.Target
 import Tests.Random
 import Tests.Wasm
 
 /-! Writes test cases for `compare_wasm.py`: what our description of WebAssembly says that a module does, which modules it says that an engine takes, and which instructions our decoder sees in random bytes.
 One case per line. -/
 
-open LeanLean Wasm Tests
+open LeaNaeL Wasm Tests
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

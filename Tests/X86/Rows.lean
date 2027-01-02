@@ -1,10 +1,10 @@
 import Tests.Rows
-import LeanLean.Programs.Rows
+import LeaNaeL.Programs.Rows
 
 /-! The functions from `Tests/Rows.lean`, as machine code. Each claim is about any array, bytes or string, wherever that is in memory, as long as it is there in Lean's own layout. -/
 
 namespace Tests.Rows
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 compile_def first
 compile_def last

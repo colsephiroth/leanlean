@@ -6,7 +6,7 @@ import Tests.Arm.StackCheats
 As before, "not `Returns`" means that nobody can prove it, whatever they try. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 /-! ## A way to try code out -/
 

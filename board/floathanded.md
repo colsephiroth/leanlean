@@ -2,8 +2,8 @@ Functions that calculate with a `Float` compile on x86-64. The claim has a condi
 
 ## Where to start
 
-- **See it fail:** compile a function that makes another one, like `def adder (k : Float) : Float → Float := fun x => x + k`, or a `main` that calculates with a `Float`. The errors say "can't calculate with numbers with a decimal point". They're in `Compile.lean` and `Making.lean`, in `LeanLean/Compiler`.
-- **Functions that get handed over:** what such a function promises has to hold on a chip with the usual setting, and whoever calls it has to have that setting. `RealChip.Points` in `LeanLean/Machine/X86/Target.lean` is the condition.
+- **See it fail:** compile a function that makes another one, like `def adder (k : Float) : Float → Float := fun x => x + k`, or a `main` that calculates with a `Float`. The errors say "can't calculate with numbers with a decimal point". They're in `Compile.lean` and `Making.lean`, in `LeaNaeL/Compiler`.
+- **Functions that get handed over:** what such a function promises has to hold on a chip with the usual setting, and whoever calls it has to have that setting. `RealChip.Points` in `LeaNaeL/Machine/X86/Target.lean` is the condition.
 - **Whole programs:** there nobody has to promise anything, because Linux starts each program with the usual setting. So that's one more thing in our description of Linux, and the claim about a program can stay as it is.
 
 ## Done when

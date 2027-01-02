@@ -1,11 +1,11 @@
 import Tests.Fresh
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Some of the functions from `Tests/Fresh.lean`, as machine code for Arm. The others are in `FreshMore.lean`, so that the computer can do both at once. -/
 
 namespace Tests.Fresh
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def adders for arm
 compile_def scaled for arm

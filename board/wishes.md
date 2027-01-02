@@ -11,15 +11,15 @@ Constant time isn't on this list. It's a promise, and "Constant time" is about t
 
 ## How an order fits with what a function costs
 
-The top of `LeanLean/Compiler/Cost.lean` says that the numbers never become one score, because what matters depends on what the code is for. An order isn't a score. Nobody adds up bytes and boxes: each number only gets compared with the same number of another version. And what matters is said by the person who knows what the code is for.
+The top of `LeaNaeL/Compiler/Cost.lean` says that the numbers never become one score, because what matters depends on what the code is for. An order isn't a score. Nobody adds up bytes and boxes: each number only gets compared with the same number of another version. And what matters is said by the person who knows what the code is for.
 
 `Cost` stays as it is. The estimate doesn't go in there, and the wish doesn't go in the claim.
 
 ## Where to start
 
 - **Two versions of one function:** `half` and `halve` in `Tests/Making.lean`. For a list with n numbers, on x86-64, `half` needs 304 boxes of stack and 64n boxes of new memory, and `halve` needs 48n + 240 and 40n. So neither one is simply better. "What a function costs" in `Snippets/Compiler.md` has the proof.
-- **Where versions come from:** today `compile_def` makes only one. In some places it swaps in a loop that's proved to be the same, like `map_way` in `LeanLean/Runtime/Alloc/RowFill.lean`. "Faster code from what somebody proved" brings more of that.
-- **The command:** `compile_def` is at the end of `LeanLean/Compiler/Compile.lean`, and it can have more words behind the name already, like `trusting`.
+- **Where versions come from:** today `compile_def` makes only one. In some places it swaps in a loop that's proved to be the same, like `map_way` in `LeaNaeL/Runtime/Alloc/RowFill.lean`. "Faster code from what somebody proved" brings more of that.
+- **The command:** `compile_def` is at the end of `LeaNaeL/Compiler/Compile.lean`, and it can have more words behind the name already, like `trusting`.
 
 ## What to settle first
 

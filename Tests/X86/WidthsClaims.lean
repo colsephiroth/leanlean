@@ -3,7 +3,7 @@ import Tests.X86.Widths
 /-! What a claim looks like for a number whose width is an argument, and what such a number looks like in memory. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **Math:** for every width w and all x, y < 2ʷ, the code always comes back from (w, x, y) with (x + y) mod 2ʷ, or with 0 if there's not enough room -/
 theorem wideSum_compiled (w : Nat) (x y : BitVec w) (desk a b c : Word) (others : List Holder) (P : Pool)

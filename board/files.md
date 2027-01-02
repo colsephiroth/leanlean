@@ -2,7 +2,7 @@ Lean reads its own library from files, and writes what it built.
 
 ## Where to start
 
-- **What Linux does:** `LeanLean/Machine/X86/Linux.lean`. Opening, reading, writing, closing and listing each need a line there, after Linux's own pages (`open(2)`, `read(2)`, `getdents64(2)`).
+- **What Linux does:** `LeaNaeL/Machine/X86/Linux.lean`. Opening, reading, writing, closing and listing each need a line there, after Linux's own pages (`open(2)`, `read(2)`, `getdents64(2)`).
 - **What Lean's own code asks for:** `Init/System/IO.lean` in Lean, from `IO.FS.Handle.mk` on.
 
 ## What to settle first

@@ -1,5 +1,5 @@
 import Tests.Maps
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.Code
 
 /-! The functions from `Tests/Maps.lean` as x86-64 machine code. The ones that put something in a map take longest, so they're in `MapsInsert.lean`. -/
 

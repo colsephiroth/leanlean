@@ -1,6 +1,6 @@
 import Tests.AnySize
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! Functions from `Tests/AnySize.lean` that ask about numbers of any size, and work with them, as x86-64 machine code. -/
 

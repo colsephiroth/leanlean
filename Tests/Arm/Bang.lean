@@ -1,12 +1,12 @@
 import Tests.Bang
-import LeanLean.Programs.Rows
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Programs.Rows
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/Bang.lean`, as machine code for Arm. The strict mode of the lint is on in this package, and it has nothing to say here, because `Tests/Bang.lean` has switched it off for these. -/
 
 namespace Tests.Rows.Bang
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 compile_def at_ for arm
 compile_def last for arm
@@ -17,7 +17,7 @@ compile_def sum for arm
 end Tests.Rows.Bang
 
 namespace Tests.Making.Bang
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def at_ for arm
 compile_def name for arm

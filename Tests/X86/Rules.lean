@@ -1,10 +1,10 @@
 import Tests.Rules
-import LeanLean.Machine.X86.Target
+import LeaNaeL.Machine.X86.Target
 
 /-! Functions with rules, all the way from Lean to the bytes. A rule is only there for the proofs, so the bytes are what they'd be without it. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 compile_def exactChange
 /-- **Math:** for all a, b < 2⁶⁴ with b ≤ a, the code always comes back from (a, b) with a - b

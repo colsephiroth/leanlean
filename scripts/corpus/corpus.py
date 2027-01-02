@@ -181,7 +181,7 @@ def build():
     # Lake doesn't see a change in corpus.o, so without this it would keep a tool with the old one in it.
     if os.path.exists(TOOL):
         os.remove(TOOL)
-    subprocess.run(["lake", "build", "LeanLean", "corpus.Said", "corpus"], cwd=HERE, check=True)
+    subprocess.run(["lake", "build", "LeaNaeL", "corpus.Said", "corpus"], cwd=HERE, check=True)
 
 
 def count(out, only):

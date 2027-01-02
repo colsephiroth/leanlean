@@ -1,6 +1,6 @@
 import Tests.LettersLook
-import LeanLean.Programs.Rows
-import LeanLean.Compiler.X86.Functions
+import LeaNaeL.Programs.Rows
+import LeaNaeL.Compiler.X86.Functions
 
 /-! The functions from `Tests/LettersLook.lean`, as x86-64 machine code. -/
 

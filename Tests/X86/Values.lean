@@ -4,7 +4,7 @@ import Tests.X86.New
 /-! The functions from `Tests/Values.lean`, as machine code. Each claim is about any value, wherever it is in memory, as long as it's there in Lean's own layout. -/
 
 namespace Tests.Values
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 compile_def total
 compile_def addUp
@@ -58,7 +58,7 @@ theorem total_compiled (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 
   total.compiled xs xs_at room
 example (xs : List UInt64) (sum : UInt64) (xs_at : At leanLayout xs) : Returns linux addUp.code (xs_at, sum) (addUp xs sum) := addUp.compiled xs sum xs_at
 example (t : Tree UInt64) (y : UInt64) (t_at : At leanLayout t) : Returns linux Tree.has.code (t_at, y) (t.has y) := Tree.has.compiled t y t_at
-example (s : Shape) (s_at : At leanLayout s) (room : 64 * LeanLean.deep s < 2 ^ 31) : Returns linux Shape.area.code s_at s.area (64 * LeanLean.deep s) := Shape.area.compiled s s_at room
+example (s : Shape) (s_at : At leanLayout s) (room : 64 * LeaNaeL.deep s < 2 ^ 31) : Returns linux Shape.area.code s_at s.area (64 * LeaNaeL.deep s) := Shape.area.compiled s s_at room
 example (c : Color) : Returns linux Color.next.code c c.next := Color.next.compiled c
 example (xs : List UInt8) (n : Nat) (xs_at : At leanLayout xs) (h : Heap) (hn : n < 2 ^ 64) : Runs linux block.code (xs_at, n) (block xs n) h 120 := block.compiled xs n xs_at h hn
 

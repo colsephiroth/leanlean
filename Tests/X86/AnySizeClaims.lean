@@ -3,7 +3,7 @@ import Tests.X86.Making
 /-! What a claim about numbers of any size looks like, and how much memory they need. A function that only meets small numbers needs no more than before. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 theorem add_compiled (xs : List Nat) (k : Nat) (desk v w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value v (made xs) :: .value w (made k) :: others)) :

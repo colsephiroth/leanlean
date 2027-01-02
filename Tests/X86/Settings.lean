@@ -1,11 +1,11 @@
 import Tests.Settings
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! The functions from `Tests/Settings.lean`, as machine code, and what's in a cell with answers in it. -/
 
 namespace Tests.Settings
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 compile_def deeper
 compile_def noNames

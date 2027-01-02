@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 
 /-! Functions in `IO` that don't use anything outside of the program: they work something out, and they can stop with an error, catch one, or pass on what another function did.
 `Tests/X86/WithIO.lean` and `Tests/Arm/WithIO.lean` compile them. -/

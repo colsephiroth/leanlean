@@ -15,7 +15,7 @@ cp .lake/build/costs.txt costs.txt
 Then the pull request shows what changed, one line for each function. A number that got better has to go in too. Otherwise it could get worse again later, and nobody would notice. -/
 
 namespace CostsCheck
-open Lean Elab Command LeanLean.Compile.Command
+open Lean Elab Command LeaNaeL.Compile.Command
 
 /-- One line of the file. -/
 structure Row where
@@ -39,9 +39,9 @@ def now : CommandElabM (Array Row) := liftTermElabM do
   for (name, compiled) in ← Tests.forOthers do
     if compiled.isC || name.isInternal then continue
     -- `f.arm.cost` is for Arm, so with the whole name in front there's no need to know which chip it is.
-    let some cost ← LeanLean.Compile.Costs.costOf? x64 name | throwError "There's no '{name}.cost'."
+    let some cost ← LeaNaeL.Compile.Costs.costOf? x64 name | throwError "There's no '{name}.cost'."
     let room := match cost.room with | none => "?" | some n => if cost.turns == "" then n else s!"{n}: {cost.turns}"
-    let cs ← LeanLean.Compile.Costs.trustedC (name ++ `compiled)
+    let cs ← LeaNaeL.Compile.Costs.trustedC (name ++ `compiled)
     rows := rows.push { function := name.toString, bytes := cost.bytes, stack := cost.stack ++ (if cs.isEmpty then "" else " (C: " ++ ", ".intercalate (cs.map fun (g, n) => s!"{g} {n}") ++ ")"), room }
   -- A whole program is a file with a promise about it.
   let programs := env.constants.fold (init := #[]) fun l name _ => match name with

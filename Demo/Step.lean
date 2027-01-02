@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 import Demo.Life
 
 /-! The gun and one step of Game of Life as machine code. `Program.lean` makes a program out of it. -/
