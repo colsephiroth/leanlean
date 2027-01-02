@@ -6558,7 +6558,7 @@ def partSteps : Nat := 8
 /-- A function that's more work than this comes in parts, see `Maker.work?`. -/
 def mostInOne : Nat := 1500
 /-- And so does one that's more work than this, if it also needs more registers than there are. Then everything that it has to keep goes to the stack, and that makes each step a lot longer. -/
-def mostWithStack : Nat := 700
+def mostWithStack : Nat := 750
 /-- If everything goes to the stack, and it's more work than this, it doesn't look any more if an old cell can be used again. -/
 def mostReusing : Nat := 500
 
@@ -6968,7 +6968,7 @@ partial def costing (s : Now) : MakeM Expr := do
   if spot.todo.isStep then if let some work := m.work? then
     let now := (← getLCtx).foldl (fun n d => if d.isImplementationDetail then n else n + 1) 0
     work.modify (· + now)
-    if (← work.get) > m.most?.getD (← work.get) then throw (.internal needsParts)
+    if let some most := m.most? then if (← work.get) > most then throw (.internal needsParts)
   let named (e : Expr) (free : Bool) (k : Expr → Now → MakeM Expr) (s := s) : MakeM Expr := do
     imagining `v (← inferType e) e fun v => do
       notingSizes v e (saying (← mkEq v e) (← mkEqRefl e)) do
@@ -7389,6 +7389,8 @@ def withSpare (f? : Option Name) (careful : Bool) (write : Going → TermElabM L
   let done ← IO.mkRef none
   let work ← IO.mkRef 0
   let written (how : Going) : TermElabM Low := do
+    -- If a proof doesn't check in parts, it has to come out right here, and not when somebody waits for it later. Then there's still time for one piece.
+    let write := if how.parts then fun how => withOptions (Elab.async.set · false) (write how) else write
     let some f := if how.packs || how.shorter then f? else none | write how
     let before ← setApart.get
     for f in ← togetherWith f do
