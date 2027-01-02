@@ -74,6 +74,8 @@ structure Called where
   /-- What the scripts call it. -/
   short    : String
   function : Name
+  /-- The file that its code is from, like `Tests.X86.Rows`. So nobody has to write down which functions belong to a test. -/
+  file     : Name
   code     : List Byte
   /-- The code of all the new functions that it makes while it runs. That has to lie somewhere in memory. -/
   block    : List Byte
@@ -122,8 +124,9 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   return .called kind claim
 
 open Lean Meta in
-/-- Every function that has code for this chip, and what becomes of it. It stops if one of them isn't called, isn't inside of one that is, and has no reason either. Then nobody would notice what its code does. -/
-def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
+/-- Every function that has code for this chip, and what becomes of it. It stops if one of them isn't called, isn't inside of one that is, and has no reason either. Then nobody would notice what its code does. With only some of the
+tests here, that can't be seen, so then `everything` is false. -/
+def fates (arm : Bool) (everything := true) : MetaM (List (Name × Compiled × Fate)) := do
   let env ← getEnv
   let all := (callees.getState env).toList.filter fun (f, _) => f.components.any (· ∈ [`arm, `tinyArm, `otherArm]) == arm
   -- The claim about `f.making` is the one about `f`.
@@ -152,18 +155,18 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
   -- The compiler can try a long function in parts, and then find a way with other parts or with none. So a part that nobody calls is left over from that, and it's in no program.
   let leftOver (f : Name) : Bool := (addedTo? env f fun part => "making_part_".isPrefixOf part.toString).isSome
   let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f && !leftOver f then some f else none
-  unless alone.isEmpty do
+  unless alone.isEmpty || !everything do
     throwError "These have code for {if arm then "Arm" else "x86-64"}, and it never runs. No test calls them, and they aren't inside of a function that gets called: {alone}. Test them, or say in `Tests/Claims.lean` why not."
   return fates.map fun (f, more) => (whole f, more)
 
 open Lean Elab Term Meta in
-/-- All the functions that the scripts call on this chip: every one that has code, except for the ones with a reason. -/
-elab "called_on " chip:ident : term => do
-  let arm := chip.getId == `arm
+/-- The term for `called_on` and `some_called_on`. -/
+def calledOn (chip : Name) (everything : Bool) : TermElabM Expr := do
+  let arm := chip == `arm
   let nats := mkApp (mkConst ``List [0]) (mkConst ``Nat)
   let mut rows := #[]
   let mut shorts : Lean.NameMap Name := {}
-  for (f, c, fate) in ← fates arm do
+  for (f, c, fate) in ← fates arm everything do
     let .called kind claim? := fate | continue
     let stack ← match claim? with
       | none => pure (.lam `l nats (toExpr c.stack) .default)
@@ -187,10 +190,18 @@ elab "called_on " chip:ident : term => do
     let shortName := short.foldl (· ++ ·) Name.anonymous
     if let some g := shorts.find? shortName then throwError "'{f}' and '{g}' both have the name '{shortName}' for the scripts, so only one of them would run. Give one of them another name."
     shorts := shorts.insert shortName f
+    let some at_ := (← getEnv).getModuleIdxFor? (f ++ `code) | throwError "Where does '{f}.code' come from?"
+    let file := (← getEnv).header.moduleNames[at_.toNat]!
     let block := f ++ `making ++ `block
     let block ← if (← getEnv).contains block then pure (.const block []) else mkListLit (mkConst ``Byte) []
-    rows := rows.push (← mkAppM ``Called.mk #[toExpr kind, toExpr (".".intercalate (short.map toString)), toExpr (plain.foldl (· ++ ·) .anonymous), mkConst (f ++ `code), block, stack])
+    rows := rows.push (← mkAppM ``Called.mk #[toExpr kind, toExpr (".".intercalate (short.map toString)), toExpr (plain.foldl (· ++ ·) .anonymous), toExpr file, mkConst (f ++ `code), block, stack])
   mkListLit (mkConst ``Called) rows.toList
+
+/-- All the functions that the scripts call on this chip: every one that has code, except for the ones with a reason. -/
+elab "called_on " chip:ident : term => calledOn chip.getId true
+
+/-- The same where only some of the tests are imported. `check.py test Tests/X86/Rows.lean` uses that. -/
+elab "some_called_on " chip:ident : term => calledOn chip.getId false
 
 /-- How much of the stack a function needs. For `sumTo`, `fib`, `factorial`, `deep`, `upTo`, `Many.goesDown` and `Points.steps` that depends on one number, and for `sumBoth` on two. Here it is for all the small ones. -/
 def Called.stacks (c : Called) : String :=

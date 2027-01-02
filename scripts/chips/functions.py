@@ -1,4 +1,4 @@
-"""What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `compare_x86.py` and `compare_arm.py` both use this."""
+"""What the compiled functions from `Tests/` should do, written once more by hand, and a run of each of them. `run_x86.py` and `run_arm.py` both use this."""
 import collections
 import functools
 import itertools
@@ -603,9 +603,19 @@ ONLY_X86 = {
 
 def exactly(codes, known, without, what):
     """Does Lean send just the functions that this script knows, except for the ones in `without`, which have no code for this chip? With one too few, nobody would notice that it never runs."""
-    few, many = set(known) - without - set(codes), set(codes) - (set(known) - without)
+    few, many = set(known) - without - set(codes) if not SOME else (), set(codes) - (set(known) - without)
     if few or many:
         sys.exit(f"The functions {what} aren't the ones that this script knows. Lean doesn't send {sorted(few)}, and the script doesn't expect {sorted(many)}.")
+
+
+# The functions that have to run. Nothing here means all of them: `before.py` says which ones were right before.
+ONLY = None
+# Somebody asked for the functions of some files, so Lean doesn't send the others.
+SOME = False
+
+
+def only(codes):
+    return codes if ONLY is None else {n: c for n, c in codes.items() if n in ONLY}
 
 
 # The kinds of tests, and in the lines from Lean each function has one of these in front.
@@ -658,7 +668,7 @@ def check(codes, without, call, blocks_memory, same_memory, on):
     """Every function, 300 times each, except for the ones in `without`, which have no code for this chip. `call` calls the code with these numbers and comes back with the two registers for the answer. `blocks_memory` is what should be in
     memory at `BLOCKS`, and `same_memory` compares."""
     exactly(codes, set(ON_NUMBERS) | set(TALL) | set(CHANGES) | set(LOOKS) | ON_A_BYTE | ON_TWO_BLOCKS | ON_FOUR_BLOCKS, without, "on numbers and blocks")
-    codes = {name: code for name, code in codes.items() if name not in TALL}
+    codes = {name: code for name, code in only(codes).items() if name not in TALL}
     for name, (stacks, code) in codes.items():
         for _ in range(300):
             stack, changed = stacks[0], {}
@@ -724,14 +734,15 @@ def check(codes, without, call, blocks_memory, same_memory, on):
 
 def check_tall(codes, call, same_memory, on):
     """The same for the ones in `TALL`."""
-    for name, (gets, what) in TALL.items():
+    tall = only(TALL)
+    for name, (gets, what) in tall.items():
         (stack,), code = codes[name]
         for _ in range(100):
             args = [g() for g in gets]
             if not number(call(name, stack, code, *args), what(*args)):
                 sys.exit(f"{name} gave a wrong answer.")
             same_memory(name)
-    print(f"{len(TALL)} functions that need a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in TALL)} bytes): right 100 times {on}.")
+    print(f"{len(tall)} functions that need a lot of the stack ({', '.join(f'{n} {len(codes[n][1])}' for n in tall)} bytes): right 100 times {on}.")
 
 
 # The heap, and functions that ask it for memory. The heap gets a row of boxes in BLOCKS, often a small one, so memory really runs out. Everything around it is somebody else's.
@@ -1156,6 +1167,7 @@ def check_values(codes, without, call, blocks_memory, same_memory, on):
     few = lambda n=30: [random.randrange(6) for _ in range(random.randrange(n))]
     some = lambda: (anything(),)
     exactly(codes, VALUES, without, "on values")
+    codes = only(codes)
 
     def one(name, v):
         """The arguments, the answer, and which claim about the stack it is."""
@@ -1411,6 +1423,7 @@ ROWS = {"Rows." + n for n in (
 def check_rows(codes, without, call, blocks_memory, same_memory, on):
     """The same for functions that look at arrays, bytes and strings."""
     exactly(codes, ROWS, without, "on arrays, bytes and strings")
+    codes = only(codes)
     word = lambda n=30: [anything() for _ in range(random.choice([0, 1, 2, random.randrange(n)]))]
     data = lambda n=60: random.randbytes(random.choice([0, 1, 2, random.randrange(n)]))
     text = lambda n=8: "".join(random.choice("ab\0zé≤𝔸") for _ in range(random.choice([0, 1, 2, random.randrange(n)])))
@@ -3171,6 +3184,7 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
     """The same for functions that make new values, 400 times each, in a pool that's often too small. Whoever else has a part of the values, their values have to stay as they were."""
     done, ran_out, in_place, caught = 0, 0, 0, 0
     exactly(codes, [n if n in NOT_IN_MAKING else "Making." + n for n in [*MAKES, *CATCHES]], without, "that make values")
+    codes = only(codes)
     few = lambda: random.choice([0, 1, 2, random.randrange(24)])
     any_ = {"word": anything, "bare word": anything, "in word": anything, "in usize": anything, "float": a_float, "in float": a_float, "bare float": lambda: usual(a_float()), "nat": lambda: random.choice([random.randrange(24), random.getrandbits(62), a_nat()]), "int": an_int, "byte": lambda: random.randrange(256), "bare byte": lambda: random.randrange(256), **{k + "day": lambda: random.randrange(7) for k in ("", "bare ", "in ")}, "bare answer": lambda: random.randrange(2), "in answer": lambda: random.randrange(2), "answer": lambda: random.randrange(2),
             **{k + "letter": lambda: ord(random.choice(["a", "z", "Q", "7", "é", "∀", "🎉", chr(random.randrange(128)), chr(random.randrange(0xD800)), chr(random.randrange(0xE000, 0x110000))])) for k in ("", "bare ", "in ")}, **{k + "four": FOUR for k in ("", "bare ", "in ")}, **{k + "two": TWO for k in ("", "bare ", "in ")},
@@ -3460,7 +3474,8 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
                 if pool.left() < unused - (new(*xs) if callable(new) else new):
                     sys.exit(f"{name} took new memory, and nobody else had the values.")
             done += 1
-    if not 300 < ran_out < done // 2 or in_place < 1000 or caught < 100:
+    # With only some of them, nobody knows how often that should happen.
+    if ONLY is None and (not 300 < ran_out < done // 2 or in_place < 1000 or caught < 100):
         sys.exit(f"That wasn't a good test: memory ran out {ran_out} times.")
     print(f"{len(codes)} functions that make values ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}. Memory ran out in {ran_out} of them, every count was "
           f"right afterwards, and no memory was lost or free twice. {in_place} times nobody else had the values, and then it needed no new memory at all. {len(CATCHES)} "
@@ -3789,6 +3804,7 @@ def check_refs(codes, without, call, blocks_memory, now, same_memory, on):
     """The same for functions that work with references, 400 times each. Two references can be the same one, and others may have them too. Afterwards everybody has to see what was written."""
     done, ran_out, same = 0, 0, 0
     exactly(codes, {"Refs." + n for n in REFS}, without, "with references")
+    codes = only(codes)
     for name, (stacks, code) in codes.items():
         gets, gives, what, room = REFS[name.removeprefix("Refs.")]
         for _ in range(400):
@@ -3835,7 +3851,7 @@ def check_refs(codes, without, call, blocks_memory, now, same_memory, on):
                 sys.exit(f"{name} gave a wrong answer.")
             same += len(xs) > 1 and xs[0] is xs[1]
             done += 1
-    if not 100 < ran_out < done // 2 or same < 100:
+    if ONLY is None and (not 100 < ran_out < done // 2 or same < 100):
         sys.exit(f"That wasn't a good test: memory ran out {ran_out} times, and {same} times two references were the same one.")
     print(f"{len(codes)} functions that work with references ({', '.join(f'{n} {len(c)}' for n, (_, c) in codes.items())} bytes): right {done} times {on}, and everybody saw what was written. Memory ran out in {ran_out} of them, "
           f"never when there was enough, and what it had written until then was in the references. {same} times two references were the same one.")

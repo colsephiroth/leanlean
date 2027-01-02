@@ -63,10 +63,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends llvm
       - name: Compile the functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake build chips.CasesArm
+        run: lake build chips.StepsArm chips.CasesArm
       - name: Compare our description with this chip, and run the compiled functions
         if: steps.look.outputs.skip != 'yes'
-        run: lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/compare_arm.py
+        run: |
+          lake env lean --run scripts/chips/StepsArm.lean | scripts/chips/compare_arm.py
+          lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/run_arm.py
       # The same as in check.yml.
       - name: Build the rest, for the last check
         if: github.event_name != 'pull_request'

@@ -4,7 +4,7 @@ A proof is about a description of a computer. These scripts compare that descrip
 
 Run them at the top of the repository, after `lake build`. The top of each script says what it does.
 
-`check.py` runs all of this in the right order: `quick` while you work, and `full` once before a merge. [CONTRIBUTING.md](../CONTRIBUTING.md#check-it) says when. Each comparison starts from other random numbers every time, and says which seed they came from. `export SEED=7` gives the same ones as in the run that said 7.
+`check.py test` runs the first ones in the right order, and `check.py programs` the ordinary programs. [CONTRIBUTING.md](../CONTRIBUTING.md#before-and-after-a-merge) says when. There, only what has changed since the last time runs: `chips/before.py` says how it knows. By hand, like below, all of it runs. Each comparison starts from other random numbers every time, and says which seed they came from. `export SEED=7` gives the same ones as in the run that said 7.
 
 - **A normal Lean program that calls the compiled code,** on Linux with an Intel or AMD chip:
 
@@ -12,11 +12,12 @@ Run them at the top of the repository, after `lake build`. The top of each scrip
   lake exe native
   ```
 
-- **x86-64:** the chip of your own computer, one instruction at a time, and then the compiled functions with everything around them checked. Every function in `Tests/` that has code for x86-64 runs, except for the ones that `Tests/Claims.lean` gives a reason for:
+- **x86-64:** the chip of your own computer, one instruction at a time, and the compiled functions with everything around them checked. Every function in `Tests/` that has code for x86-64 runs, except for the ones that `Tests/Claims.lean` gives a reason for:
 
   ```sh
   sudo apt install llvm python3       # llvm-mc reads the same bytes, to see if it agrees
-  lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/compare_x86.py
+  lake env lean --run scripts/chips/StepsX86.lean | scripts/chips/compare_x86.py    # the instructions
+  lake env lean --run scripts/chips/CasesX86.lean | scripts/chips/run_x86.py        # the functions
   ```
 
 - **Linux:** what we say about it, next to the Linux of your own computer, and whole programs one instruction at a time next to what Lean says:
@@ -30,7 +31,8 @@ Run them at the top of the repository, after `lake build`. The top of each scrip
 
   ```sh
   sudo apt install llvm python3       # and qemu-user for the emulator
-  lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/compare_arm.py
+  lake env lean --run scripts/chips/StepsArm.lean | scripts/chips/compare_arm.py
+  lake env lean --run scripts/chips/CasesArm.lean | scripts/chips/run_arm.py
   ```
 
 - **WebAssembly:** this asks every engine that your computer has: Chrome's, also the one in Node, Firefox's, and Safari's, which Linux has as `jsc`:

@@ -7,7 +7,7 @@ It looks once a second and only counts what a file needs for itself, because all
 """
 import os, subprocess, sys, time
 LIMIT = 2500  # MB
-ALONE = ("Checks.lean", "DemoChecks.lean")  # These come when all the rest is built, so they have the memory to themselves.
+ALONE = ("Checks.lean", "TestChecks.lean", "DemoChecks.lean")  # These come when all the rest is built, so they have the memory to themselves.
 def lean():
     """The Lean files that are being built now, and how many MB each one takes."""
     for p in filter(str.isdigit, os.listdir("/proc")):

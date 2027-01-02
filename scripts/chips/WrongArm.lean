@@ -1,6 +1,6 @@
 import LeaNaeL.Machine.Arm
 
-/-! Descriptions of Arm that are wrong on purpose, for `CasesArm.lean`. It's the same as in `WrongX86.lean`: each one has a mistake that somebody could make, `CasesArm.lean` finds a case where it shows, and
+/-! Descriptions of Arm that are wrong on purpose, for `StepsArm.lean`. It's the same as in `WrongX86.lean`: each one has a mistake that somebody could make, `StepsArm.lean` finds a case where it shows, and
 `compare_arm.py` has to notice it. Nothing here is used for a proof. -/
 
 namespace WrongArm
