@@ -2390,7 +2390,7 @@ def mixed_bits(a, b, c, d, e, f, g, x):
 
 def spelled_room(v):
     """Writing out a number with a decimal point: the number times a million, and two numbers out of that. At least as much as it takes."""
-    return 40 * number_room(LIMIT, words_of(int(abs(point(v)) * 10**6) if math.isfinite(point(v)) else 0) + 40) + 8 * text_room(2 * len(in_words(v)) + 20)
+    return 40 * number_room(LIMIT, words_of((int(abs(point(v))) + 1) * 10**6 if math.isfinite(point(v)) else 0) + 40) + 8 * text_room(2 * len(in_words(v)) + 20)
 
 
 # The sine of a number takes a few dozen numbers of up to 400 bits, and what's done with is free again.

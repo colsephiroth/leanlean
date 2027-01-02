@@ -15,6 +15,7 @@ open Float.Model.UnpackedFloat
 /-! For a number from 1 to 2⁵², the exponent is from 1023 to 1074. So `k = 1075 - a >>> 52` is how many bits stand for what comes after the point, and that's 1 to 52. Lean doesn't see that by itself, and the theorems below need it
 anyway. So the check for it is off here. -/
 
+-- The comparisons in front say that the exponent is at most 1074 here.
 set_option linter.panic false in
 /-- The whole number below, out of the bits of a number that isn't negative. From 2⁵² on, all of them are whole. -/
 @[inline] def down (a : UInt64) : UInt64 :=
@@ -24,6 +25,7 @@ set_option linter.panic false in
     let k := (1075 : UInt64) - a >>> 52
     a >>> k <<< k
 
+-- The comparisons in front say that the exponent is at most 1074 here.
 set_option linter.panic false in
 /-- The whole number above. -/
 @[inline] def up (a : UInt64) : UInt64 :=
@@ -34,6 +36,7 @@ set_option linter.panic false in
     let k := (1075 : UInt64) - a >>> 52
     if a >>> k <<< k = a then a else a >>> k <<< k + 1 <<< k
 
+-- The comparisons in front say that the exponent is at most 1074 here.
 set_option linter.panic false in
 /-- The nearest whole number, and the one above if it's exactly in the middle. -/
 @[inline] def near (a : UInt64) : UInt64 :=
