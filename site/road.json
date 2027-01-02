@@ -136,9 +136,6 @@
    "state": "held",
    "stop": "check",
    "step": 5,
-   "needs": [
-    "reviews"
-   ],
    "size": "large",
    "what": "Lean checks a proof for each function, and that takes time. Long functions take much longer than short ones.",
    "found": "A first round is done. For ordinary programs, time is what's missing most: it stops {programs_slow} of {programs}, and nothing else stops {programs_only_slow} of those. {slow} of {tried} functions of Lean's that miss nothing big need more than 15 seconds.",
