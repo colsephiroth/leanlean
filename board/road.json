@@ -138,11 +138,15 @@
    "step": 5,
    "size": "large",
    "what": "Lean checks a proof for each function, and that takes time. Long functions take much longer than short ones.",
-   "found": "A first round is done. For ordinary programs, time is what's missing most: it stops {programs_slow} of {programs}, and nothing else stops {programs_only_slow} of those. {slow} of {tried} functions of Lean's that miss nothing big need more than 15 seconds.",
+   "found": "Two rounds are done, and long functions come in parts now. Before the second one, time stopped {programs_slow} of {programs} ordinary programs, and for {programs_only_slow} of them nothing else was missing. {slow} of {tried} functions of Lean's that miss nothing big needed more than 15 seconds.",
    "prs": [
     {
      "n": 165,
      "name": "compile faster"
+    },
+    {
+     "n": 283,
+     "name": "long functions in parts"
     }
    ]
   },
