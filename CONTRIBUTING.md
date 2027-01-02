@@ -199,19 +199,18 @@ git fetch origin main && git checkout --detach origin/main
 python3 -I scripts/site/data.py put
 ```
 
-It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. The steps and the words next to the proofs aren't in there. The website reads those out of the same folder, and [its README](https://github.com/colsephiroth/leanlean-site#how-it-gets-online) says how it goes online after that. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
+It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. [The website's README](https://github.com/colsephiroth/leanlean-site#how-it-gets-online) says how it goes online after that. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
 
 ### The website
 
-[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page, the map, and the words on the map. It gets three things from here:
+[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page and the words on it. It gets two things from here:
 
-- **What the build says:** the proofs, the links between them, the machine code and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
-- **The steps of each proof, next to the words about them:** the website's `steps.py` reads those out of a build of the same version, with the [proof explorer](https://github.com/colsephiroth/explorer).
+- **What the build says:** the pieces of Game of Life and its proof, the links between them, and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
 - **[The board](board/README.md):** straight from `main`.
 
-So a pull request here doesn't have to fit the page. If a file or a proof is new, or has another name, the words for the map come after the merge, over there. Until somebody has written them, the map stays as it was.
+So a pull request here doesn't have to fit the page. If a piece of Game of Life gets another name, the words for it come after the merge, over there. Until somebody has written them, that page stays as it was.
 
-`data.py` has a number for the form of its file. If you change what's in there, like in `scripts/site/Links.lean`, give it the next number. Then the website says that it can't read the new form yet, and never shows something wrong.
+`data.py` has a number for the form of its file. If you change what's in there, give it the next number. Then the website says that it can't read the new form yet, and never shows something wrong.
 
 ### Checks on GitHub
 
