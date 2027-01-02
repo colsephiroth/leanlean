@@ -89,7 +89,7 @@ def write(path):
         both = side.submit(links), side.submit(notes)
         links_, notes_ = (x.result() for x in both)
     with open(os.path.join(ROOT, "Demo", "film.txt.gz"), "rb") as f: film = base64.b64encode(f.read()).decode()
-    data = dict(form=FORM, commit=git("rev-parse", "HEAD"), date=at("%cI"), subject=at("%s"), demo=dict(commit=at("%H", "--", "Demo"), date=at("%cI", "--", "Demo")),
+    data = dict(form=FORM, commit=git("rev-parse", "HEAD"), date=at("%cI"), subject=at("%s"), demo=dict(commit=at("%H", "--", "Demo/*.lean"), date=at("%cI", "--", "Demo/*.lean")),
                 links=links_, notes=notes_, files=texts(), film=film)
     data["lean"] = data["files"]["lean-toolchain"].strip().split(":v")[-1]
     # A stronger setting makes the file a third smaller and takes ten times as long.
