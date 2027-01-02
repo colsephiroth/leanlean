@@ -400,7 +400,7 @@
  ],
  "later": {
   "name": "For later",
-  "says": "Lean itself compiles without these. Half of them are about making the code faster. Two are for building things like a web server or a browser, and with two of them, nobody has to trust whoever made a program.",
+  "says": "Lean itself compiles without these. Many of them are about making the code faster. Three are about numbers of any width and about sines. Two are for building things like a web server or a browser, and with two of them, nobody has to trust whoever made a program.",
   "pieces": [
    {
     "id": "counts",
@@ -536,6 +536,39 @@
     "found": "Not every step of the compiler has to be proved right for that, only that nothing gets out before con-leche has accepted its proof. Lean can't prove that its own rules never go wrong, so the claim is about what's true in a world of sets, and that such a world exists stays something to trust.",
     "code": "-- a sketch, it isn't there yet\ntheorem never_wrong {V : Type}\n    [SetTheory V] (p : Program)\n    (b : List Byte)\n    (_ : compile p = some b) :\n    TrueIn V (claim p b)",
     "math": "for every world of sets V, every program p and all bytes b: if compile(p) = b, then claim(p, b) is true in V\n\nclaim(p, b) = running b does what p says"
+   },
+   {
+    "id": "widths",
+    "name": "Every width up to 64",
+    "full": "One proof for every whole number that fits in a register",
+    "size": "medium",
+    "what": "`UInt8`, `Int32` and `BitVec 12` are all a few bits in a register. One proof for every width up to 64 makes all of them work, with a sign and without, and none needs work of its own.",
+    "found": "Lean has these types already, as thin layers around a `BitVec`. Here, the ones without a sign work. But two `Int32` can't be added yet, and multiplying a `BitVec 12` takes the slow way, as a number of any size.",
+    "code": "-- one of the steps\ntheorem add_right {w : Nat}\n    (_ : w ≤ 64) (x y : BitVec w) :\n    (x.setWidth 64 + y.setWidth 64)\n      .setWidth w = x + y",
+    "math": "((x + y) mod 2⁶⁴) mod 2ʷ = (x + y) mod 2ʷ, for every w ≤ 64 and all x, y < 2ʷ"
+   },
+   {
+    "id": "fp",
+    "name": "Floats of any width",
+    "full": "Floats of any width: Fp e p, like BitVec n",
+    "needs": [
+     "widths"
+    ],
+    "size": "large",
+    "what": "`BitVec n` has its width in the type. `Fp e p` is the same for numbers with a decimal point: e bits for the exponent, and p bits of precision. `Float` and `Float32` are two of them, and so are the small ones that AI uses, like f16. What's proved goes for all of them.",
+    "found": "Lean's own model of a `Float` takes the widths as an argument already. But it has no type for that, and no proof that rounding gives the nearest number. A new library, FloatLib, has those proofs. It needs Mathlib, and our compiler needs only Lean. So the type and the rules come from two places.",
+    "code": "-- a sketch, it isn't there yet\nstructure Fp (e p : Nat) where\n  bits : BitVec (e + p)\n\ntheorem add_is (x y : Fp e p)\n    (_ : (x + y).isFinite) :\n    value (x + y) =\n      round e p (value x + value y)",
+    "math": "Fp(e, p) = {0, 1}^(e + p)\n\nvalue(x ⊕ y) = round(value(x) + value(y)), for all x and y in Fp(e, p) with a finite answer"
+   },
+   {
+    "id": "sine",
+    "name": "How close our sine is",
+    "full": "How close our sine is to the real one",
+    "size": "large",
+    "what": "The machine code does exactly what our sine in Lean says. But how far is that from the real one? This is a theorem with a number for it, for every `Float`. Then a proof about a program needs only that line, and nobody has to know how our sine works.",
+    "found": "The theorem needs real numbers. Lean has none, and its big math library, Mathlib, does. So it goes into a package of its own, and the compiler still needs nothing but Lean.",
+    "code": "-- a sketch, it isn't there yet\ntheorem sine_near (x : Float)\n    (_ : x.isFinite) :\n    |value (sine x) -\n      Real.sin (value x)| ≤\n    (1 / 2 + tiny) * step (sine x)",
+    "math": "|sine(x) − sin(x)| ≤ (½ + δ) · step(sine(x)), for every finite x\n\nstep(y) = the distance from y to the next Float"
    }
   ]
  }
