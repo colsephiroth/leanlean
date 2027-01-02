@@ -196,7 +196,7 @@ git fetch origin main && git checkout --detach origin/main
 python3 -I scripts/site/data.py put
 ```
 
-It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. When several merges come close together, once after the last one is enough.
+It asks Lake if everything has passed there for exactly these files. If not, the website gets nothing. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
 
 ### The website
 
