@@ -5,6 +5,7 @@
 import datetime, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board
+board.REPO = "an-organization/board"   # so its name is nobody's
 T0 = datetime.datetime(2027, 1, 1, tzinfo=datetime.timezone.utc)
 at = lambda d: (T0 + datetime.timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")
 PIECES = [dict(id=i, name=n, what="w", found="", code=None, math=None, size="small", first=i == "a", stop="s", waits=w, held=h, later=l, part=None) for i, n, w, h, l in (("a", "A", [], False, False), ("b", "B", [], False, False), ("c", "C", ["A"], False, False), ("d", "D", [], True, False), ("e", "E", [], False, False), ("f", "F", [], False, True), ("g", "G", ["F"], False, True))]
@@ -14,7 +15,7 @@ board.text = lambda p: "## Where to start\n\n## Done when"
 class Fake:
     """Enough of GitHub for this: issues, comments, labels, names and pull requests."""
     def __init__(s): s.i, s.c, s.l, s.p, s.day, s.n, s.g = {}, {}, [], [], 0, 0, {}
-    def user(s, u): return {"login": u, "type": "Bot" if u == board.BOT else "User"}
+    def user(s, u): return {"login": u, "id": board.OWNER_ID if u == "own" else sum(map(ord, u)), "type": "Bot" if u == board.BOT else "User"}
     def say(s, n, u, body, how="NONE"):
         s.n += 1; s.c[n].append(dict(id=s.n, user=s.user(u), body=body, created_at=at(s.day), author_association=how))
     def all(s, path): return s.ask("GET", path)
@@ -69,10 +70,13 @@ gh.say(1, "eve", "/claim `$(x)`"); answer(1); same("name your branch" in gh.c[1]
 # What can't start.
 gh.say(3, "bob", "/claim c"); answer(3); same(state(gh, 3), ("waits", []), "a piece that waits")
 gh.say(4, "bob", "/claim d"); answer(4); same(state(gh, 4), ("on hold", []), "a piece on hold")
-gh.say(4, "own", "/claim d", "OWNER"); answer(4); same(state(gh, 4), ("taken", ["own"]), "the owner takes the one on hold")
+gh.say(4, "own", "/claim d", "MEMBER"); answer(4); same(state(gh, 4), ("taken", ["own"]), "the owner takes the one on hold")
 gh.say(6, "bob", "/claim f"); answer(6); same((state(gh, 6), "for later" in gh.c[6][-1]["body"]), (("later", []), True), "a piece for later")
-gh.say(7, "own", "/claim g", "OWNER"); answer(7); same((state(gh, 7), "First comes: F" in gh.c[7][-1]["body"]), (("later", []), True), "a piece for later that waits for another one")
-gh.say(6, "own", "/claim f", "OWNER"); answer(6); same(state(gh, 6), ("taken", ["own"]), "the owner says that it's time")
+gh.say(7, "own", "/claim g", "MEMBER"); answer(7); same((state(gh, 7), "First comes: F" in gh.c[7][-1]["body"]), (("later", []), True), "a piece for later that waits for another one")
+# It's the account that counts. Neither what GitHub calls somebody nor the owner's name makes anybody else the owner.
+for u, how in ("bob", "OWNER"), ("bob", "MEMBER"), (board.OWNER, "OWNER"):
+    gh.say(6, u, "/claim f", how); answer(6); same((state(gh, 6), f"@{board.OWNER} says when" in gh.c[6][-1]["body"]), (("later", []), True), f"{u} as {how}")
+gh.say(6, "own", "/claim f"); answer(6); same(state(gh, 6), ("taken", ["own"]), "the owner says that it's time")
 # An issue that somebody else opens is no piece, whatever it says.
 gh.ask("POST", "issues", dict(title="x", body="<!-- piece: b -->", labels=["piece"], user="eve")); gh.say(8, "eve", "/claim b"); answer(8); same(gh.i[8]["assignees"], [], "a made-up piece")
 # Two at most for one person.
@@ -84,6 +88,8 @@ board.quiet(gh, now(4)); same((state(gh, 1), state(gh, 2)), (("taken", ["ann"]),
 board.quiet(gh, now(5.1)); same((state(gh, 1), state(gh, 2)), (("free", []), ("in review", ["ann"])), "quiet for too long")
 gh.day = 6; gh.say(1, "bob", "/claim mine"); answer(1); same(state(gh, 1), ("taken", ["bob"]), "free again for the next one")
 gh.say(1, "bob", "/release"); answer(1); same(state(gh, 1), ("free", []), "given back")
+gh.say(1, "bob", "/claim mine"); gh.say(1, "eve", "/release", "MEMBER"); answer(1); same((state(gh, 1), f"@bob has it, so only they can give it back, or @{board.OWNER}." in gh.c[1][-1]["body"]), (("taken", ["bob"]), True), "somebody else can't give it back")
+gh.say(1, "own", "/release"); answer(1); same(state(gh, 1), ("free", []), "the owner gives it back")
 # A piece gets built: its issue closes, and what waited for it can start.
 PIECES.pop(0); PIECES[1]["waits"] = []; board.make(gh); same((gh.i[1]["state"], state(gh, 1)[0], state(gh, 3)[0]), ("closed", "", "free"), "a piece that's built")
 same(gh.i[4]["state"] + state(gh, 4)[0], "openon hold", "quiet too, so it's on hold as before")
