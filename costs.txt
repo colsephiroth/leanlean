@@ -1379,6 +1379,8 @@ Tests.Named.takeAway | 20 | 0 | 0
 Tests.Named.takeAway.arm | 24 | 0 | 0
 Tests.Named.upOr | 27 | 0 | 0
 Tests.Named.upOr.arm | 24 | 0 | 0
+Tests.Named.wellBelow | 28 | 0 | 0
+Tests.Named.wellBelow.arm | 20 | 0 | 0
 Tests.Named.wraps | 26 | 0 | 0
 Tests.Named.wraps.arm | 24 | 0 | 0
 Tests.Named.wrapsByte | 21 | 0 | 0
@@ -1428,11 +1430,21 @@ Tests.Points.byte.arm | 524 | 16 | 0
 Tests.Points.cosine | 2066 | 672 (C: Float.cos 640) | 0
 Tests.Points.cosine.arm | 1672 | 656 (C: Float.cos 640) | 0
 Tests.Points.curve | 242 | 64 | 0
+Tests.Points.doubled | 1378 | 672 (C: Float.exp2 640) | 0
+Tests.Points.doubled.arm | 1128 | 656 (C: Float.exp2 640) | 0
 Tests.Points.down | 189 | 160 (C: Float.floor 128) | 0
 Tests.Points.down.arm | 172 | 144 (C: Float.floor 128) | 0
 Tests.Points.downTo | 341 | 160 (C: Float.floor 128) | 0
 Tests.Points.endless | 174 | 32 | 0
 Tests.Points.far | 239 | 48 | 0
+Tests.Points.grown | 1394 | 672 (C: Float.exp 640) | 0
+Tests.Points.grown.arm | 1136 | 656 (C: Float.exp 640) | 0
+Tests.Points.inEs | 1970 | 672 (C: Float.log 640) | 0
+Tests.Points.inEs.arm | 1544 | 656 (C: Float.log 640) | 0
+Tests.Points.inTens | 1970 | 672 (C: Float.log10 640) | 0
+Tests.Points.inTens.arm | 1544 | 656 (C: Float.log10 640) | 0
+Tests.Points.inTwos | 1954 | 672 (C: Float.log2 640) | 0
+Tests.Points.inTwos.arm | 1536 | 656 (C: Float.log2 640) | 0
 Tests.Points.isAtMost | 85 | 32 | 0
 Tests.Points.isBelow | 85 | 32 | 0
 Tests.Points.isEndless | 65 | 0 | 0
@@ -1470,8 +1482,8 @@ Tests.Points.over | 64 | 32 | 0
 Tests.Points.percent | 1072 | 64 | 0
 Tests.Points.root | 53 | 32 | 0
 Tests.Points.shares | 273 | 48 | 0
-Tests.Points.sine | 2042 | 672 (C: Float.sin 640) | 0
-Tests.Points.sine.arm | 1648 | 656 (C: Float.sin 640) | 0
+Tests.Points.sine | 2050 | 672 (C: Float.sin 640) | 0
+Tests.Points.sine.arm | 1656 | 656 (C: Float.sin 640) | 0
 Tests.Points.sixteen | 486 | 32 | 0
 Tests.Points.sixteen.arm | 540 | 16 | 0
 Tests.Points.size | 26 | 0 | 0
