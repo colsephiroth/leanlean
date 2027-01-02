@@ -7,16 +7,26 @@ import LeanLean.Programs.Pool.PointWhole
 
 namespace LeanLean.Point
 
+compile_def nearestTo
+compile_def digitsOf
 compile_def millionths
-compile_def sixDigits
+compile_def zerosBefore
+compile_def withPoint
 compile_def textOf
 compile_def text
 
 compile_def twoOverPi
+compile_def digitsFrom
+compile_def times
 compile_def halfPi
+compile_def fromOne
+compile_def shared
 compile_def series
-compile_def ofPart
+compile_def ofAngle
+compile_def withSign
 compile_def atTurn
+compile_def without
+compile_def behindPoint
 compile_def wave
 compile_def sin
 compile_def cos

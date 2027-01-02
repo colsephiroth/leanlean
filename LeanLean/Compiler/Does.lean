@@ -9,7 +9,6 @@ import LeanLean.Runtime.Alloc.RowFill
 import LeanLean.Runtime.Alloc.IterFill
 import LeanLean.Runtime.Alloc.TextFill
 import LeanLean.Runtime.Alloc.BigText
-import LeanLean.Runtime.Alloc.PointText
 import LeanLean.Runtime.Alloc.PointWhole
 import LeanLean.Compiler.Compile
 

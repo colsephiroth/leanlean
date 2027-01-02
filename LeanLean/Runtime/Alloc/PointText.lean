@@ -26,17 +26,14 @@ set_option linter.panic false in
   let e := a >>> 52
   if 1075 ≤ e then zeros m (e - 1075).toNat else nearestTo m (if e = 0 then 1074 else 1075 - e).toNat
 
--- Each of these is a single digit.
-set_option linter.panic false in
-/-- The last six digits of n, one after the other. -/
-@[noinline] def sixDigits (n : Nat) (s : String) : String :=
-  (((((s.push (n / 100000 % 10).digitChar).push (n / 10000 % 10).digitChar).push (n / 1000 % 10).digitChar).push (n / 100 % 10).digitChar).push (n / 10 % 10).digitChar).push (n % 10).digitChar
+/-- The zeros that are missing in front of n, if it should have six digits. -/
+@[noinline] def zerosBefore (n : Nat) : String := if n < 10 then ".00000" else if n < 100 then ".0000" else if n < 1000 then ".000" else if n < 10000 then ".00" else if n < 100000 then ".0" else "."
+
+/-- **Math:** n / 10⁶, with six digits after the point -/
+@[noinline] def withPoint (n : Nat) : String := (n / 1000000).repr ++ zerosBefore (n % 1000000) ++ (n % 1000000).repr
 
 /-- The text for a number that isn't below 0, out of its bits. -/
-@[noinline] def textOf (a : UInt64) : String :=
-  if 0x7ff0000000000000 ≤ a then "inf" else
-    let n := millionths a
-    sixDigits (n % 1000000) ((n / 1000000).repr.push '.')
+@[noinline] def textOf (a : UInt64) : String := if 0x7ff0000000000000 ≤ a then "inf" else withPoint (millionths a)
 
 /-- x as text, with six digits after the point. This is `Float.toString`, written in Lean. -/
 @[noinline] def text (x : Float) : String :=

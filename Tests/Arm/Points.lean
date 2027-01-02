@@ -26,16 +26,18 @@ compile_def byte for arm
 compile_def Making.ifNumber for arm
 compile_def Making.sizeInBits for arm
 
-/-! C works here too, also if it calculates with such numbers itself. What it does is a condition of the claim. This is the same C as in `Tests/X86/PointsCalls.lean`. -/
+/-! What Lean leaves to C works here too, because the functions in Lean for it only use whole numbers. -/
 
 compile_def down for arm trusting Float.floor
 compile_def up for arm trusting Float.ceil
 compile_def nearest for arm trusting Float.round
-compile_def sine for arm trusting Float.sin
-compile_def cosine for arm trusting Float.cos
-compile_def Making.inWords for arm trusting Point.letterOf
-compile_def Making.Place.said for arm trusting Point.letterOf
+compile_def Making.inWords for arm trusting Float.toString
+compile_def Making.Place.said for arm trusting Float.toString
 compile_def Making.eachDown for arm trusting Float.floor
+compile_def Making.sine for arm trusting Float.sin
+compile_def Making.cosine for arm trusting Float.cos
+
+/-! And so does C, also if it calculates with such numbers itself. What it does is a condition of the claim. This is the same C as in `Tests/X86/PointsCalls.lean`. -/
 
 c_code wave for arm stack 128 := "
   double wave(double x) {

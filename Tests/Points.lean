@@ -62,12 +62,10 @@ def wholeRoot (n : UInt32) : UInt32 := n.toFloat.sqrt.toUInt32
 /-- How bright is a color? Red, green and blue count differently. -/
 def bright (red green blue : UInt8) : UInt8 := (0.299 * red.toFloat + 0.587 * green.toFloat + 0.114 * blue.toFloat).toUInt8
 
-/-- These are C in Lean too, and there's C for them here. -/
+/-- Lean leaves these to C, and here each of them has a function in Lean. -/
 def down (x : Float) : Float := x.floor
 def up (x : Float) : Float := x.ceil
 def nearest (x : Float) : Float := x.round
-def sine (x : Float) : Float := x.sin
-def cosine (x : Float) : Float := x.cos
 /-- The largest multiple of `step` that isn't above x. -/
 def downTo (step x : Float) : Float := (x / step).floor * step
 /-- The sine of x, for whoever brings C of their own. That it's `opaque` means that Lean knows nothing about it, and it's like that for its own `Float.sin` too. The C is in `Tests/X86/PointsCalls.lean`. -/
@@ -154,5 +152,8 @@ def sizeInBits (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
 def inWords (x : Float) : String := s!"It's {x} degrees"
 def Place.said (p : Place) : String := s!"({p.x}, {p.y})"
 def eachDown (xs : List Float) : List Float := xs.map Float.floor
+/-- These need a pool, because the sum behind them takes numbers with more than 64 bits. -/
+def sine (x : Float) : Float := x.sin
+def cosine (x : Float) : Float := x.cos
 
 end Tests.Making

@@ -45,7 +45,7 @@ set_option linter.panic false in
 /-- **Math:** t / (n · (n + 1)) -/
 @[noinline] def shared (t : Nat) (n : UInt64) : Nat := t / (n * (n + 1)).toNat
 
--- `k` of these steps never go below 0.
+-- The `k` steps never go below 0.
 set_option linter.panic false in
 /-- **Math:** 1 - a² / (m · (m + 1)) · (1 - a² / ((m + 2) · (m + 3)) · (…)), with k of those, and n for the last m, the largest one
 
@@ -55,7 +55,9 @@ def series (square : Nat) (n : UInt64) : (k : Nat) → (so : Nat) → Nat
   | k + 1, so => series square (n - 2) k (fromOne (shared (times square so) n))
 
 /-- The sine of an angle, or its cosine, for a part of a quarter turn up to ½. -/
-@[noinline] def ofAngle (a : Nat) (cosine : Bool) : Nat := if cosine then series (times a a) 43 22 (fromOne 0) else times a (series (times a a) 44 22 (fromOne 0))
+@[noinline] def ofAngle (a : Nat) (cosine : Bool) : Nat :=
+  let square := times a a
+  if cosine then series square 43 22 (fromOne (shared square 45)) else times a (series square 44 22 (fromOne (shared square 46)))
 
 /-- The bits of a number from 0 to 1, with a sign. -/
 @[noinline] def withSign (size : Nat) (minus : Bool) : UInt64 := if minus then fitted size true 192 ||| 0x8000000000000000 else fitted size true 192
@@ -66,16 +68,12 @@ def series (square : Nat) (n : UInt64) : (k : Nat) → (so : Nat) → Nat
   if part >>> 191 = 0 then withSign (ofAngle (times part (halfPi ())) (quarters &&& 1 = 1)) minus
   else withSign (ofAngle (times (fromOne part) (halfPi ())) (quarters &&& 1 = 0)) minus
 
-/-- The number of whole quarters, and what's behind the point. `turns` has k digits there, and k is at least 192. -/
-@[noinline] def quartersIn (turns k : Nat) : UInt64 := lowOf (turns >>> k)
+/-- **Math:** ⌊t / 2ᵏ⌋ -/
+@[noinline] def without (t k : Nat) : Nat := t >>> k
 -- What gets taken away is a part of it.
 set_option linter.panic false in
-/-- **Math:** t - ⌊t⌋ -/
-@[noinline] def behindPoint (t : Nat) : Nat := t - (t >>> 192) <<< 192
--- `wave` only calls it with a k from 192 on.
-set_option linter.panic false in
-@[noinline] def partIn (turns k : Nat) : Nat := behindPoint (turns >>> (k - 192))
-
+/-- **Math:** t - ⌊t / 2¹⁹²⌋ · 2¹⁹², so that's what's behind the point -/
+@[noinline] def behindPoint (t : Nat) : Nat := t - zeros (without t 192) 192
 -- The comparisons in front say that none of these can go below 0, and the quarters may start again at 0.
 set_option linter.panic false in
 /-- The bits of the sine of x, out of the bits of x. A quarter of a turn `ahead` of that, it's the cosine. -/
@@ -88,8 +86,9 @@ set_option linter.panic false in
     -- So many words of 2/π only make whole turns out of x.
     let skip := if e < 1077 then 0 else (e - 1077) / 64
     let turns := (v &&& 0xfffffffffffff ||| 0x10000000000000).toNat * digitsFrom skip 6 0
-    let k := (1459 + 64 * skip - e).toNat
-    atTurn (quartersIn turns k + ahead) (partIn turns k) (ahead = 0 && 0x8000000000000000 ≤ v)
+    -- That's how many digits are behind the point now.
+    let k := 1459 + 64 * skip - e
+    atTurn (lowOf (without turns k.toNat) + ahead) (behindPoint (without turns (k - 192).toNat)) (ahead = 0 && 0x8000000000000000 ≤ v)
 
 /-- The sine of x. This is `Float.sin`, written in Lean. -/
 def sin (x : Float) : Float := .ofBits (wave x.toBits 0)
