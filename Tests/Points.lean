@@ -136,6 +136,20 @@ def Place.moved (p : Place) (dx dy : Float) : Place := { x := p.x + dx, y := p.y
 /-- It goes by the chip's setting and by a `USize` having 64 bits. -/
 def weighed (n k : USize) (x : Float) : List Float := [(n * k).toUInt64.toFloat * x]
 
+/-- Whole numbers of any size, and whatever's closest to them. From 2¹⁰²⁴ on, that's ∞. -/
+def asFloats (ns : List Nat) : List Float := ns.map Nat.toFloat
+def belowToo (is : List Int) : List Float := is.map Int.toFloat
+def average (ns : List Nat) : Float := (ns.foldl (· + ·) 0).toFloat / ns.length.toFloat
+/-- **Math:** m · 10ᵉ, or m / 10ᵉ if it's `below`
+
+**English:** what Lean does with a number like `1.5e300` in a file: that's 15 and 299. -/
+def readAs (m : Nat) (below : Bool) (e : Nat) : Float := .ofScientific m below e
+def wordLengths (ss : List String) : List Float := ss.map fun s => s.length.toFloat
+/-- **Math:** n mod 2⁶⁴ for each n. The ones from 2⁶³ on are in memory, also if they'd fit in a register. -/
+def lowWords (ns : List Nat) : List UInt64 := ns.map Nat.toUInt64
+/-- How many digits a number has, if there's only 0 and 1. -/
+def sizeInBits (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
+
 /-- These write numbers out. What the letters are, C says. -/
 def inWords (x : Float) : String := s!"It's {x} degrees"
 def Place.said (p : Place) : String := s!"({p.x}, {p.y})"

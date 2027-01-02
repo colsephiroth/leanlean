@@ -639,8 +639,8 @@ theorem large_ofNat (n : Nat) (big : 2 ^ 63 ≤ n) (lt : n < 2 ^ 64) :
 /-- What's too much goes away: up if it's more than half, and to the even one if it's exactly half. -/
 abbrev roundsUp (n : UInt64) : Prop := 0x400 < n &&& 0x7ff ∨ n &&& 0x7ff = 0x400 ∧ n >>> 11 &&& 1 = 1
 
-private theorem high (n : UInt64) : (n >>> 11).toNat = n.toNat / 2 ^ 11 := by rw [UInt64.toNat_shiftRight]; show n.toNat >>> 11 = _; rw [Nat.shiftRight_eq_div_pow]
-private theorem up_is (n : UInt64) : roundsUp n ↔ 2 ^ 10 < n.toNat % 2 ^ 11 ∨ n.toNat % 2 ^ 11 = 2 ^ 10 ∧ n.toNat / 2 ^ 11 % 2 = 1 := by
+theorem high (n : UInt64) : (n >>> 11).toNat = n.toNat / 2 ^ 11 := by rw [UInt64.toNat_shiftRight]; show n.toNat >>> 11 = _; rw [Nat.shiftRight_eq_div_pow]
+theorem up_is (n : UInt64) : roundsUp n ↔ 2 ^ 10 < n.toNat % 2 ^ 11 ∨ n.toNat % 2 ^ 11 = 2 ^ 10 ∧ n.toNat / 2 ^ 11 % 2 = 1 := by
   have low : (n &&& 0x7ff).toNat = n.toNat % 2 ^ 11 := by rw [UInt64.toNat_and]; exact Nat.and_two_pow_sub_one_eq_mod _ 11
   have odd : (n >>> 11 &&& 1).toNat = n.toNat / 2 ^ 11 % 2 := by rw [UInt64.toNat_and, high]; exact Nat.and_two_pow_sub_one_eq_mod _ 1
   unfold roundsUp

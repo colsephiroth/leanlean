@@ -2,6 +2,8 @@ import Tests.Points
 import LeanLean.Programs.Points
 import LeanLean.Compiler.Making
 import LeanLean.Programs.Pool.Code
+import LeanLean.Programs.Pool.PointWhole
+import LeanLean.Programs.Pool.Ints
 
 /-! Functions from `Tests/Points.lean` as x86-64 machine code. -/
 
@@ -67,5 +69,15 @@ compile_def Making.tooLarge
 compile_def Making.spread
 compile_def Making.Place.moved
 compile_def Making.weighed
+
+/-! In these, a number can be too large for a register. -/
+
+compile_def Making.asFloats
+compile_def Making.belowToo
+compile_def Making.average
+compile_def Making.readAs
+compile_def Making.sizeInBits
+compile_def Making.wordLengths
+compile_def Making.lowWords
 
 end Tests.Points
