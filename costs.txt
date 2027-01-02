@@ -1460,7 +1460,7 @@ Tests.Points.twice | 335 | 80 | 0
 Tests.Points.up | 193 | 160 (C: Float.ceil 128) | 0
 Tests.Points.up.arm | 176 | 144 (C: Float.ceil 128) | 0
 Tests.Points.waveTwice | 532 | 160 (C: Tests.Points.wave 128) | 0
-Tests.Points.waveTwice.arm | 444 | 160 (C: Tests.Points.wave 128) | 0
+Tests.Points.waveTwice.arm | 468 | 160 (C: Tests.Points.wave 128) | 0
 Tests.Points.whole | 317 | 32 | 0
 Tests.Points.whole.arm | 372 | 16 | 0
 Tests.Points.wholeRoot | 611 | 64 | 0

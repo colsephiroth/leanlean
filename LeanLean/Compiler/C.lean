@@ -54,8 +54,9 @@ def arm64 : Computer where
   names  := `arm
   triple := "aarch64-unknown-linux-gnu"
   number := 183
-  -- Then the code finds everything by how far away it is, and never by where it is itself.
-  flags  := #["-mcmodel=tiny"]
+  -- With the first one, the code finds everything by how far away it is, and never by where it is itself. With the other one it leaves `x18` alone. Arm's rules say that it's up to the system who owns that register,
+  -- and our own functions leave it alone too.
+  flags  := #["-mcmodel=tiny", "-ffixed-x18"]
 
 /-- What comes after the name of a function in a command, like `compile_def f for arm`. -/
 def Computer.after (c : Computer) : String := if c.names.isAnonymous then "" else s!" for {c.names}"
@@ -195,7 +196,9 @@ private def clang {α : Type} (computer : Computer) (source : String) (args : Ar
   IO.FS.withTempDir fun dir => do
     let file := dir / if isC then "code.c" else "code.s"
     IO.FS.writeFile file source
-    let forC := computer.flags ++ #["-Wall", "-Werror", "-ffreestanding", "-Duint8_t=__UINT8_TYPE__", "-Duint16_t=__UINT16_TYPE__", "-Duint32_t=__UINT32_TYPE__", "-Duint64_t=__UINT64_TYPE__"]
+    -- Arm has one instruction for `a * b + c`, and it rounds once. C may use that, and then the same C gives another answer there than on x86-64. With `-ffp-contract=off`, every step rounds, on both.
+    -- And a plain `char` goes from 0 to 255 on Arm, and from -128 to 127 on x86-64. With `-fsigned-char`, it's the second one on both.
+    let forC := computer.flags ++ #["-Wall", "-Werror", "-ffreestanding", "-ffp-contract=off", "-fsigned-char", "-Duint8_t=__UINT8_TYPE__", "-Duint16_t=__UINT16_TYPE__", "-Duint32_t=__UINT32_TYPE__", "-Duint64_t=__UINT64_TYPE__"]
     let out ← IO.Process.output { cmd := clang.toString, args := args ++ (if isC then forC else #[]) ++ #[s!"--target={computer.triple}", file.toString] }
     if out.exitCode ≠ 0 then return .error s!"The C compiler says:\n{out.stderr.replace dir.toString ""}"
     then_ out.stdout
