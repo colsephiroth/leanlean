@@ -1,5 +1,5 @@
 import Tests.Exprs
-import LeanLean.Compiler.LeansC
+import LeaNaeL.Compiler.LeansC
 
 /-! New names, levels and expressions, as Lean itself makes them. With each one goes a number that has a hash in it, how many variables are open, how deep it is, and a few answers. Lean works out the hash in C, and the claims here name
 each bit of that C that they trust. `X86/NewExprs.lean` and `Arm/NewExprs.lean` compile the functions here, and some from Lean itself just as they are.

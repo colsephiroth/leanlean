@@ -48,20 +48,20 @@ def expect(what, got, want):
 yes, no = "changed=yes", "changed=no"
 
 git("init", "-qb", "main")
-merge("Demo/Life.lean", "good"); good = merge("LeanLean/A.lean", "1")
+merge("Demo/Life.lean", "good"); good = merge("LeaNaeL/A.lean", "1")
 check = runs["check.yml"] = [run(good, "success")]
-merge("LeanLean/A.lean", "2"); expect("a merge that leaves the demo alone skips it", demo(), no)
+merge("LeaNaeL/A.lean", "2"); expect("a merge that leaves the demo alone skips it", demo(), no)
 bad = merge("Demo/Life.lean", "bad"); expect("a merge that changes the demo runs it", demo(), yes)
 check.insert(0, run(bad, "failure"))
-merge("LeanLean/A.lean", "3"); expect("the merge after a failed demo runs it again", demo(), yes)
+merge("LeaNaeL/A.lean", "3"); expect("the merge after a failed demo runs it again", demo(), yes)
 check.insert(0, run(git("rev-parse", "HEAD"), "failure"))
-merge("LeanLean/A.lean", "4"); expect("and so does the one after that", demo(), yes)
+merge("LeaNaeL/A.lean", "4"); expect("and so does the one after that", demo(), yes)
 merge("Demo/Life.lean", "good"); expect("taking the change back runs it too", demo(), yes)
 check.insert(0, run(git("rev-parse", "HEAD"), "success"))
-merge("LeanLean/A.lean", "5"); expect("once it has passed, the next merge skips it", demo(), no)
+merge("LeaNaeL/A.lean", "5"); expect("once it has passed, the next merge skips it", demo(), no)
 runs["check.yml"] = [run(bad, "failure")]; expect("if nothing has passed yet, it runs", demo(), yes)
 runs["check.yml"] = None; expect("if GitHub doesn't answer, it runs", demo(), yes)
-merge("LeanLean/A.lean", "6"); runs["check.yml"] = [run(git("rev-parse", "HEAD~1"), "success", event="workflow_dispatch")]
+merge("LeaNaeL/A.lean", "6"); runs["check.yml"] = [run(git("rev-parse", "HEAD~1"), "success", event="workflow_dispatch")]
 expect("a check of main that somebody started counts too", demo("workflow_dispatch"), no)
 runs["check.yml"][0]["event"] = "pull_request"; expect("and the one of a pull request doesn't", demo("workflow_dispatch"), yes)
 expect("a pull request that leaves the demo alone skips it", demo("pull_request"), no)

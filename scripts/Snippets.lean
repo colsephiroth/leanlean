@@ -62,7 +62,7 @@ def items (s : String) : Array Item := Id.run do
       if let some name := words.dropPrefix? "end " then
         let name := name.copy.splitOn "."
         if name.isSuffixOf inside then inside := inside.take (inside.length - name.length)
-      out := out.push { text := words.replace "_root_.LeanLean." "", comment := tidy comment, inside := ".".intercalate inside }
+      out := out.push { text := words.replace "_root_.LeaNaeL." "", comment := tidy comment, inside := ".".intercalate inside }
   return out
 
 /-- The ways to write a command: `def A.b …` is also `def b …` in the namespace `A`. -/
@@ -109,10 +109,10 @@ def check : CommandElabM Unit := do
   let env ← getEnv
   setEnv (env.setModulePackage ((env.getModuleIdxFor? ``answer).bind env.getModulePackageByIdx?))
   -- What the blocks take for granted. The options are the ones that lakefile.toml sets for the build.
-  for text in ["set_option autoImplicit false", "set_option linter.panic.strict true", "open LeanLean LeanLean.X86 Tests", "variable {bits : Nat}"] do elabCommand (← command text)
+  for text in ["set_option autoImplicit false", "set_option linter.panic.strict true", "open LeaNaeL LeaNaeL.X86 Tests", "variable {bits : Nat}"] do elabCommand (← command text)
   let mut code : Array Item := #[]
   for file in (← getEnv).header.moduleNames do
-    if [`LeanLean, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath "." file "lean"))
+    if [`LeaNaeL, `Tests].contains file.getRoot then code := code ++ items (← IO.FS.readFile (modToFilePath "." file "lean"))
   -- The demo isn't built here. It has a check of its own, `DemoChecks.lean`.
   for file in ← System.FilePath.readDir "Demo" do
     if file.path.extension == some "lean" then code := code ++ items (← IO.FS.readFile file.path)

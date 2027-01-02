@@ -1,5 +1,5 @@
 import Tests.Random
-import LeanLean
+import LeaNaeL
 import Tests.Functions
 import Tests.Many
 import Tests.New
@@ -12,7 +12,7 @@ import Tests.Rules
 `notCalled`, each with a reason. `Tests/OnChips.lean` stops the build if one is missing. -/
 
 namespace Tests
-open LeanLean LeanLean.Compile LeanLean.Compile.Command
+open LeaNaeL LeaNaeL.Compile LeaNaeL.Compile.Command
 open Lean (Name Expr)
 
 -- This only tries things out, so a wrong default could only make a test fail.
@@ -113,11 +113,11 @@ def fateOf (f : Name) (c : Compiled) : MetaM Fate := do
   if c.isC && of [``mixHash, ``mixHash32, ``Lean.Expr.mkAppData] then return .inside
   if of [``Lean.Expr, ``Lean.Level, ``Lean.Name, `Tests.Exprs] || (f.components matches `Lean :: _ && f.components[1]?.any fun n => "mk".isPrefixOf n.toString) then return .called "kept" (← getConstInfo (f ++ `compiled)).type
   if of [`Lean] then return .called "algebra" (← getConstInfo (f ++ `compiled)).type
-  if of [`LeanLean] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned, ``Point.letterOf] then return .inside
+  if of [`LeaNaeL] && !of [``Heap.make, ``Heap.new, ``Heap.back, ``isLetterAt, ``Point.fromSigned, ``Point.letterOf] then return .inside
   if c.isC then return .called "code" none
   let claim := (← getConstInfo (f ++ `compiled)).type
   let kind ← forallTelescope claim fun xs said => do
-    if of [`LeanLean.Heap] || said.isAppOf ``Runs then return "heap"
+    if of [`LeaNaeL.Heap] || said.isAppOf ``Runs then return "heap"
     if of [`Tests.Rows, ``isLetterAt] then return "row"
     if said.isAppOf ``Returns then return if of [`Tests.Values] || (← xs.anyM fun x => return (← inferType x).isAppOf ``At) then "value" else "code"
     return if of [`Tests.Refs] then "refs" else if of [`Tests.Handed] then "hand" else if of [`Tests.Fresh] then "new" else if of [`Tests.Acting] then "act" else "make"
@@ -186,7 +186,7 @@ def calledOn (chip : Name) (everything : Bool) : TermElabM Expr := do
         mkLambdaFVars #[l] stack
     -- A `private` function goes by the name that somebody wrote.
     let plain := (Lean.privateToUserName f).components.filter (· != `arm)
-    let short := plain.filter (! · ∈ [`Tests, `LeanLean, `X86, `Arm, `Heap])
+    let short := plain.filter (! · ∈ [`Tests, `LeaNaeL, `X86, `Arm, `Heap])
     let shortName := short.foldl (· ++ ·) Name.anonymous
     if let some g := shorts.find? shortName then throwError "'{f}' and '{g}' both have the name '{shortName}' for the scripts, so only one of them would run. Give one of them another name."
     shorts := shorts.insert shortName f

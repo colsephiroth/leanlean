@@ -1,13 +1,13 @@
 import Tests.X86.Points
-import LeanLean.Programs.Pool.PointText
-import LeanLean.Compiler.Trusts
+import LeaNaeL.Programs.Pool.PointText
+import LeaNaeL.Compiler.Trusts
 
 /-! Functions on numbers with a decimal point that call C.
 
 Lean's own `floor`, `sin` and `toString` are C, and Lean says nothing about what comes out of them. So nobody can prove anything about them either. What the C should do stands in the claim. -/
 
 namespace Tests.Points
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## With the C that's here already -/
 
@@ -31,7 +31,7 @@ theorem downTo_compiled (real : RealChip) (points : real.Points) (trust_floor : 
     Returns (linuxOn real) downTo.code (step, x) (downTo step x) 160 := downTo.compiled real points trust_floor step x
 
 /--
-info: 'Tests.Making.inWords' trusts this code to do what it should, without a proof: LeanLean.Point.letterOf
+info: 'Tests.Making.inWords' trusts this code to do what it should, without a proof: LeaNaeL.Point.letterOf
 The proof is about calls where this holds:
 - the pool at `desk` is in order, the way `leanCounts` says: everybody else in `others` has what they should
 -/

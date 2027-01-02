@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Long functions. The compiler cuts them into parts, each a function of its own, or it asks fewer questions. `Tests/X86/Parts.lean` and `Tests/Arm/Parts.lean` compile them. -/
 

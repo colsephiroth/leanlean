@@ -1,5 +1,5 @@
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! What a claim doesn't say about a function that gets something to do, like an `IO UInt64`: how often it does that, and in which order. It's only about the answer.
 
@@ -9,7 +9,7 @@ change too.
 It's another matter if the function gets a reference as well, or a state like in `StateRefT`. Then the claim says what's in the reference afterwards, and `once_breaks_it` in `RefCheats.lean` proves that once isn't enough for twice. -/
 
 namespace Tests.HowOften
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 open ST.Internal (Void)
 
 /-- Do it once. -/
@@ -38,8 +38,8 @@ theorem once_passes_for_twice (lib : Lib linux leanCounts) (a : IO UInt64) (worl
 
 **English:** that's why nothing here is false. A word like this one promises to leave everything as it was, the references too. So something that writes to a reference has no such word. It has the other kind, which says what it writes. -/
 theorem changes_nothing (lib : Lib linux leanCounts) {ε α : Type} [MadeOf ε] [MadeOf α] (a : Void IO.RealWorld → EST.Out ε IO.RealWorld α) (world : Void IO.RealWorld) (S : List Made) (desk w v spare : Word) (enough : Enough spare) (others : List Holder) (P : Pool)
-    (h : LeanLean.Fine leanCounts desk P.bytes.out (.value w (made a) :: .value v (made world) :: .note spare :: .store S :: others)) :
-    ∃ r, lib.Reply a desk w v spare P world (.store S :: others) r ∧ (r.1 ≠ 0 → LeanLean.Fine leanCounts desk r.2.bytes.out (.value r.1 (made (a world)) :: .note spare :: still leanCounts (.store S :: others) spare.toNat) ∧
+    (h : LeaNaeL.Fine leanCounts desk P.bytes.out (.value w (made a) :: .value v (made world) :: .note spare :: .store S :: others)) :
+    ∃ r, lib.Reply a desk w v spare P world (.store S :: others) r ∧ (r.1 ≠ 0 → LeaNaeL.Fine leanCounts desk r.2.bytes.out (.value r.1 (made (a world)) :: .note spare :: still leanCounts (.store S :: others) spare.toNat) ∧
       .store S ∈ still leanCounts (.store S :: others) spare.toNat) :=
   let ⟨r, k⟩ := Lib.reply enough h
   ⟨r, k, fun found => ⟨(k.gives.found found).1, List.mem_filter.2 ⟨.head _, rfl⟩⟩⟩

@@ -1,6 +1,6 @@
-import LeanLean.Machine.Wasm.Target
-import LeanLean.Machine.Run
-import LeanLean.Machine.Buf
+import LeaNaeL.Machine.Wasm.Target
+import LeaNaeL.Machine.Run
+import LeaNaeL.Machine.Buf
 import Tests.Tools
 
 /-! # WebAssembly: a few modules by hand
@@ -9,7 +9,7 @@ The compiler doesn't make WebAssembly yet. So here are some small modules that s
 rounds, and a byte in memory. `scripts/chips/compare_wasm.py` runs these very files in real engines. Then come claims that nobody can prove. -/
 
 namespace Tests.Wasm
-open LeanLean LeanLean.Wasm
+open LeaNaeL LeaNaeL.Wasm
 open Compile hiding Frame
 
 /-- An instruction that leaves memory alone. -/

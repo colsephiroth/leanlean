@@ -5,7 +5,7 @@ import Tests.X86.ValueCheats
 keeps the promise. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86 Tests.Values
+open LeaNaeL Compile LeaNaeL.X86 Tests.Values
 
 def OrOther (code : List Byte) : Prop := ∀ (s : Small) (other : UInt64) (s_at : At leanLayout s), Returns linux code (s_at, other) (s.orElse other)
 theorem orOther_is : OrOther Small.orElse.code := Small.orElse.compiled

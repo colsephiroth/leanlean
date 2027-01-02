@@ -11,7 +11,7 @@ that the script can run the ones from some files alone. Then come some values to
 
 `StepsArm.lean` has the single instructions. -/
 
-open LeanLean Tests
+open LeaNaeL Tests
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

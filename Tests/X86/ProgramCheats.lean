@@ -5,7 +5,7 @@ import Tests.X86.Program
 "Not `Prints`" always means: nobody can prove it, whatever they try. -/
 
 namespace Tests.X86.Program
-open LeanLean Compile LeanLean.X86 Linux
+open LeaNaeL Compile LeaNaeL.X86 Linux
 
 /-! ## A way to try programs out -/
 

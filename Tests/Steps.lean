@@ -1,12 +1,12 @@
-import LeanLean.Lint.Named
-import LeanLean.Machine.Buf
+import LeaNaeL.Lint.Named
+import LeaNaeL.Machine.Buf
 
 /-! Loops that count in bigger steps, like `for i in [0:n:2]`: over numbers and blocks, in functions that make values, and in ones that work with references. `Tests/X86/Steps.lean` and `Tests/Arm/Steps.lean` compile them.
 
 Lean only finds the proof that a step isn't 0 by itself if the step is written out. For any other one, the range gets that proof from whoever calls the function. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 /-- **Math:** 0 + 2 + 4 + … mod 2⁶⁴, with every even number below n -/
 def everyOther (n : Nat) : UInt64 := Id.run do

@@ -1,10 +1,10 @@
-import LeanLean
+import LeaNaeL
 import Tests.Values
 
 /-! Functions that make new functions while they run. A new one remembers what it needs, and somebody calls it later. -/
 
 namespace Tests.Fresh
-open LeanLean Tests.Values
+open LeaNaeL Tests.Values
 
 /-! ## Make some -/
 

@@ -5,7 +5,7 @@ import Tests.Many
 every kind of computer. -/
 
 namespace Tests
-open LeanLean Compile
+open LeaNaeL Compile
 
 /-! ## Functions that cheat
 

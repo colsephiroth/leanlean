@@ -1,10 +1,10 @@
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! What `use_compiled` says no to: claims that aren't about every value that a normal Lean program could hand over, and tricks that would pass off the wrong bytes. `main` tries what would go wrong if it said yes.
 It's part of `lake exe native`. -/
 
 namespace Tests.RefusedNative
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## Numbers that are too big
 

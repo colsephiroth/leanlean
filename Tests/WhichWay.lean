@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 
 /-! Functions that answer with a number, and which way `compile_def` takes for them. If everything fits in registers for sure, or the claim can ask for it, the code is small and only uses registers. If a number may not fit, or if there's
 a value to clean up, the code uses a pool, and numbers can be of any size. And everybody can ask for the second one. `Tests/X86/WhichWay.lean` and `Tests/Arm/WhichWay.lean` compile them. -/

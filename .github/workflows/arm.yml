@@ -73,7 +73,7 @@ jobs:
       - name: Build the rest, for the last check
         if: github.event_name != 'pull_request'
         run: |
-          lake build LeanLean App Tests scripts Costs
+          lake build LeaNaeL App Tests scripts Costs
           tar c -I 'zstd -T0' -C .lake -f "$RUNNER_TEMP/built.tar.zst" .
       - name: Hand it over
         if: github.event_name != 'pull_request'

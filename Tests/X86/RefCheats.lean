@@ -7,7 +7,7 @@ All of them break the promise, wherever they're called.
 "Not `MakesOn`" always means: nobody can prove it, whatever they try. -/
 
 namespace Tests.Refs
-open LeanLean Compile LeanLean.X86 Tests.X86
+open LeaNaeL Compile LeaNaeL.X86 Tests.X86
 open ST.Internal (Void)
 
 attribute [local instance] lowestFirst

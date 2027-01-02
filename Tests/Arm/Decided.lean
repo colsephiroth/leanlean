@@ -1,7 +1,7 @@
 import Tests.Decided
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Rows
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Rows
+import LeaNaeL.Programs.Pool.Arm
 
 /-! Functions from `Tests/Decided.lean` as Arm machine code. For one that answers `Decidable p`, it's the code of `f.decided`, which gives the `Bool`. -/
 

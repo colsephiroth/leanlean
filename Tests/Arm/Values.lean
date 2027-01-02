@@ -4,7 +4,7 @@ import Tests.Arm.New
 /-! The functions from `Tests/Values.lean`, as Arm code. Each claim is about any value, wherever it is in memory, as long as it's there in Lean's own layout. -/
 
 namespace Tests.Values
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 compile_def total for arm
 compile_def addUp for arm
@@ -58,7 +58,7 @@ example (xs : List UInt64) (xs_at : At leanLayout xs) (room : 48 * xs.length < 2
   total.arm.compiled xs xs_at room
 example (xs : List UInt64) (sum : UInt64) (xs_at : At leanLayout xs) : Returns bare addUp.arm.code (xs_at, sum) (addUp xs sum) := addUp.arm.compiled xs sum xs_at
 example (t : Tree UInt64) (y : UInt64) (t_at : At leanLayout t) : Returns bare Tree.has.arm.code (t_at, y) (t.has y) := Tree.has.arm.compiled t y t_at
-example (s : Shape) (s_at : At leanLayout s) (room : 48 * LeanLean.deep s < 2 ^ 31) : Returns bare Shape.area.arm.code s_at s.area (48 * LeanLean.deep s) := Shape.area.arm.compiled s s_at room
+example (s : Shape) (s_at : At leanLayout s) (room : 48 * LeaNaeL.deep s < 2 ^ 31) : Returns bare Shape.area.arm.code s_at s.area (48 * LeaNaeL.deep s) := Shape.area.arm.compiled s s_at room
 example (c : Color) : Returns bare Color.next.arm.code c c.next := Color.next.arm.compiled c
 example (xs : List UInt8) (n : Nat) (xs_at : At leanLayout xs) (h : Heap) (hn : n < 2 ^ 64) : Runs bare block.arm.code (xs_at, n) (block xs n) h 128 := block.arm.compiled xs n xs_at h hn
 

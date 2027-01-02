@@ -3,7 +3,7 @@ import Lean
 /-! con-leche is the checker whose yes counts for every proof here. This file says which one it is, how to get it, and what it has accepted before. Two others use it:
 
 - `Checks.lean` gives it every file of the library, and `TestChecks.lean`, at the end of `lake build`, all the others.
-- `LeanLean/Programs/App.lean`, the compiler as a program, gives it what the claim about a program rests on.
+- `LeaNaeL/Programs/App.lean`, the compiler as a program, gives it what the claim about a program rests on.
 
 It imports nothing from the project, and those two import nothing else from it. So what they do rests on no other file of ours. -/
 

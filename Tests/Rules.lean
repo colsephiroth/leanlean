@@ -1,10 +1,10 @@
-import LeanLean
+import LeaNaeL
 
 /-! Functions that ask for more than a type can usually say: a price that's at most what was paid, or a number up to 100. Both ways to write such a rule are in here. The files for each
 kind of computer compile them. `Known.lean` tests how Lean finds the proofs. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 /-! ## Next to the value -/
 

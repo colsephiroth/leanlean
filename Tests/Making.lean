@@ -1,6 +1,6 @@
 import Tests.Values
-import LeanLean.Runtime.Alloc.New
-import LeanLean.Lint.Named
+import LeaNaeL.Runtime.Alloc.New
+import LeaNaeL.Lint.Named
 
 /-! Functions that make new values, the way anybody would write them in Lean. `Tests/X86/Making.lean` and `Tests/Arm/Making.lean` compile them. -/
 
@@ -72,7 +72,7 @@ def toList (t : Tree UInt64) (more : List UInt64) : List UInt64 := match t with 
 
 /-! ## With an error that you can catch -/
 
-open LeanLean
+open LeaNaeL
 
 /-- Halve all of them, and if there's no room for that, there's nothing. -/
 def orNothing (xs : List UInt64) : New (List UInt64) := do

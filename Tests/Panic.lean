@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 import Tests.PanicElsewhere
 
 /-! The warning for functions that quietly use a default. `#underlines "a" "b" in` stops the build unless `a` and `b` are exactly what gets a yellow line, from top to bottom. With nothing in
@@ -10,7 +10,7 @@ The warning is off here for everything else, or the build would show all of them
 set_option linter.panic.strict false
 
 namespace Tests
-open Lean Elab Command LeanLean
+open Lean Elab Command LeaNaeL
 
 namespace Panic
 
@@ -19,7 +19,7 @@ set_option linter.panic false
 elab tk:"#underlines" want:(ppSpace str)* " in" ppLine c:command : command => do
   let map ← getFileMap
   let mut found := #[]
-  let said ← withScope (fun s => { s with opts := LeanLean.Panic.linter.panic.set s.opts true }) (Tactic.GuardMsgs.runAndCollectMessages c)
+  let said ← withScope (fun s => { s with opts := LeaNaeL.Panic.linter.panic.set s.opts true }) (Tactic.GuardMsgs.runAndCollectMessages c)
   for m in said.toList do
     if m.severity matches .error || m.data.hasTag (· == `linter.panic) then
       found := found.push (map.ofPosition m.pos, String.Pos.Raw.extract map.source (map.ofPosition m.pos) (map.ofPosition (m.endPos.getD m.pos)))
@@ -169,8 +169,8 @@ end
 
 run_cmd
   let env ← getEnv
-  unless [`LeanLean.Buf.set, `Tests.Elsewhere.pick, `Tests.Panic.third].all (LeanLean.Panic.isOurs env) do throwError "These are ours."
-  if [`List.map, `Lean.Name.append, `Std.HashMap.insert].any (LeanLean.Panic.isOurs env) then throwError "These aren't ours."
+  unless [`LeaNaeL.Buf.set, `Tests.Elsewhere.pick, `Tests.Panic.third].all (LeaNaeL.Panic.isOurs env) do throwError "These are ours."
+  if [`List.map, `Lean.Name.append, `Std.HashMap.insert].any (LeaNaeL.Panic.isOurs env) then throwError "These aren't ours."
 
 /-! ## Switching it off
 
@@ -351,9 +351,9 @@ run_meta
     "Lean.Parser.Attr.lia!", "Std.Async.ETask.ofPromise!", "Std.Internal.Parsec.peek!", "Lean.Elab.Tactic.Do.ProofMode.SPred.mkAnd!"]
   let mut warned := 0
   for (f, info) in env.constants.toList do
-    unless LeanLean.Panic.hasMark f && LeanLean.Panic.isLeans env f && !isPrivateName f && (info matches .defnInfo _ | .opaqueInfo _) do continue
-    if (← LeanLean.Panic.goneOf f).isNone then continue
-    if ← (LeanLean.Panic.isMarked { name := f }).run' {} then warned := warned + 1
+    unless LeaNaeL.Panic.hasMark f && LeaNaeL.Panic.isLeans env f && !isPrivateName f && (info matches .defnInfo _ | .opaqueInfo _) do continue
+    if (← LeaNaeL.Panic.goneOf f).isNone then continue
+    if ← (LeaNaeL.Panic.isMarked { name := f }).run' {} then warned := warned + 1
     else unless known.contains (toString f) do logError m!"There's no warning for {f}."
   if warned < 300 then logError m!"Only {warned} of Lean's functions get a warning, so this test isn't looking in the right place."
 

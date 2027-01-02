@@ -1,6 +1,6 @@
 import Tests.SmallWords
 import Tests.Arm.New
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/SmallWords.lean` as Arm machine code. -/
 

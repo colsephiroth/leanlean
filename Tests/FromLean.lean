@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 import Std.Http.Internal.Char
 
 /-! Functions that use small ones from Lean's own library, the kind that Lean itself is full of. The compiler has to look inside of those. `X86/FromLean.lean` and `Arm/FromLean.lean` compile them. -/

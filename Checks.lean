@@ -1,6 +1,6 @@
 import Lean
 import ConLeche
--- Lean's own too, and `LeanLean/Programs/App.lean` uses these two. `everythingBelow` says why they're open here.
+-- Lean's own too, and `LeaNaeL/Programs/App.lean` uses these two. `everythingBelow` says why they're open here.
 import LeanExport.Basic
 import LeanExport.Parse
 
@@ -36,7 +36,7 @@ partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
       found := found.push file.path
   return found
 
-/-- The name that Lean knows a file by: `./LeanLean/Machine/Buf.lean` is `LeanLean.Machine.Buf`, and `./scripts/chips/CasesArm.lean` is `chips.CasesArm`. -/
+/-- The name that Lean knows a file by: `./LeaNaeL/Machine/Buf.lean` is `LeaNaeL.Machine.Buf`, and `./scripts/chips/CasesArm.lean` is `chips.CasesArm`. -/
 def nameOf (file : FilePath) : Name :=
   let parts := (file.withExtension "").components.filter (· != ".")
   (if parts.head? == some "scripts" then parts.tail else parts).foldl .str .anonymous
@@ -45,7 +45,7 @@ def nameOf (file : FilePath) : Name :=
 def builtFrom (file : FilePath) : IO Name := do
   let name := nameOf file
   unless ← (modToFilePath ".lake/build/lib/lean" name "olean").pathExists do
-    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeanLean` or `Tests`, or add it to `lakefile.toml`."
+    throw <| .userError s!"{file} isn't part of the build, so nobody checks what's in it. Move it to `LeaNaeL` or `Tests`, or add it to `lakefile.toml`."
   return name
 
 /-- Is this a file of the demo? -/
@@ -68,7 +68,7 @@ def importsOf (file : Name) : IO (Array String) :=
   unsafe lookInto file fun data => data.imports.map fun i => String.ofList i.module.toString.toList
 
 /-- Is this a file of the library? `ConLeche.lean` belongs to it, because the library uses it to ask con-leche about a program. -/
-def ofLibrary (file : Name) : Bool := [`LeanLean, `ConLeche].contains file.getRoot
+def ofLibrary (file : Name) : Bool := [`LeaNaeL, `ConLeche].contains file.getRoot
 
 /-- Is this one of the files that do the checking? None of them can go over itself. -/
 def checks (file : Name) : Bool := [`Checks, `TestChecks, `DemoChecks].contains file
@@ -80,8 +80,8 @@ def withoutDemo (files : Array Name) : IO Unit := do
       if ofDemo i.toName || checks i.toName then
         throw <| .userError s!"{file} imports {i}, but only the demo may do that. The normal build doesn't check the demo."
 
-/-- The libraries in the folder `LeanLean`, from the bottom up. -/
-def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime.Core, `LeanLean.Runtime.Alloc, `LeanLean.Compiler, `LeanLean.Programs]
+/-- The libraries in the folder `LeaNaeL`, from the bottom up. -/
+def libraries : List Name := [`LeaNaeL.Lint, `LeaNaeL.Machine, `LeaNaeL.Runtime.Core, `LeaNaeL.Runtime.Alloc, `LeaNaeL.Compiler, `LeaNaeL.Programs]
 
 /-- The library rests on Lean and on itself. A test may use it, and it may not use a test, because those get checked later. -/
 def alone (files : Array Name) : IO Unit := do
@@ -96,7 +96,7 @@ def fromBelow (files : Array Name) : IO Unit := do
   for file in files do
     let some own := libraries.findIdx? (·.isPrefixOf file) | continue
     for i in ← importsOf file do
-      let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeanLean then libraries.length else 0)
+      let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeaNaeL then libraries.length else 0)
       if own < other then throw <| .userError s!"{file} imports {i}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
 
 /-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first, and so does

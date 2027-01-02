@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 
 /-! Functions that answer with a letter or a number, and only look at a string. `X86/LettersLook.lean` and `Arm/LettersLook.lean` compile them. -/
 

@@ -1,6 +1,6 @@
 import Tests.Parts
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! Functions from `Tests/Parts.lean` as x86-64 machine code. -/
 

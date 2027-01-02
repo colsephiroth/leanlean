@@ -2,9 +2,9 @@ Most of the ordinary programs that we try miss nothing big but this.
 
 ## Where to start
 
-- **How far it is:** `LeanLean/Programs/X86/MakeProgram.lean` makes two kinds of programs. Everything else gets "So far I can only make a program that prints one number".
+- **How far it is:** `LeaNaeL/Programs/X86/MakeProgram.lean` makes two kinds of programs. Everything else gets "So far I can only make a program that prints one number".
 - **What a whole program promises:** `Snippets/Programs.md`, "How it grows into any `main : IO Unit`".
-- **What Linux does:** `LeanLean/Machine/X86/Linux.lean` knows how to write, wait and quit. Reading needs a line about what Linux does, and `Starts` has to say where the words of the command are.
+- **What Linux does:** `LeaNaeL/Machine/X86/Linux.lean` knows how to write, wait and quit. Reading needs a line about what Linux does, and `Starts` has to say where the words of the command are.
 
 ## What a program asks of any system
 
@@ -25,20 +25,20 @@ Rust shows what to avoid. Its std also builds for [WebAssembly without any syste
 - **What if a system can't do something?** A computer without an operating system may have no keyboard and no words of a command. We'd have `compile_program` stop, and say what's missing. A program shouldn't find out only when it runs.
 - **What if nobody reads any more?** Linux stops a program that writes to another one that's gone, unless the program asks for an error first. Lean's runtime does that. Ours has to do it too, because a failure that can be noticed is an ordinary error here.
 - **Is that a list of what each system can do?** For chips we turned such a list down, because one core that can call functions doesn't need it. Systems really do differ in this. So it may be right here, but only with what a program asks for today.
-- **Where it goes.** What a claim means is in `LeanLean/Machine`, so that's the place for all of this. The functions that print and read, written in Lean, are the first ones in System: the folder `LeanLean/Runtime/System`, next to `Core` and `Alloc`.
+- **Where it goes.** What a claim means is in `LeaNaeL/Machine`, so that's the place for all of this. The functions that print and read, written in Lean, are the first ones in System: the folder `LeaNaeL/Runtime/System`, next to `Core` and `Alloc`.
 
 ## The library System
 
 It has no files yet, because it starts with the functions that print and read. To begin it:
 
-- **The build:** it gets a library of its own in `lakefile.toml`, after Alloc, and a place in `libraries` in `Checks.lean`, after `LeanLean.Runtime.Alloc`. `LeanLean/Runtime.lean` imports it, so that `import LeanLean.Runtime` still gives everything.
-- **Its name in the code:** don't make a `namespace LeanLean.System`. Inside of `namespace LeanLean`, `open System` then opens that one and not Lean's own.
+- **The build:** it gets a library of its own in `lakefile.toml`, after Alloc, and a place in `libraries` in `Checks.lean`, after `LeaNaeL.Runtime.Alloc`. `LeaNaeL/Runtime.lean` imports it, so that `import LeaNaeL.Runtime` still gives everything.
+- **Its name in the code:** don't make a `namespace LeaNaeL.System`. Inside of `namespace LeaNaeL`, `open System` then opens that one and not Lean's own.
 - **What goes in it** goes by what something needs, and not by what it's about. An error, or cutting what was read into lines, needs no system. So that's in Core or Alloc, or in Basics if it's only there to make things easier.
 - **One small need holds back everything that's built on it.** Rust's `HashMap` [had to stay in std](https://rust-lang.github.io/rfcs/2480-liballoc.html), because its usual hash starts with random numbers, and those come from the system. If a function needs a system for one step only, that step should be something that it's handed.
 
 ## Done when
 
-- `lake exe leanlean` makes a program out of a `main` that prints in a loop, reads a line, looks at its arguments, and ends with an exit code.
+- `lake exe leanael` makes a program out of a `main` that prints in a loop, reads a line, looks at its arguments, and ends with an exit code.
 - Its claim says what comes out for each input.
 - Each new line about Linux is compared with a real one by `compare_linux.py`, with wrong versions that it has to notice, and stands in `TRUST.md`, the list of what you have to trust.
 - An import from Core or Alloc to System stops the build. Try it once, and say so in the pull request.

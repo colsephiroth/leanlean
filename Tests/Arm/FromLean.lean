@@ -1,6 +1,6 @@
 import Tests.FromLean
-import LeanLean.Compiler.Compile
-import LeanLean.Machine.Arm.Target
+import LeaNaeL.Compiler.Compile
+import LeaNaeL.Machine.Arm.Target
 
 /-! The functions from `Tests/FromLean.lean`, as Arm machine code. -/
 

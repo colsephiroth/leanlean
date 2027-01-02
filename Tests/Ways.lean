@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Functions that answer with a way to do something: a default value, a place to go on from in a list, or how to compare two values. In Lean those are structures. One with a single thing in it is that thing when the program runs,
 and one that only says what's true is nothing. `Tests/X86/Ways.lean` and `Tests/Arm/Ways.lean` compile them. -/

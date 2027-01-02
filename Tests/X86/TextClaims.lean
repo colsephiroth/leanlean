@@ -3,7 +3,7 @@ import Tests.X86.Texts
 /-! What the claims about functions that make strings look like, how much memory they need, and what `compile_def` says no to. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 theorem hello_compiled (name : String) (desk w : Word) (others : List Holder) (P : Pool)
     (h : Fine leanCounts desk P.bytes.out (.value w (made name) :: others)) :
@@ -18,7 +18,7 @@ theorem hello_room (name : String) : hello.room name = 40 + (textNeed 32 1 (7 + 
 /-- A number with up to 18 digits always takes the same room. A longer one gets cut into pieces, and then it depends on how many there are. -/
 theorem numberText_room (n : Nat) (small : n < 10 ^ 18) : numberText.room n = 64 := by
   have h : n < 1000000000000000000 := small
-  simp [numberText.room, LeanLean.bigText.room, h]
+  simp [numberText.room, LeaNaeL.bigText.room, h]
 
 /-! ## What it says no to -/
 

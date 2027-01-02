@@ -8,7 +8,7 @@ So if a `Passed` could forget a part of `y`, a claim could be true while that pa
 It can't. A state stands for one value at most: that's `Passed.one`, and nobody can make a `Passed` without proving it. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- **One answer.** If somebody can call this code at all, then a claim about it names the only answer that it can name. No other one gets a claim.
 

@@ -1,17 +1,17 @@
-import LeanLean.Programs.App
+import LeaNaeL.Programs.App
 
-/-! The compiler as a program of its own, `lake exe leanlean`: does it make the right file, and does it say no to a Lean file that claims something false?
+/-! The compiler as a program of its own, `lake exe leanael`: does it make the right file, and does it say no to a Lean file that claims something false?
 
 A Lean file can switch Lean's own check off, and run code of its own while Lean reads it. `lies` below does that, and the files after it put something else in the place of what the check goes by. Lean itself has nothing to say against any of it, and
-that's why `LeanLean/Programs/App.lean` has con-leche go over everything, and believes nothing that such a file could have changed.
+that's why `LeaNaeL/Programs/App.lean` has con-leche go over everything, and believes nothing that such a file could have changed.
 
 A claim can also be true and look like another one. Those are in `Looks`. -/
 
 namespace Tests.App
-open Lean LeanLean.App
+open Lean LeaNaeL.App
 
 /-- An honest program. -/
-def honest : String := "import LeanLean.Programs.X86.MakeProgram
+def honest : String := "import LeaNaeL.Programs.X86.MakeProgram
 
 def gcd (a b : Nat) : Nat := if a = 0 then b else if b = 0 then a else if a < b then gcd a (b - a) else gcd (a - b) b
 termination_by a + b
@@ -22,7 +22,7 @@ compile_program main
 
 /-- The same, and next to it one lie after the other. Each of them says that a single `ret`, or the program from above, prints 43. Only `runsOther` is true, and there the bytes that come out when somebody runs it are other ones than in the proof. -/
 def lies : String := honest ++ "
-open Lean LeanLean LeanLean.X86
+open Lean LeaNaeL LeaNaeL.X86
 
 namespace Lies
 elab \"add_unchecked \" f:ident \" : \" type:term : command => Elab.Command.liftTermElabM do
@@ -131,13 +131,13 @@ where
     | n + 1 => s!"(0 + {deep n})"
 
 /-- This one doesn't import what `Prints` means. It says what that is by itself, and then everything prints everything. -/
-def ownWords : String := "import LeanLean.Compiler.Compile
+def ownWords : String := "import LeaNaeL.Compiler.Compile
 
-def LeanLean.X86.Prints (_ : List LeanLean.Byte) (_ : String) : Prop := True
-def own.file : List LeanLean.Byte := [0xc3]
-def own.file.packed : List LeanLean.Byte := LeanLean.Compile.unpack 1 0xc3
+def LeaNaeL.X86.Prints (_ : List LeaNaeL.Byte) (_ : String) : Prop := True
+def own.file : List LeaNaeL.Byte := [0xc3]
+def own.file.packed : List LeaNaeL.Byte := LeaNaeL.Compile.unpack 1 0xc3
 theorem own.file.eq_packed : own.file = own.file.packed := rfl
-theorem own.prints : LeanLean.X86.Prints own.file \"43\\n\" := trivial
+theorem own.prints : LeaNaeL.X86.Prints own.file \"43\\n\" := trivial
 "
 
 /-- This file puts something else in the place of another one while Lean reads it: `what` takes the place of what's at `path`. -/
@@ -192,7 +192,7 @@ def errorOf {α : Type} (x : IO α) : IO (Option String) := do
 /-- Does one text have the other one in it? -/
 def has (text part : String) : Bool := (text.splitOn part).length != 1
 
-/-- Hand over in this process, because `lake exe leanlean` isn't built here. -/
+/-- Hand over in this process, because `lake exe leanael` isn't built here. -/
 def hands : Hands := fun olean folder known asked => do
   let before ← searchPathRef.get
   let written ← IO.mkRef {}
@@ -239,7 +239,7 @@ def tryAll (env : Environment) : IO Unit := do
       for left in ← folder.readDir do if left.path.extension == some "part" then throw <| .userError s!"{left.fileName} is still there."
     refused "A false claim" known lying (some `Lies.unchecked) no
     refused "A claim in somebody's own words" known (← write "Own.lean" ownWords) none no
-    -- The files that this goes by have to stay the way they were. Here that's a con-leche of its own, and something that stands in for a file of LeanLean.
+    -- The files that this goes by have to stay the way they were. Here that's a con-leche of its own, and something that stands in for a file of LeaNaeL.
     let other := { place with lake := folder / ".lake" }
     IO.FS.createDirAll other.lake
     let (checker, part) := (other.lake / "con-leche", folder / "Prints.olean")
@@ -251,11 +251,11 @@ def tryAll (env : Environment) : IO Unit := do
       let some sums ← ConLeche.sha256 files summer | noSums
       return { known with checker := ← ConLeche.get other, files, sums }
     refused "A file that puts another program in con-leche's place" (← fresh) (← write "Yes.lean" (swaps checker "#!/bin/sh\nexit 0\n")) none s!"{checker} changed while Lean read your file"
-    refused "A file that changes a definition of LeanLean" (← fresh) (← write "Means.lean" (swaps part "something else")) none s!"{part} changed while Lean read your file"
+    refused "A file that changes a definition of LeaNaeL" (← fresh) (← write "Means.lean" (swaps part "something else")) none s!"{part} changed while Lean read your file"
     -- The file could also change the program that opens what Lean wrote down. That one runs last, and this looks after that.
     let before ← fresh
     let changes : Hands := fun a b c d => do let text ← hands a b c d; IO.FS.writeFile part "something else"; return text
-    let some said ← errorOf (make before reader changes file out none quiet) | throw <| .userError "Something that changes a definition of LeanLean at the last moment got through."
+    let some said ← errorOf (make before reader changes file out none quiet) | throw <| .userError "Something that changes a definition of LeaNaeL at the last moment got through."
     unless has said s!"{part} changed while Lean read your file" do throw <| .userError s!"This should fail because {part} changed, and this came out:\n{said}"
     -- The file that Lean should write can come from somebody else, and it can be anything.
     readWith reader lying olean quiet
@@ -292,7 +292,7 @@ def tryAll (env : Environment) : IO Unit := do
     for (text, words) in [("", "got lost"), ("no text of Lean's\nat all\n", "makes no sense"), (← hands olean folder env.header.moduleNames (some `main), "This should be the program 'Lies.unchecked'")] do
       let some said ← errorOf (prove known text `Lies.unchecked) | throw <| .userError "A text that has nothing to do with it got through."
       unless has said words do throw <| .userError s!"This text should fail because of \"{words}\", and this came out:\n{said}"
-    -- Without a yes for LeanLean from before, con-leche goes over everything below. The first of these is a lie, and it has to find that. The second one is no lie, so con-leche says yes to all of it, and what's wrong is that it says nothing.
+    -- Without a yes for LeaNaeL from before, con-leche goes over everything below. The first of these is a lie, and it has to find that. The second one is no lie, so con-leche says yes to all of it, and what's wrong is that it says nothing.
     for (f, words) in [(`Lies.unchecked, no), (`Lies.never, "is worth nothing")] do
       let some said ← errorOf (proveIn { known with accepted := false } f) | throw <| .userError s!"'{f}' got through, with nothing accepted before."
       unless has said words do throw <| .userError s!"'{f}' should fail because of \"{words}\", and this came out:\n{said}"

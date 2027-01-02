@@ -83,7 +83,7 @@ import Tests.Sizes
 /-! The functions that `scripts/chips/CasesX86.lean` calls on a real x86-64 chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
 
 namespace Tests.X86
-open LeanLean LeanLean.Compile
+open LeaNaeL LeaNaeL.Compile
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

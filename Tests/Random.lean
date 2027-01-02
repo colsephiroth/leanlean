@@ -1,9 +1,9 @@
-import LeanLean.Machine.Memory
+import LeaNaeL.Machine.Memory
 
 /-! Random numbers for the files in `scripts/chips/` that write test cases. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

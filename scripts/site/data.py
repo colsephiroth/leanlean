@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write down what the website shows about LeanLean, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like. The steps of each proof aren't in this file, because the website will read those out of the build by itself.
+"""Write down what the website shows about LeaNaeL, as one file. The website has a repository of its own, leanlean-site, so nothing here has to know what the page looks like. The steps of each proof aren't in this file, because the website will read those out of the build by itself.
 
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Everything has to be built before: `lake build`, and `lake build Demo`
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`. It doesn't do that right now, and says why
@@ -26,7 +26,7 @@ def git(*a, at=ROOT): return subprocess.run(["git", *a], cwd=at, check=True, cap
 
 # ---- what uses what
 def links():
-    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeanLean/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n")]
+    mods = [f[:-5].replace("/", ".") for f in git("ls-files", "LeaNaeL/*.lean", "Tests/*.lean", "Demo/*.lean").split("\n")]
     r = subprocess.run(["lake", "env", "lean", "--run", "scripts/site/Links.lean", *mods], cwd=ROOT, capture_output=True, text=True)
     if r.returncode: sys.exit(r.stderr or "Links.lean failed")
     found = json.loads(r.stdout)

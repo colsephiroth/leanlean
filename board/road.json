@@ -48,7 +48,7 @@
    "stop": "check",
    "step": 0,
    "size": "medium",
-   "what": "Every day, a review goes through LeanLean and looks for mistakes and gaps in what's there already.",
+   "what": "Every day, a review goes through LeaNaeL and looks for mistakes and gaps in what's there already.",
    "found": "Being right comes before being fast, so these go first."
   },
   {
@@ -508,7 +508,7 @@
      "print"
     ],
     "size": "medium",
-    "what": "Core, Alloc and System are what compiled code needs while it runs. Extras is for what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import. It may use Basics, and nothing in LeanLean depends on it.",
+    "what": "Core, Alloc and System are what compiled code needs while it runs. Extras is for what somebody wants to build with, like reading a web page, each thing with its proofs. It's ordinary Lean that anybody can import. It may use Basics, and nothing in LeaNaeL depends on it.",
     "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Extras when one of our own programs uses it.",
     "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
     "math": "read(write(p)) = p, for every page p that can be written as HTML"

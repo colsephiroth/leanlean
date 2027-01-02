@@ -7,7 +7,7 @@ Now there can be more of them, and then the others are on the stack. For any arg
 WebAssembly included. -/
 
 namespace Tests.InRegisters
-open LeanLean
+open LeaNaeL
 
 variable {bits : Nat}
 
@@ -54,14 +54,14 @@ theorem free (few : (Passed.words bits x).length ≤ T.argument.length) {c : T.c
   | none => rw [e] at h; exact h
   | some start => rw [e, Nat.sub_eq_zero_of_le few] at h; exact Nat.not_lt_zero _ h
 
-theorem call (few : (Passed.words bits x).length ≤ T.argument.length) {place back : Address bits} {s : T.chip.S} : Call T code place back x s stack ↔ LeanLean.Call T code place back x s stack :=
+theorem call (few : (Passed.words bits x).length ≤ T.argument.length) {place back : Address bits} {s : T.chip.S} : Call T code place back x s stack ↔ LeaNaeL.Call T code place back x s stack :=
   ⟨fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, (handed few).1 c, d, e, f, by rw [free few]; exact g, by rw [free few]; exact h, i⟩,
     fun ⟨a, b, c, d, e, f, g, h, i⟩ => ⟨a, b, (handed few).2 c, d, e, f, by rw [free few] at g; exact g, by rw [free few] at h; exact h, i⟩⟩
 
 /-- **Math:** the last Returns(code, x, y, n) ⇔ Returns(code, x, y, n) and |words(x)| ≤ |argument|
 
 **English:** nothing got weaker, and nothing got stronger. -/
-theorem same : Returns T code x y stack ↔ LeanLean.Returns T code x y stack ∧ (Passed.words bits x).length ≤ T.argument.length := by
+theorem same : Returns T code x y stack ↔ LeaNaeL.Returns T code x y stack ∧ (Passed.words bits x).length ≤ T.argument.length := by
   constructor
   · rintro ⟨a, b, c, d, few, f, g, h, i⟩
     refine ⟨⟨fun p k s j => ?_, fun p k s j => ?_, c, d, .inl few, fun p k s j => f p k s ((call few).2 j), g, h, i⟩, few⟩
@@ -83,7 +83,7 @@ end Tests.InRegisters
 Every claim of today about such a function still says all of that. It says one thing more: the core runs only the function's own bytes. -/
 
 namespace Tests.Before
-open LeanLean
+open LeaNaeL
 
 /-- The one piece that's lent, or nothing. -/
 def onLoan {α : Type} [Passed α] (x : α) : Piece := (Passed.lent x : List Piece).headD .empty
@@ -128,7 +128,7 @@ theorem lends {α : Type} [Passed α] {x : α} (one : (Passed.lent x : List Piec
   | [c], _ => exact ⟨fun h => ⟨c, .head _, h⟩, fun ⟨_, h, h'⟩ => by cases h with | head => exact h' | tail _ h => cases h⟩
 
 theorem holds {α : Type} [Passed α] {T : Target 64} {registers more : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} (one : (Passed.lent v : List Piece).length ≤ 1)
-    (same : ∀ i < (Passed.words 64 v).length, registers[i]? = more[i]?) : Holds registers v s ↔ LeanLean.Holds more v s := by
+    (same : ∀ i < (Passed.words 64 v).length, registers[i]? = more[i]?) : Holds registers v s ↔ LeaNaeL.Holds more v s := by
   have loan : (onLoan v).In s.2 ↔ ∀ c ∈ (Passed.lent v : List Piece), c.In s.2 := by
     unfold onLoan
     match (Passed.lent v : List Piece), one with
@@ -168,7 +168,7 @@ theorem same_as_before {T : Target 64} (plain : Plain T) (none_ : ∀ c a, ¬ T.
     funext fun a => propext ⟨(·.elim id fun h => (none_ _ _ h).elim), .inl⟩
   have theirs (place : Word) (s : T.chip.S) : (fun a => row place code.length a ∨ (onLoan x).Has a ∨ T.slip s.1 a) =
       fun a => row place code.length a ∨ Passed.Lends x a ∨ T.slip s.1 a := funext fun a => by rw [propext (lends hx.one a)]
-  have answer {t} : Holds T.answer y t ↔ LeanLean.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
+  have answer {t} : Holds T.answer y t ↔ LeaNaeL.Holds T.answer y t := holds (by rw [hy.1]; decide) fun _ _ => rfl
   have fits : (Passed.words 64 x).length ≤ (T.argument.take few).length ↔ (Passed.words 64 x).length ≤ T.argument.length := by rw [List.length_take]; omega
   constructor
   · rintro ⟨answers, safe, yours, -, fits', stays, -, -, -⟩
@@ -183,10 +183,10 @@ theorem same_as_before {T : Target 64} (plain : Plain T) (none_ : ∀ c a, ¬ T.
     · rw [mine, takes, ← theirs]; exact safe p b s (call.1 h)
 
 theorem on_linux {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words 64 x).length ≤ 2) (one : (Passed.lent x : List Piece).length ≤ 1)
-    (r : LeanLean.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
+    (r : LeaNaeL.Returns X86.linux code x y) : Returns X86.linux 2 code x y :=
   ((same_as_before linux (fun _ _ => Nat.not_lt_zero _) 2 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 (InRegisters.same.2 ⟨r, Nat.le_trans short (by decide)⟩)).1
 theorem on_arm {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} (short : (Passed.words 64 x).length ≤ 8) (one : (Passed.lent x : List Piece).length ≤ 1)
-    (r : LeanLean.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
+    (r : LeaNaeL.Returns Arm.bare code x y) : Returns Arm.bare 8 code x y :=
   ((same_as_before arm (fun _ _ => Nat.not_lt_zero _) 8 _ _ _ ⟨one, r.whole.1⟩ ⟨r.over, r.whole.2⟩ short).1 (InRegisters.same.2 ⟨r, short⟩)).1
 
 /-! So the old claims are still there, as they were. -/
@@ -204,7 +204,7 @@ The hardware says now how big an address is, and where the code is, and it can s
 and for that it's the same promise, with nothing left out and nothing added. x86-64 and Arm are like that. -/
 
 namespace Tests.AllOf64
-open LeanLean
+open LeaNaeL
 open Before (Plain)
 
 structure Holds {α : Type} [Passed α] {T : Target 64} (registers : List (T.chip.Core → Word)) (v : α) (s : T.chip.S) : Prop where
@@ -238,7 +238,7 @@ structure Returns (T : Target 64) {α β : Type} [Passed α] [Passed β] (code :
 
 variable {T : Target 64} {α β : Type} [Passed α] [Passed β] {code : List Byte} {x : α} {y : β} {stack : Nat}
 
-theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ LeanLean.Holds registers v s :=
+theorem holds {registers : List (T.chip.Core → Word)} {v : α} {s : T.chip.S} : Holds registers v s ↔ LeaNaeL.Holds registers v s :=
   ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
 theorem call (plain : Plain T) {place back : Word} {s : T.chip.S} : Call T code place back x s stack ↔ InRegisters.Call T code place back x s stack := by
@@ -248,7 +248,7 @@ theorem call (plain : Plain T) {place back : Word} {s : T.chip.S} : Call T code 
     fun ⟨a, b, c, d, e, f, g, _, _⟩ => ⟨by simpa only [byte] using a, b, holds.2 c, d, by simpa only [takes] using e, f, by simpa only [takes] using g⟩⟩
 
 /-- **Math:** Returns(code, x, y, n) and |words(x)| ≤ |argument| ⇔ the Returns(code, x, y, n) from then -/
-theorem same (plain : Plain T) : LeanLean.Returns T code x y stack ∧ (Passed.words 64 x).length ≤ T.argument.length ↔ Returns T code x y stack := by
+theorem same (plain : Plain T) : LeaNaeL.Returns T code x y stack ∧ (Passed.words 64 x).length ≤ T.argument.length ↔ Returns T code x y stack := by
   rw [← InRegisters.same]
   have takes := Compile.takes_in plain.inMemory
   constructor

@@ -1,11 +1,11 @@
 import Tests.Making
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The bigger functions from `Tests/Making.lean`: two lists at once, and trees. They have a file of their own, so that both can be built at the same time. -/
 
 namespace Tests.Making
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def zip for arm
 compile_def merge for arm

@@ -1,10 +1,10 @@
-import LeanLean
+import LeaNaeL
 import Lean.Meta.Basic
 
 /-! Functions that get handed another one that reads and changes the same state, or make one. `Tests/X86/Acting.lean` and `Tests/Arm/Acting.lean` compile them. -/
 
 namespace Tests.Acting
-open LeanLean Lean
+open LeaNaeL Lean
 
 /-! ## Call it -/
 

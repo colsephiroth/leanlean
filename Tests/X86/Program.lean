@@ -1,10 +1,10 @@
-import LeanLean.Programs.X86.MakeProgram
+import LeaNaeL.Programs.X86.MakeProgram
 import Tests.X86.Choices
 
 /-! Small whole programs, each a file that Linux can run, with nothing in it from Lean's runtime or from C. `scripts/chips/compare_linux.py` runs all of them. There's a bigger one in `Demo/`. `ProgramCheats.lean` tries to get wrong ones past the same promise. -/
 
 namespace Tests.X86.Program
-open LeanLean LeanLean.X86 Linux
+open LeaNaeL LeaNaeL.X86 Linux
 
 /-- An ordinary Lean program. It runs as one too. -/
 def main : IO Unit := IO.println (gcd 1071 462)

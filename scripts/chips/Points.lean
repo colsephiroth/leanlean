@@ -1,4 +1,4 @@
-import LeanLean.Machine.Point
+import LeaNaeL.Machine.Point
 import Tests.Random
 
 /-! Numbers with a decimal point for the cases that compare our descriptions with real chips, and descriptions of calculating that are wrong on purpose.
@@ -6,7 +6,7 @@ import Tests.Random
 What we expect has to come from `Float.Model`. `Float.add` itself runs the chip's own instruction, so with that, the chip would be compared with itself. -/
 
 namespace Points
-open LeanLean Point Tests
+open LeaNaeL Point Tests
 open Float (Model)
 open Float.Model (UnpackedFloat Format)
 open Float.Model.UnpackedFloat

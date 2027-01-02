@@ -72,7 +72,7 @@ import Tests.Sizes
 /-! The functions that `scripts/chips/CasesArm.lean` calls on a real Arm chip: all the ones from the files above. `Tests/OnChips.lean` says if there's a file missing here. -/
 
 namespace Tests.Arm
-open LeanLean LeanLean.Compile
+open LeaNaeL LeaNaeL.Compile
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

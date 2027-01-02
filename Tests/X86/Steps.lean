@@ -1,11 +1,11 @@
 import Tests.Steps
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Code
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Code
 
 /-! Loops that count in bigger steps: the functions from `Tests/Steps.lean` as x86-64 machine code. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 compile_def everyOther
 compile_def sumInSteps

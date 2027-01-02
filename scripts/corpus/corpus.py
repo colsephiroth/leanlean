@@ -183,7 +183,7 @@ def build():
     # Lake doesn't see a change in corpus.o, so without this it would keep a tool with the old one in it.
     if os.path.exists(TOOL):
         os.remove(TOOL)
-    subprocess.run(["lake", "build", "LeanLean", "corpus.Said", "corpus"], cwd=HERE, check=True)
+    subprocess.run(["lake", "build", "LeaNaeL", "corpus.Said", "corpus"], cwd=HERE, check=True)
 
 
 def count(out, only):
@@ -216,7 +216,7 @@ def wrong(programs):
 
 def depends():
     """What counts for every program: the whole compiler, this script, the C in the tool, and the computer. Any change in there makes all of them run again."""
-    return before.sources("LeanLean", "corpus.Corpus", "corpus.Said"), [(f, before.sum_of(f)) for f in ("scripts/corpus/corpus.c", "scripts/corpus/corpus.py")], before.tool("leanc"), before.python(), before.computer(), SECONDS
+    return before.sources("LeaNaeL", "corpus.Corpus", "corpus.Said"), [(f, before.sum_of(f)) for f in ("scripts/corpus/corpus.c", "scripts/corpus/corpus.py")], before.tool("leanc"), before.python(), before.computer(), SECONDS
 
 
 def check():

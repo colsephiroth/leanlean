@@ -1,5 +1,5 @@
 import Tests.X86.CallsC
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! What happens if there isn't enough stack for a bit of C? Linux should stop the program, before the C changes anything that isn't its own. It's part of `lake exe native`. The code runs in a copy of the program,
 because whoever tries it is gone afterwards.
@@ -9,7 +9,7 @@ boxes of stack. So without a check on the way down, they land in the million. Th
 for when a thread runs out of stack. The copy switches that off, so it just ends. -/
 
 namespace Tests.Stack
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-- What the C compiler makes of `roomy` if nobody tells it to touch the stack on the way down. It takes all 199,896 boxes in one step: `sub rsp, 199896`. -/
 def unchecked : List Byte := [

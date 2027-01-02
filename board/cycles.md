@@ -4,13 +4,13 @@ How many instructions run isn't how long it takes. This gives an estimate that's
 
 - **The plan:** the caches first, with their sizes as settings, and then the cycles.
 - **What a cycle count is made of:** the number of instructions, the longest chain of them where each one waits for the one before, and how many the chip can start at once.
-- **Which addresses get read and written:** `loads` and `stores` in `LeanLean/Compiler/Chip.lean`. The caches need them in the order in which they come.
+- **Which addresses get read and written:** `loads` and `stores` in `LeaNaeL/Compiler/Chip.lean`. The caches need them in the order in which they come.
 - **What the chip is like:** the hardware database has the cycles, the caches, how many start at once, and which registers an instruction reads and sets. The chain needs the registers.
 - **Running code step by step:** `CasesLinux.lean`, in `scripts/`, does that with whole programs, in Lean.
 
 ## What to settle first
 
-- **The name.** It has to say that it's an estimate, and it never becomes a part of `Cost`, because everything in there is proved. The top of `LeanLean/Compiler/Cost.lean` says so.
+- **The name.** It has to say that it's an estimate, and it never becomes a part of `Cost`, because everything in there is proved. The top of `LeaNaeL/Compiler/Cost.lean` says so.
 - **The simple chip.** Write down on one page how it works: what it takes from the hardware database, and what it leaves out. It gets no secrets from Intel, AMD or Apple, because they don't publish enough for that.
 - **What it's an estimate of.** One run with one input is enough to start with.
 

@@ -8,7 +8,7 @@ import Tests.X86.PoolCheats
 Lean's logic leaves open if a `USize` has 32 or 64 bits. Where the answer goes by that, the claim has `System.Platform.numBits = 64` in front. -/
 
 namespace Tests
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 /-! ## The claims -/
 
@@ -50,7 +50,7 @@ end Making
 end Tests
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86 Tests.Making
+open LeaNaeL Compile LeaNaeL.X86 Tests.Making
 
 /-! ## Code for the wrong place -/
 

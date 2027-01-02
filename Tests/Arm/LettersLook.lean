@@ -1,5 +1,5 @@
 import Tests.LettersLook
-import LeanLean.Programs.Rows
+import LeaNaeL.Programs.Rows
 
 /-! The functions from `Tests/LettersLook.lean`, as Arm machine code. -/
 

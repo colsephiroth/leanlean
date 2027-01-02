@@ -1,11 +1,11 @@
-import LeanLean.Runtime.Alloc.New
-import LeanLean.Lint.Named
-import LeanLean.Lint.PanicMath
+import LeaNaeL.Runtime.Alloc.New
+import LeaNaeL.Lint.Named
+import LeaNaeL.Lint.PanicMath
 
 /-! Functions that ask for new memory, in ordinary Lean. What their machine code does is in `X86/New.lean` and `Arm/New.lean`. -/
 
 namespace Tests
-open LeanLean
+open LeaNaeL
 
 /-! ## Making, giving back, forgetting -/
 

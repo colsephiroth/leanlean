@@ -1,4 +1,4 @@
-import LeanLean.Compiler.Arm.Spelled
+import LeaNaeL.Compiler.Arm.Spelled
 import Tests.Random
 import chips.WrongArm
 
@@ -7,8 +7,8 @@ wrong on purpose, and for each of them there's a case where it shows. One case p
 
 Nothing here knows the compiler, so these cases only have to run again when the description of the chip changes, or how it gets compared. The compiled functions are in `CasesArm.lean`. -/
 
-open LeanLean Arm Tests
-open LeanLean.Arm.Spelled (spelled)
+open LeaNaeL Arm Tests
+open LeaNaeL.Arm.Spelled (spelled)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

@@ -1,4 +1,4 @@
-import LeanLean.Lint.Named
+import LeaNaeL.Lint.Named
 
 /-! Functions that work with a structure that has only one number in it, and with things that come with a proof. Lean's own code is full of both, like a place in a string. `Tests/X86/Single.lean` and `Tests/Arm/Single.lean` compile them. -/
 

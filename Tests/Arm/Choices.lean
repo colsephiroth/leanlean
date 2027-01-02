@@ -5,7 +5,7 @@ import Tests.Refused
 `Tests/X86/Choices.lean`. `StackCheats.lean` tries to get wrong code past the same promise. -/
 
 namespace Tests.Arm
-open LeanLean Compile LeanLean.Arm
+open LeaNaeL Compile LeaNaeL.Arm
 
 /-! ## Numbers -/
 

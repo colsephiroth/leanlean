@@ -1,11 +1,11 @@
-import LeanLean
+import LeaNaeL
 import Tests.X86.NewCheats
 
 /-! Attempts to cheat with values: a cell that gets lost, one that stays for good without a reason, one that's freed twice, a count that's too low, a shared list that's changed anyway, and memory that runs out for no reason. Each one breaks
 the promise. There's machine code for each of them, and Lean runs it. -/
 
 namespace Tests.X86
-open LeanLean Compile LeanLean.X86
+open LeaNaeL Compile LeaNaeL.X86
 
 attribute [local instance] lowestFirst
 

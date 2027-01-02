@@ -1,4 +1,4 @@
-import LeanLean
+import LeaNaeL
 
 /-! Functions that nobody proved to end: with `while`, `repeat` and `partial_fixpoint`. The claim about each of them is about the calls that do end. -/
 

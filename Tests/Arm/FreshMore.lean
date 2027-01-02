@@ -1,11 +1,11 @@
 import Tests.Fresh
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The rest of the functions from `Tests/Fresh.lean`, as machine code for Arm: the ones that take longest. -/
 
 namespace Tests.Fresh
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def plus for arm
 compile_def chained for arm

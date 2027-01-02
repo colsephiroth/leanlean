@@ -1,5 +1,5 @@
 import Tests.Whole
-import LeanLean.Programs.Pool.Whole
+import LeaNaeL.Programs.Pool.Whole
 
 /-! Functions from `Tests/Whole.lean` that keep `Int`s in lists, structures and arrays, or come from natural numbers, as x86-64 machine code. -/
 

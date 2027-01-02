@@ -42,11 +42,11 @@ structure Permission (c : Erased (Piece bits)) : Type where
 
 abbrev Owns (p : Ptr α bits) (x : Erased α) : Type := Permission (.mk (p.holds x.out))
 
-@[extern "leanlean_read"]
+@[extern "leanael_read"]
 def Ptr.readIn (p : Ptr α bits) (x : Erased α) {c : Erased (Piece bits)} (_own : @& Permission c)
     (_h : (p.holds x.out).PartOf c.out) : α := x.out
 
-@[extern "leanlean_write"]
+@[extern "leanael_write"]
 def Ptr.write (p : Ptr α bits) {x : Erased α} (_own : Owns p x) (y : α) : Owns p (.mk y) := ⟨⟩
 ```
 

@@ -1,12 +1,12 @@
-import LeanLean.Runtime.Core.Same
-import LeanLean.Lint.Named
-import LeanLean.Lint.PanicMath
-import LeanLean.Lint.PanicFits
+import LeaNaeL.Runtime.Core.Same
+import LeaNaeL.Lint.Named
+import LeaNaeL.Lint.PanicMath
+import LeaNaeL.Lint.PanicFits
 
 /-! Functions that look at arrays, bytes and strings, in ordinary Lean. What their machine code does is in `X86/Rows.lean` and `Arm/Rows.lean`, and `Layouts.lean` has it for a made-up layout too. -/
 
 namespace Tests.Rows
-open LeanLean
+open LeaNaeL
 
 /-! ## Arrays -/
 

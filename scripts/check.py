@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check what's in this folder. There are four kinds, and each one only does what belongs to it.
 
-    python3 -I scripts/check.py build            the library in `LeanLean`, and con-leche goes over its proofs
+    python3 -I scripts/check.py build            the library in `LeaNaeL`, and con-leche goes over its proofs
     python3 -I scripts/check.py test             everything else in Lean and its proofs, and the compiled functions and our descriptions next to real chips and a real Linux. The library comes first, if it isn't built yet
     python3 -I scripts/check.py test FILE...     only these tests, like Tests/X86/Rows.lean, with the functions in them on the chips. It doesn't say anything about the rest, and con-leche doesn't look at them
     python3 -I scripts/check.py demo             Game of Life: its proofs, and whether the program still writes what's in Demo/film.txt.gz
@@ -31,7 +31,7 @@ import before
 KEPT, NOW, LOGS = (os.path.join(ROOT, ".lake", p) for p in ("build/kept.txt", "check/now.txt", "check"))
 # What a step comes back with when this computer can't do it. That says nothing about the code.
 CANT = 77
-LIBRARY = "ConLeche Lint Machine Core Alloc Compiler Programs LeanLean".split()
+LIBRARY = "ConLeche Lint Machine Core Alloc Compiler Programs LeaNaeL".split()
 KINDS, PARTS = ("build", "test", "demo", "programs"), ("files", "proofs", "rest")
 
 
@@ -172,10 +172,10 @@ class Check:
             for name, (command, needs) in commands.items(): self.start(name, command, needs)
 
     def demo(self):
-        if self.part("files"): self.lake("demo files", ["Demo", "leanlean"])
+        if self.part("files"): self.lake("demo files", ["Demo", "leanael"])
         if self.part("proofs"): self.lake("demo proofs", ["DemoChecks"])
         if self.part("rest"):
-            self.start("demo film", "lake exe leanlean Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c Demo/film.txt.gz | cmp - .lake/check/film.txt",
+            self.start("demo film", "lake exe leanael Demo/Program.lean --out .lake/check/life && .lake/check/life > .lake/check/film.txt && gunzip -c Demo/film.txt.gz | cmp - .lake/check/film.txt",
                        same=lambda: [before.sources("App.Main", "Demo.Program"), before.sum_of("Demo/film.txt.gz"), before.computer()])
 
     def programs(self):

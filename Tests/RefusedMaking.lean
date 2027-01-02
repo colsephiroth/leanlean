@@ -1,11 +1,11 @@
 import Tests.X86.Making
 import Tests.X86.Values
-import LeanLean.Programs.X86.Native
+import LeaNaeL.Programs.X86.Native
 
 /-! Functions that make values and that the compiler says no to so far, and what it tells you then. -/
 
 namespace Tests.Making
-open LeanLean Compile LeanLean.X86 Tests.Values
+open LeaNaeL Compile LeaNaeL.X86 Tests.Values
 
 /-! ## What comes in -/
 

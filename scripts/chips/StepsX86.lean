@@ -1,4 +1,4 @@
-import LeanLean.Compiler.X86.Spelled
+import LeaNaeL.Compiler.X86.Spelled
 import Tests.Random
 import chips.WrongX86
 
@@ -7,8 +7,8 @@ are wrong on purpose, and for each of them there's a case where it shows. One ca
 
 Nothing here knows the compiler, so these cases only have to run again when the description of the chip changes, or how it gets compared. The compiled functions are in `CasesX86.lean`. -/
 
-open LeanLean X86 Tests
-open LeanLean.X86.Spelled (spelled)
+open LeaNaeL X86 Tests
+open LeaNaeL.X86.Spelled (spelled)
 
 -- This only tries things out, so a wrong default could only make a test fail.
 set_option linter.panic false

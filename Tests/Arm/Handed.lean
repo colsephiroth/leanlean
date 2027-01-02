@@ -1,11 +1,11 @@
 import Tests.Handed
-import LeanLean.Compiler.Making
-import LeanLean.Programs.Pool.Arm
+import LeaNaeL.Compiler.Making
+import LeaNaeL.Programs.Pool.Arm
 
 /-! The functions from `Tests/Handed.lean`, as machine code for Arm. -/
 
 namespace Tests.Handed
-open LeanLean LeanLean.Arm
+open LeaNaeL LeaNaeL.Arm
 
 compile_def twice for arm
 compile_def andThen for arm
