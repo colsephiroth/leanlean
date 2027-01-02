@@ -149,7 +149,9 @@ def fates (arm : Bool) : MetaM (List (Name × Compiled × Fate)) := do
     todo := more.flatMap fun f =>
       let main := mainOf env f
       (((parts.getState env).find? f).map (·.others.toList)).getD [] ++ if env.contains (main ++ `making ++ `block) then news.filterMap fun (of, new) => if of == main then some new else none else []
-  let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f then some f else none
+  -- The compiler can try a long function in parts, and then find a way with other parts or with none. So a part that nobody calls is left over from that, and it's in no program.
+  let leftOver (f : Name) : Bool := (addedTo? env f fun part => "making_part_".isPrefixOf part.toString).isSome
+  let alone := fates.filterMap fun (f, _, fate) => if fate matches .inside && !seen.contains f && !leftOver f then some f else none
   unless alone.isEmpty do
     throwError "These have code for {if arm then "Arm" else "x86-64"}, and it never runs. No test calls them, and they aren't inside of a function that gets called: {alone}. Test them, or say in `Tests/Claims.lean` why not."
   return fates.map fun (f, more) => (whole f, more)
