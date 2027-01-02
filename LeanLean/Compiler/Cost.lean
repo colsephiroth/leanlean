@@ -312,8 +312,28 @@ def ifC (cs : List (Name × Nat)) : String :=
 def howSure (cs : List (Name × Nat)) : String :=
   if cs.isEmpty then "That's proved" else s!"That's proved {ifC cs}. {if cs.length = 1 then "It's C, and that number is" else "They're C, and those numbers are"} somebody's word, so nobody has proved {if cs.length = 1 then "it" else "them"}"
 
+/-- What rests on no unfinished proof, as far as somebody has looked. What one function needs, the next one often needs too, and nobody has to look through it twice. -/
+initialize finished : EnvExtension NameSet ← registerEnvExtension (pure {})
+
 /-- Did somebody leave a proof in `f` unfinished? Then nothing about its code is proved either. -/
-def unfinished (f : Name) : MetaM Bool := return (← collectAxioms f).contains ``sorryAx
+partial def unfinished (f : Name) : MetaM Bool := do
+  let env := (← getEnv).setExporting false
+  let rec go (seen : NameSet) : List Name → MetaM (Option NameSet)
+    | [] => return some seen
+    | c :: rest => do
+      if seen.contains c then return ← go seen rest
+      let seen := seen.insert c
+      -- Lean knows already what something from another file rests on.
+      if (env.getModuleIdxFor? c).isSome then
+        if (← collectAxioms c).contains ``sorryAx then return none
+        return ← go seen rest
+      if c == ``sorryAx then return none
+      match env.checked.get.find? c with
+      | some i => go seen (i.type.getUsedConstants.toList ++ (i.value? (allowOpaque := true)).elim [] (·.getUsedConstants.toList) ++ (if let .inductInfo i := i then i.ctors else []) ++ rest)
+      | none => go seen rest
+  let some seen ← go (finished.getState env) [f] | return true
+  modifyEnv (finished.setState · seen)
+  return false
 
 /-- Say it when somebody hovers over this piece of the command, below what they'd see there anyway. -/
 def sayOnHover (at_ : Syntax) (f : Name) (words : String) : MetaM Unit := do
@@ -332,8 +352,9 @@ def withCost (c : Computer) (at_ : Syntax) (f : Name) (version : Name := .anonym
   let words := said.words
   let cs ← trustedC (of `compiled)
   let names := s!"`{f}`"
-  let sure := if ← unfinished f then s!"That isn't proved, because somebody left a proof in {names} unfinished" else howSure cs
-  let proved := if ← unfinished f then "not proved, because of an unfinished proof" else s!"proved{if cs.isEmpty then "" else " " ++ ifC cs}"
+  let isOpen ← unfinished f
+  let sure := if isOpen then s!"That isn't proved, because somebody left a proof in {names} unfinished" else howSure cs
+  let proved := if isOpen then "not proved, because of an unfinished proof" else s!"proved{if cs.isEmpty then "" else " " ++ ifC cs}"
   for part in [`code, `compiled] do
     let doc := (← findDocString? (← getEnv) (of part)).getD ""
     addDocStringCore (of part) s!"{doc}\n\nIt costs {words}. {sure}. The proof is `{(of `cost_holds).toString}`."

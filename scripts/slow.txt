@@ -31,6 +31,7 @@ Tests.Arm.MutualMore
 Tests.Arm.NewExprs
 Tests.Arm.OtherCounts
 Tests.Arm.Partly
+Tests.Arm.Parts
 Tests.Arm.Places
 Tests.Arm.Proofs
 Tests.Arm.Refs
@@ -46,7 +47,7 @@ Tests.Arm.WithIOLoops
 Tests.Layouts
 Tests.Panic
 Tests.PanicClaims
-Tests.RefusedMaking
+Tests.Parts
 Tests.Trusts
 Tests.X86.Acting
 Tests.X86.ActingInside
@@ -79,6 +80,7 @@ Tests.X86.MutualMore
 Tests.X86.NewExprs
 Tests.X86.OtherCounts
 Tests.X86.Partly
+Tests.X86.Parts
 Tests.X86.Places
 Tests.X86.Proofs
 Tests.X86.Settings
