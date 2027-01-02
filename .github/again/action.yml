@@ -37,7 +37,7 @@ runs:
     - name: Check every proof
       shell: bash
       run: .github/again/check.sh ${{ inputs.demo == 'yes' && 'demo' || '' }}
-    # Pull requests and the site start from the newest thing in the cache. An older check can end after a newer one, and then what it built stays out of there.
+    # Pull requests start from the newest thing in the cache. An older check can end after a newer one, and then what it built stays out of there.
     - name: Look for the last version of main that has passed by now
       id: now
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

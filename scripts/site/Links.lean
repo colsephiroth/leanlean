@@ -1,6 +1,6 @@
 import LeanLean.Compiler.Listing
 
-/-! What uses what in LeanLean, read out of the compiled library. `site/make.py` runs it for the map on the site, once `lake build` is done:
+/-! What uses what in LeanLean, read out of the compiled library. `data.py` runs it for the map on the website, once `lake build` is done:
 
     lake env lean --run scripts/site/Links.lean MODULE... > links.json
 
