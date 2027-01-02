@@ -1,6 +1,6 @@
 # What you have to trust
 
-A proof is always about a description. This is the whole list of what no proof here covers, with what we do to test each of them. The [map](https://leanlean.fillinger.xyz/#map) shows what rests on each one.
+A proof is always about a description. This is the whole list of what no proof here covers, with what we do to test each of them.
 
 1. **Lean's logic and con-leche.** The build stops if any proof rests on more than Lean's own three axioms. It ends with [con-leche](https://github.com/leanprover/con-leche), a proof checker from the people who make Lean, and only its yes counts. Lean's own checker looks at each proof too, while Lean builds the file, so a wrong one shows at its line. But a file can switch that off, and then only con-leche looks at it.
    - **What's proved about con-leche:** if it says yes to a file and to every file under it, then for each of those files there's a world of sets in which every theorem in it is true. So none of them proves `False`. That's [`main_modular`](https://github.com/leanprover/con-leche/blob/61dd3abd7ed891256ca75f5033a3653f2f3d0179/ConLeche/MainTheorem.lean#L119), and it needs a yes to every file of Lean's own library too, so the build asks for those as well.

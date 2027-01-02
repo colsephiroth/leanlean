@@ -203,12 +203,12 @@ It asks Lake if everything has passed there for exactly these files. If not, the
 
 ### The website
 
-[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page and the words on it. It gets two things from here:
+[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page in it. It gets two things from here:
 
 - **What the build says:** the pieces of Game of Life and its proof, the links between them, and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
 - **[The board](board/README.md):** straight from `main`.
 
-So a pull request here doesn't have to fit the page. If a piece of Game of Life gets another name, the words for it come after the merge, over there. Until somebody has written them, that page stays as it was.
+So a pull request here doesn't have to fit the page. If the page has to change too, that comes after the merge, over there.
 
 `data.py` has a number for the form of its file. If you change what's in there, give it the next number. Then the website says that it can't read the new form yet, and never shows something wrong.
 
