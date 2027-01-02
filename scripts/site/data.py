@@ -5,7 +5,7 @@
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`. It doesn't do that right now, and says why
 
 `put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
-The commit may be another one, like after a merge, as long as the files are the same. The branch always has just one commit, and only somebody who may write to it can use this.
+The commit may be another one, like after a merge, as long as the files are the same. It has to be on main, and doesn't have to be the newest one there. The branch always has just one commit, and only somebody who may write to it can use this.
 
 What's in the file:
 - `form`: the number of this form, below. Whoever changes what's in here gives it the next number, and the site says that it can't read it until somebody has taught it the new one.
@@ -64,19 +64,23 @@ def put():
     git("fetch", "-q", "origin", "main")
     who = [x for k in ("user.name", "user.email") for x in ("-c", f"{k}={git('config', k)}")]
     commit = git("rev-parse", "HEAD")
-    if commit != git("rev-parse", "FETCH_HEAD"): sys.exit("This isn't the newest main, so the site gets nothing.")
+    before = lambda a, b: subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=ROOT, capture_output=True).returncode == 0
+    if not before(commit, "FETCH_HEAD"): sys.exit("This version isn't on main, so the site gets nothing.")
+    # Main can have moved on since the build began, and that's fine. Only what the site has already may not be newer than this.
+    there = git("ls-remote", "origin", "refs/heads/site-data").partition("\t")[0]
+    if there:
+        git("fetch", "-q", "origin", there)
+        has = git("log", "-1", "--format=%s", there).split()[-1]
+        if has != commit and before(commit, has): sys.exit(f"The site has a newer version already, {has[:7]}, so it keeps that.")
     if git("status", "--porcelain"): sys.exit("There are changes here that aren't on main, so the site gets nothing.")
     for what in [], ["DemoChecks"]:
         # With --no-build, Lake only looks if that has passed for the files as they are now, and builds nothing. The demo has its own question because the normal build leaves it out, and the site says that its proofs were checked.
         if subprocess.run(["lake", "build", "--no-build", *what], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for main as it is now, so the site gets nothing. Start this in the folder where the full check passed, or run `python3 -I scripts/check.py full` here first.")
+            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for the files as they are now, so the site gets nothing. Start this in the folder where the full check passed, or run `python3 -I scripts/check.py full` here first.")
     with tempfile.TemporaryDirectory() as folder:
         write(os.path.join(folder, "leanlean.json.xz"))
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"): sys.exit("Something changed here in the meantime, so the site gets nothing.")
-        git("fetch", "-q", "origin", "main")
-        if commit != git("rev-parse", "FETCH_HEAD"): sys.exit("Main has moved on in the meantime, so the site gets nothing. Get the newest main and start this again.")
-        # The branch always has just one commit. If somebody writes to it right now, this stops.
-        there = git("ls-remote", "origin", "refs/heads/site-data").partition("\t")[0]
+        # The branch always has just one commit. If somebody has written to it in the meantime, this stops.
         git("init", "-q", "-b", "site-data", at=folder)
         git("add", "-A", at=folder)
         git(*who, "commit", "-q", "-m", f"What the site shows about {commit}", at=folder)
