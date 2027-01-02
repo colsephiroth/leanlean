@@ -202,11 +202,11 @@ python3 -I scripts/check.py demo
 python3 -I scripts/site/data.py put
 ```
 
-It asks Lake if `build`, `test` and the proofs of `demo` have passed there for exactly these files. If not, the website gets nothing. [The website's README](https://github.com/colsephiroth/leanlean-site#how-it-gets-online) says how it goes online after that. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
+It asks Lake if `build`, `test` and the proofs of `demo` have passed there for exactly these files. If not, the website gets nothing. [The website's README](https://github.com/LeaNaeL/site#how-it-gets-online) says how it goes online after that. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more.
 
 ### The website
 
-[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page in it. It gets two things from here:
+[leanael.org](https://leanael.org) has a repository of its own, [LeaNaeL/site](https://github.com/LeaNaeL/site), with the page in it. It gets two things from here:
 
 - **What the build says:** the pieces of Game of Life and its proof, the links between them, and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
 - **[The board](board/README.md):** straight from `main`.

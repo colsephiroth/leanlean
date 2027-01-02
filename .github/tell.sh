@@ -24,7 +24,7 @@ if [ "$PASSED" = true ]; then
 fi
 failed=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | IN(env.JOBS | split(", ")[])) | select(.status == "completed" and .conclusion != "success") | "`\(.name)`"] | join(", ")') || failed=
 means=$MEANS
-if [ -z "$means" ]; then means="Until this is fixed, the newest main may have something in it that doesn't hold. leanlean.fillinger.xyz shows only proofs from the last version that passed."; fi
+if [ -z "$means" ]; then means="Until this is fixed, the newest main may have something in it that doesn't hold. leanael.org shows only proofs from the last version that passed."; fi
 body="${failed:-The check} didn't pass on main, as of $GITHUB_SHA. $RUN says why.
 
 $means This closes by itself once it passes again."

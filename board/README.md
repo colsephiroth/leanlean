@@ -1,6 +1,6 @@
 # The board
 
-What's still to build, and what's built. It's on the first page of [the website](https://leanlean.fillinger.xyz), which gets these files from `main` and shows them as they are. So nothing here has to wait for the website, and a change here is on the page the next time that somebody puts it online.
+What's still to build, and what's built. It's on the first page of [the website](https://leanael.org), which gets these files from `main` and shows them as they are. So nothing here has to wait for the website, and a change here is on the page the next time that somebody puts it online.
 
 - **`road.json`:** the notes on the board: what has to be built before Lean itself compiles, and what each of those needs first.
 - **A file for each note:** a longer text, for somebody who wants to build it.
@@ -40,7 +40,7 @@ The scripts for it aren't in the repository yet. Words in `road.json` ask for a 
 
 ## What got built
 
-[leanlean.fillinger.xyz/#since](https://leanlean.fillinger.xyz/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The website makes it from `since.json`. What's still to build comes from the board, so nobody writes it down twice.
+[leanael.org/#since](https://leanael.org/#since) shows the way that's behind us, with a note for each piece on the day when it went into main, and a curve of how much of Lean compiled. The website makes it from `since.json`. What's still to build comes from the board, so nobody writes it down twice.
 
 **A piece** in `since.json` is something new that the compiler can do, or that it can't do without, on the way to Lean itself. A mistake that got fixed isn't one, and neither is anything that Lean itself doesn't need. Each one has:
 
