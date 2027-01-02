@@ -199,11 +199,11 @@ python3 -I scripts/check.py demo
 python3 -I scripts/site/data.py put
 ```
 
-It asks Lake if `build`, `test` and the proofs of `demo` have passed there for exactly these files. If not, the website gets nothing. It also says if words next to a proof [don't fit any more](explorer/README.md#what-gets-checked-and-what-doesnt). No merge waits for that, so put them right in the next pull request. When several merges come close together, once after the last one is enough.
+It asks Lake if `build`, `test` and the proofs of `demo` have passed there for exactly these files. If not, the website gets nothing. When several merges come close together, once after the last one is enough. And if `main` has moved on while the check ran, leave out the first line: a version that passed can go even if it isn't the newest one any more. Right now it stops and says why: the website has to learn to read the steps and the words next to the proofs by itself first.
 
 ### The website
 
-[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page, the map, and the words on the map. It gets two things from here, and needs no Lean:
+[leanlean.fillinger.xyz](https://leanlean.fillinger.xyz) has a repository of its own, [leanlean-site](https://github.com/colsephiroth/leanlean-site), with the page, the map, and the words on the map. It gets two things from here:
 
 - **What the build says:** the proofs, the links between them, the machine code and the files, as one file on the branch `site-data`. `scripts/site/data.py` writes it, and says what's in it.
 - **[The board](board/README.md):** straight from `main`.

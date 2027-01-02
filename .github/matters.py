@@ -8,7 +8,6 @@ import os, sys
 changed = [f for f in sys.stdin.buffer.read().split(b"\0") if f]
 def safe(f):
     if f.startswith(b"board/") or f in (b"CONTRIBUTING.md", b".github/pull_request_template.md", b".github/board.py", b".github/board_try.py", b".github/workflows/board.yml"): return True   # the pieces to build, and who has them
-    if f.startswith(b"explorer/") or f in (b"explorer.json", b"explained.txt"): return True   # a package of its own. Checks.lean leaves it out, and it has no proofs
     if f.lower().endswith(b".lean"): return False   # the build wants to know every Lean file, wherever it is
     return f.startswith((b"log/", b".memory-graph/", b"Snippets/", b"Corpus/")) or f in (b"LICENSE", b"README.md", b"TRUST.md", b"scripts/README.md", b"scripts/site/data.py", b"Demo/life.gif", b".github/workflows/snippets.yml", b".github/workflows/corpus.yml", b"scripts/corpus/corpus.py", b"scripts/corpus/corpus.c")
 other = [f for f in changed if not safe(f)]
