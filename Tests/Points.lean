@@ -152,6 +152,8 @@ def sizeInBits (n : Nat) : Nat := if n = 0 then 0 else n.log2 + 1
 def inWords (x : Float) : String := s!"It's {x} degrees"
 def Place.said (p : Place) : String := s!"({p.x}, {p.y})"
 def eachDown (xs : List Float) : List Float := xs.map Float.floor
+/-- No `Float` in this one, but the sine needs such a step. Lean writes out a shift by a number of a few hundred one step at a time if it gets the chance, and then it says that this goes too deep. -/
+def farUp (n : Nat) : Nat := n <<< 192
 /-- These need a pool, because the sum behind them takes numbers with more than 64 bits. -/
 def sine (x : Float) : Float := x.sin
 def cosine (x : Float) : Float := x.cos

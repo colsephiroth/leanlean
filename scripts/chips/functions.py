@@ -588,7 +588,7 @@ C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "above other others turned tur
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
     *(n for n in ON_NUMBERS if (n.startswith(("Float.", "Points.", "Point.")) or n.endswith(".toFloat")) and n not in ONLY_BITS | C_ON_BOTH),
-    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths", "lowWords", "loud", "countdown")),
+    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths", "lowWords", "loud", "countdown", "farUp")),
     "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
@@ -2429,6 +2429,7 @@ MAKES = {
     "eachDown": ([FLOATS], FLOATS, lambda xs: [its_bits(rounded_to(math.floor)(point(x))) for x in xs], lambda xs: (CONS + BOX) * (len(xs) + 1), None),
     "sine": (["bare float"], "float", lambda x: its_bits(turned(point(x), 0)), lambda x: WAVE_ROOM, None),
     "cosine": (["bare float"], "float", lambda x: its_bits(turned(point(x), 1)), lambda x: WAVE_ROOM, None),
+    "farUp": (["nat"], "nat", lambda n: n << 192, lambda n: 6 * number_room(LIMIT, 8) + number_room(LIMIT, words_of(n) + 5), None),
     "loud": (["bare word"], "text", lambda n: f"no. {n}!", lambda n: 4 * NUMBER_TEXT + 4 * text_room(60), None),
     "countdown": (["nat"], TEXTS, lambda n: [t for i in reversed(range(n)) for t in (f"no. {i}", f"no. {i}!")], lambda n: (n + 1) * (8 * NUMBER_TEXT + 8 * text_room(60) + 4 * CONS), None),
     "weighed": (["bare word", "bare word", "bare float"], FLOATS, lambda n, k, x: [its_bits(float(n * k % 2**64) * point(x))], lambda n, k, x: CONS + BOX, None),

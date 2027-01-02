@@ -163,8 +163,11 @@ def sameProof (c : Name) : MetaM Expr := do
 
 /-- Does this function have code that works in a pool? -/
 def makesValues (env : Environment) (c : Name) : Bool := (lows.getState env).any (·.what.getLambdaBody.getAppFn.isConstOf c)
+/-- Does this function need a pool? It does if it has code that works in one, or if it calls something that only has such code. -/
+def needsMemory (env : Environment) (f : Name) : Bool :=
+  makesValues env f || (env.find? f).any fun info => info.value?.any (·.getUsedConstants.any fun c => c != f && makesValues env c)
 /-- Does the stand-in for this function need a pool? That's clear once it's compiled. -/
-def standsInMemory (env : Environment) (c : Name) : Bool := (inLean? env c).any (makesValues env)
+def standsInMemory (env : Environment) (c : Name) : Bool := (inLean? env c).any (needsMemory env)
 
 /-- Somebody who has something, at this point of the function. -/
 inductive Has where
@@ -8670,8 +8673,7 @@ def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Arra
     return ← compile backend f trusting
   tryCatchRuntimeEx (compile backend f trusting) fun e => do
     -- It may also get only small numbers, and call something that works with larger ones.
-    let env ← getEnv
-    let larger := (env.find? name).any fun info => info.value?.any (·.getUsedConstants.any fun c => c != name && makesValues env c)
+    let larger := needsMemory (← getEnv) name
     unless !e.isInterrupt && (larger || (← hasNat name)) do throw e
     before.restore
     try compileMaking backend f (may := may) catch e' => before.restore; throw (if larger then e' else e)

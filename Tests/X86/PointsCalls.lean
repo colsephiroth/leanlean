@@ -20,6 +20,7 @@ compile_def downTo trusting Float.floor
 compile_def Making.inWords trusting Float.toString
 compile_def Making.Place.said trusting Float.toString
 compile_def Making.eachDown trusting Float.floor
+compile_def Making.farUp
 compile_def Making.sine trusting Float.sin
 compile_def Making.cosine trusting Float.cos
 
