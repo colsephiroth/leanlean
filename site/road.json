@@ -399,7 +399,7 @@
  ],
  "later": {
   "name": "For later",
-  "says": "Lean itself compiles without these. Most of them are about making the code faster, and two are for building things like a web server or a browser.",
+  "says": "Lean itself compiles without these. Half of them are about making the code faster. Two are for building things like a web server or a browser, and with two of them, nobody has to trust whoever made a program.",
   "pieces": [
    {
     "id": "counts",
@@ -511,6 +511,30 @@
     "found": "Lean 4.37 has an HTTP server already, written in Lean. So that one gets compiled, and not written again. What's missing under it is the network, tasks and timers. A thing goes in Extras when one of our own programs uses it.",
     "code": "-- a sketch, it isn't there yet\ntheorem read_write (p : Page)\n    (_ : p.CanBeWritten) :\n    read (write p) = p",
     "math": "read(write(p)) = p, for every page p that can be written as HTML"
+   },
+   {
+    "id": "package",
+    "name": "Programs with their proof",
+    "full": "A program or library that brings its own proof",
+    "size": "medium",
+    "what": "Somebody sends you a finished program, or a library. With it comes what it does, and the proof of that. Your own computer checks both, and runs nothing that they wrote. Then it doesn't matter who made it, or with which compiler.",
+    "found": "A signature says who made a file, and a proof says what the file does. Our command for making programs does most of this already, on its way from a Lean file to the program. But it can't save the proof, or start from one that somebody else saved.",
+    "code": "-- what's in the package of a program\n-- that prints a gcd\ntheorem main_prints :\n    Prints main.file \"21\\n\"\n\ntheorem main.file.eq_packed :\n    main.file = main.file.packed",
+    "math": "Prints(main.file, \"21\\n\")\n\nmain.file = main.file.packed, and those are its 759 bytes, written out"
+   },
+   {
+    "id": "own-claim",
+    "name": "A proof about the compiler",
+    "full": "A proof about the compiler: nothing wrong comes out",
+    "needs": [
+     "package",
+     "STOP:lean"
+    ],
+    "size": "large",
+    "what": "Today, the compiler makes a new proof for each function. This is one proof about the compiler itself: for every Lean program, whatever comes out does what the program says. The compiler may still say no to a program.",
+    "found": "Not every step of the compiler has to be proved right for that, only that nothing gets out before con-leche has accepted its proof. Lean can't prove that its own rules never go wrong, so the claim is about what's true in a world of sets, and that such a world exists stays something to trust.",
+    "code": "-- a sketch, it isn't there yet\ntheorem never_wrong {V : Type}\n    [SetTheory V] (p : Program)\n    (b : List Byte)\n    (_ : compile p = some b) :\n    TrueIn V (claim p b)",
+    "math": "for every world of sets V, every program p and all bytes b: if compile(p) = b, then claim(p, b) is true in V\n\nclaim(p, b) = running b does what p says"
    }
   ]
  }
