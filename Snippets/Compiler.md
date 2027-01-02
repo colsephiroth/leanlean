@@ -446,9 +446,20 @@ def percent (part all : UInt64) : UInt8 := (part.toFloat / all.toFloat * 100 + 0
 ```
 
 - **Math:** ⌊100 · part / all + ½⌋, rounded in each step, and 255 if that's too large for a byte
-- **English:** a `Float` only has room for 53 bits, so `toFloat` rounds a large number. `toUInt8` leaves out what's behind the point, and the answer for `0 / 0` is 0. `toFloat` works for a `Nat` below 2⁶⁴ too, wherever the compiler sees that it's that small.
+- **English:** a `Float` only has room for 53 bits, so `toFloat` rounds a large number. `toUInt8` leaves out what's behind the point, and the answer for `0 / 0` is 0. `toFloat` works for a `Nat` too. If it's in a register, that's the same code.
 
 The chip has an instruction for `toFloat`, but it takes the 64 bits as a number that can be below 0. So for one of 2⁶³ or more, our code puts the bits together itself. In the other direction it never needs that kind of instruction, because the whole number stands in the bits already, just shifted.
+
+A `Nat` or an `Int` can also be far too large for a register. Then our code takes its first 64 digits, and notes if there's a 1 anywhere behind those. That's all it takes to round it the way Lean does:
+
+```lean
+def average (ns : List Nat) : Float := (ns.foldl (· + ·) 0).toFloat / ns.length.toFloat
+
+theorem whole_way (n : Nat) : Float.ofNat n = whole n
+```
+
+- **Math:** whole(n) = the `Float` that's closest to n, for every n ∈ ℕ. If two are just as close, it's the one that ends in an even digit. From 2¹⁰²⁴ − 2⁹⁷⁰ on, it's ∞.
+- **English:** `whole` is our own function, and this says that it gives exactly what Lean's gives. So `average` compiles for a list of any numbers. `Float.ofScientific m below e` is m · 10ᵉ or m / 10ᵉ, and that's what Lean does with `1.5e300` in a file. It goes the same way, after multiplying or dividing by the power of ten, and it's the closest `Float` too.
 
 `floor`, `ceil`, `round`, `sin`, `cos` and `toString` are C in Lean too. Lean says nothing about what comes out of them, so nobody can prove it, and the claim [names the C that it trusts](#calling-c):
 
