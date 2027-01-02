@@ -105,8 +105,9 @@ def someBits : IO UInt64 := do
 /-- The same down to the last bit. For numbers that aren't one, Lean has only one pattern. -/
 def alike (x y : Float) : Bool := x.toBits == y.toBits
 
-/-- The same, or the next one to it. Lean asks the C library of the computer for a sine or a logarithm, and that one may be off by one in the last bit. -/
-def close (x y : Float) : Bool := alike x y || x.toBits + 1 == y.toBits || y.toBits + 1 == x.toBits
+/-- The same, or at most `by` numbers away from it. Lean asks the C library of the computer for a sine or a logarithm, and that one is sometimes off by one in the last bit. For `log10`, it's two on most Linux computers.
+Ours has to be right down to the last bit, and `scripts/chips/functions.py` checks that. -/
+def close (x y : Float) (by_ : UInt64 := 1) : Bool := alike x y || x.toBits - y.toBits ≤ by_ || y.toBits - x.toBits ≤ by_
 
 /-- A number written out, with our code for each letter. Lean's own C for that isn't asked. -/
 def inLetters (x : Float) : String := Id.run do
@@ -168,12 +169,12 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "cosine" (close (cosine x) (cosineBefore x))
     for y in [x, z] do check "inTwos" (close (inTwos y) (inTwosBefore y))
     for y in [x, z] do check "inEs" (close (inEs y) (inEsBefore y))
-    for y in [x, z] do check "inTens" (close (inTens y) (inTensBefore y))
+    for y in [x, z] do check "inTens" (close (inTens y) (inTensBefore y) 2)
     for y in [x, z] do check "doubled" (close (doubled y) (doubledBefore y))
     for y in [x, z] do check "grown" (close (grown y) (grownBefore y))
     check "letterIn" (inLetters z == z.toString)
     check "letterIn" (inLetters x == x.toString)
   IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
-  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin, cos, exp, exp2, log, log2 and log10: the same, or the next number to it"
+  IO.println "floor, ceil, round and toString: the same as from Lean's own C, 20000 times. sin, cos, exp, exp2, log, log2 and log10: the same, or the next number to it. For log10, it can be one further"
 
 end Tests.Points

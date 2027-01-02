@@ -490,7 +490,7 @@ compile_def Making.inWords trusting Point.letterOf
 - **Math:** letterOf(x, k) is the k-th letter of toString(x), and toString(x) is those letters one after the other
 - **English:** whatever Lean's C gives, it's a string, so it has letters. That all of them together give the string again is proved, and only which letters they are is trusted.
 
-**`sin`, `exp` and `log` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real answer, and that goes for `cos`, `exp2`, `log2` and `log10` too. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 sine in 1,000. Lean doesn't say which of them it means, so the claim can't either.
+**`sin`, `exp` and `log` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real answer, and that goes for `cos`, `exp2`, `log2` and `log10` too. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 sine in 1,000, and for about 1 `log10` in 20. Lean doesn't say which of them it means, so the claim can't either.
 
 **What doesn't work yet:** `tan`, `x ^ y` and the other functions that Lean leaves to C, unless you bring some C for them. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
 

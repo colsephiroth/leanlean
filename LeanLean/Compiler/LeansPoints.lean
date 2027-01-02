@@ -10,8 +10,8 @@ Lean's own code asks the C library of the computer that it runs on. Our code can
 gives doesn't depend on any setting of the chip, and it's the same on x86-64 and on Arm.
 
 - **`floor`, `ceil` and `round`:** there's only one right answer, and every C library gives that.
-- **`sin`, `cos`, `exp`, `exp2`, `log`, `log2` and `log10`:** the right answer hardly ever fits in 64 bits. This gives the `Float` that's nearest to it. C libraries promise less, and they don't all agree: the one on most Linux computers gives the one next to it for about
-  1 number in 1,000. So `x.sin` in an ordinary Lean program can end in another last bit than it does here, and it can also do that from one computer to the next.
+- **`sin`, `cos`, `exp`, `exp2`, `log`, `log2` and `log10`:** the right answer hardly ever fits in 64 bits. This gives the `Float` that's nearest to it. C libraries promise less, and they don't all agree: for a sine, the one on most Linux
+  computers gives the one next to it for about 1 number in 1,000, and for `log10` about 1 in 20. So `x.sin` in an ordinary Lean program can end in another last bit than it does here, and it can also do that from one computer to the next.
 - **`toString`:** six digits after the point, like `%f` in C. The number gets written out exactly, up to 309 digits in front of the point, and only the last digit is rounded.
 
 To see what else is C in Lean and has nothing here, like `tan` and `x ^ y`, look at `notYetPoints` in `Read.lean`. Bring some C for them with `c_code`. -/
