@@ -8242,6 +8242,9 @@ partial def compileMaking (backend : Backend) (f : Ident) (counts : Name := ``le
   addDocStringCore (after ++ `compiled) (claimWords (← getEnv) trusts s!"the {backend.name} machine code of `{name}` always comes back with the same answer as `{name}`, or with 0 if there wasn't enough room. It's Safe, everybody else's values stay as they \
     were, and no cell gets lost, as `Makes` says.")
   Costs.withCost backend.toComputer f name other
+  -- From here on, everything there is to know about these is in their claims. To see if two calls are the same, Lean would look into both, and with a large number in there, that took half a minute for each call.
+  let old := (lows.getState before).size
+  for low in (lows.getState (← getEnv))[old:] do setIrreducibleAttribute low.name
 
 /-- A function can answer `Decidable p`: yes or no, with the proof. In a running program that's a `Bool`, as in Lean's own. So what gets compiled is `f.decided`, which gives that `Bool`, and its claim says that it's what `f` decides. For Arm it's `f.arm.decided`, so that two files can do this for two chips.
 
