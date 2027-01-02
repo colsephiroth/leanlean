@@ -12,7 +12,7 @@ name: Keep the board
 on:
   push:
     branches: [main]
-    paths: [site/road.json, site/road-count.json, board/**, .github/board.py, .github/workflows/board.yml]
+    paths: [board/**, .github/board.py, .github/workflows/board.yml]
   issue_comment:
     types: [created]
   schedule:

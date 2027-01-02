@@ -7,7 +7,7 @@ every check does it again until it passes, also when a later merge has nothing t
 because it gets there as soon as the proofs hold, and the program on the chip can fail after that.
 """
 import json, os, subprocess, urllib.request
-FILES = ["Demo", "DemoChecks.lean", "site/film.txt.gz", "site/life.json"]
+FILES = ["Demo", "DemoChecks.lean"]
 env = os.environ
 def git(*a): return subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout.split()
 

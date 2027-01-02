@@ -9,12 +9,12 @@
 #
 # If merges start it again one day: two checks of main can run at the same time then. When more merges than that come close together, only the newest one waits. It has all the others in it, so the newest main
 # always ends up checked. The job `turn` sees to that.
-# The site takes its proofs only from a version of main that passed, here or on a computer of our own (site/put.py). When main doesn't pass, the job `tell` opens an issue, and closes it once main passes again.
+# When main doesn't pass, the job `tell` opens an issue, and closes it once main passes again.
 #
 # For main, this always builds everything from nothing. While a file gets built, it can do anything on that computer, so main doesn't believe what a build says about its own proofs. The job `again` gets what was built,
 # goes over every proof on a new computer with a new Lean, and only then puts it into GitHub's cache. .github/again says more, and fool.yml tries to get past it. A pull request starts from the cache, so it builds and checks what it changes
 # and everything that uses it. Checks.lean says how it knows. That's quicker, and a file could trick it, but nothing on main counts on it. Without a cache, a pull request builds from nothing too.
-# The site reads the cache as well: what it says about proofs comes from the newest build in there. So only a build with every proof checked may ever go in, and only the job `again` puts one there.
+# Only a build with every proof checked may ever go in there, and only the job `again` puts one in.
 #
 # A pull request that can't make a difference to a proof or to the compiled code skips all of that. matters.py has a short list of what's safe to skip for, and anything that isn't on it gets everything.
 # The jobs still run then, and end after a few seconds. On main, only the demo is ever skipped, and only if no merge has changed it since
@@ -153,12 +153,9 @@ jobs:
         run: |
           lake build explorer Explorer
           lake exe explorer --project ..
-      - name: Build the demo, check every proof of it, and what the site says about it
+      - name: Build the demo, and check every proof of it
         if: steps.demo.outputs.changed == 'yes' && steps.look.outputs.skip != 'yes'
-        run: |
-          lake build ${{ github.event_name != 'pull_request' && 'Demo' || 'DemoChecks' }}
-          python3 -I site/make.py --demo
-          git diff --exit-code site/life.json
+        run: lake build ${{ github.event_name != 'pull_request' && 'Demo' || 'DemoChecks' }}
       - name: Build the program too, for the cache
         if: github.event_name != 'pull_request' && steps.look.outputs.skip != 'yes'
         run: lake build native
@@ -244,8 +241,8 @@ jobs:
           ./life > film.txt
           # 840 pictures, and each one begins at the top of the screen.
           test "$(grep -c $'\x1b\\[H' film.txt)" = 840
-          # The site plays back what the program wrote. If that has changed: gzip -9n < film.txt > site/film.txt.gz
-          gunzip -c site/film.txt.gz | cmp - film.txt
+          # The website plays back what the program wrote. If that has changed: gzip -9n < film.txt > Demo/film.txt.gz
+          gunzip -c Demo/film.txt.gz | cmp - film.txt
 
   # A merge doesn't wait for the checks, so nobody would have to look when main doesn't pass. An issue says so, and goes away by itself.
   tell:

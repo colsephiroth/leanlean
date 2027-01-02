@@ -8,7 +8,7 @@ The goal is to write any kind of software in Lean, and have all of it formally v
 
 Everything made with Claude Duet.
 
-![Game of Life: a pattern in the top left corner sends out gliders, one after the other](site/life.gif)
+![Game of Life: a pattern in the top left corner sends out gliders, one after the other](Demo/life.gif)
 
 *This is an ordinary Lean `main`, compiled to a file of about 20 kB, with a proof that every cell in every picture is the way the rules say. The video is drawn from what it printed.*
 
@@ -122,9 +122,8 @@ LeanLean is six libraries. Each one only uses the ones above it here, and the bu
 | [`Corpus`](Corpus/README.md) | ordinary Lean programs that other people wrote, to see how much compiles |
 | [`scripts`](scripts/README.md) | comparing all of this with real chips, with Linux and with browsers |
 | `Snippets` | the chapters of the design |
-| `board` | what's still to build, a text for each piece |
+| [`board`](board/README.md) | what's still to build, a text for each piece, and what's built |
 | [`explorer`](explorer/README.md) | makes a page for each function and claim, with its proof step by step |
-| [`site`](site/README.md) | the website and its [map](https://leanlean.fillinger.xyz/#map) |
 | `.memory-graph` | [what we learned](CONTRIBUTING.md#whats-known-already) on the way |
 
 `import LeanLean.Runtime` gets Core and Alloc together. Which of the two something belongs in goes by what it needs, and not by what it's about: going through an array is in Core, and making one is in Alloc. Three more libraries come once there's something to put in them:
