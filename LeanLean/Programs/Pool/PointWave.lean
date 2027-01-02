@@ -12,7 +12,6 @@ compile_def digitsFrom
 compile_def times
 compile_def angle
 compile_def fromOne
-compile_def shared
 compile_def series
 compile_def ofAngle
 compile_def withSign
@@ -21,12 +20,9 @@ compile_def closer
 compile_def howAt
 compile_def fromEnd
 compile_def atTurn
-compile_def without
 compile_def behindPoint
 compile_def turnsOf
 compile_def atTurns
 compile_def wave
-compile_def sin
-compile_def cos
 
 end LeanLean.Point

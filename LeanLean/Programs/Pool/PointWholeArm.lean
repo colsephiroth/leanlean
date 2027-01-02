@@ -7,11 +7,9 @@ The same functions as in `PointWhole.lean`, for the other chip. It's only some o
 
 namespace LeanLean.Point
 
-compile_def cutAt for arm
 compile_def ends for arm
 compile_def more for arm
 compile_def marked for arm
-compile_def less for arm
 compile_def placed for arm
 compile_def exponent for arm
 compile_def withExponent for arm

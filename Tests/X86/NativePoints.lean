@@ -142,11 +142,11 @@ def tryAll (check : String → Bool → IO Unit) : IO Unit := do
     check "down" (alike (down z) (downBefore z))
     check "up" (alike (up z) (upBefore z))
     check "nearest" (alike (nearest z) (nearestBefore z))
-  IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
     check "text" (Point.text z == z.toString)
     check "text" (Point.text x == x.toString)
     check "sin" (close (Point.sin x) x.sin)
     check "cos" (close (Point.cos x) x.cos)
+  IO.println "+ - * / √ < ≤ ==, whole numbers there and back, and longer functions on numbers with a decimal point, 33 in all: every bit is right, 20000 times"
   IO.println "floor, ceil and round: our code gives the same as Lean's own C, 20000 times. Our toString in Lean too, and sin and cos give the same, or the next number to it"
 
 end Tests.Points

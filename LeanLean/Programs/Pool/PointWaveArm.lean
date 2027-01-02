@@ -12,7 +12,6 @@ compile_def digitsFrom for arm
 compile_def times for arm
 compile_def angle for arm
 compile_def fromOne for arm
-compile_def shared for arm
 compile_def series for arm
 compile_def ofAngle for arm
 compile_def withSign for arm
@@ -21,12 +20,9 @@ compile_def closer for arm
 compile_def howAt for arm
 compile_def fromEnd for arm
 compile_def atTurn for arm
-compile_def without for arm
 compile_def behindPoint for arm
 compile_def turnsOf for arm
 compile_def atTurns for arm
 compile_def wave for arm
-compile_def sin for arm
-compile_def cos for arm
 
 end LeanLean.Point
