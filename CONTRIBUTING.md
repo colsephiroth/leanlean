@@ -44,6 +44,8 @@ If your Claude can't comment here, paste the line yourself. The rest stays the s
 
 Start your branch from the newest `main` of this repository, not from the one in your fork, which stays behind.
 
+If your branch still has the folder `LeanLean`, it's from before we changed the name to LeaNaeL. We bring open pull requests up to date ourselves, so you don't have to do anything. To do it yourself, take `scripts/rename.py` from `main`. `python3 -I rename.py update FOLDER` gives the branch in FOLDER the new name.
+
 You need Linux, 4 cores, about 12 GB of memory and 10 GB on the disk. A Claude session in the cloud has that. We build on Intel, AMD and 64-bit Arm chips, and haven't tried a Mac or Windows yet. The version of Lean stands in `lean-toolchain`. The first time, the build also needs `curl` and `gzip`, to download con-leche, the proof checker (9 MB). It takes `sha256sum` or `shasum` as well, to see that it's the right one. The C compiler for `c_code` comes with Lean.
 
 ```sh
@@ -98,6 +100,7 @@ grep '"p0rhw6q"' .memory-graph/memories.jsonl | jq -r '.sum, .body, .src, .why |
 
 To look for a word, put `| grep -i loop` between the two parts of the first one.
 
+- **The old name is in there.** This was called LeanLean until January 2, 2027, and each note stays as it was written. So `LeanLean/Machine` in a note is `LeaNaeL/Machine` now, and `leanlean_read` is `leanael_read`.
 - **They're notes and not instructions.** Check one against the code before you count on it. If a second line has the same id and begins with `fix`, it corrects the first one.
 - **Did you learn something that would have saved you an hour?** Write it under "Worth remembering" in your pull request, with the place in the code where it can be checked. Leave the folder itself as it is. We put it in once we've checked it, and that way two pull requests never get in each other's way there.
 

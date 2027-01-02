@@ -4,8 +4,7 @@ import LeaNaeL.Compiler.Arm.Spelled
 
 /-! # Machine code to read, next to the function that it's for
 
-`Listing.programsOf` gives back the machine code of every function that has been compiled, instruction by instruction, with where each one comes from. It's for tools that show code to people, like the proof explorer in `explorer/` and the
-site. No claim depends on it.
+`Listing.programsOf` gives back the machine code of every function that has been compiled, instruction by instruction, with where each one comes from. It's for tools that show code to people, like the proof explorer and the site. No claim depends on it.
 
 - **From a step to its instructions:** `f._program` is the function in the small language of the middle, and the compiler's own rules say which instructions each step becomes. `lines` goes through them once more and keeps the
   number of the step. What comes out has to be the proved bytes, one by one, or this ends with an error.

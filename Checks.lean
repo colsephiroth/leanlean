@@ -25,13 +25,12 @@ def here : IO ConLeche.Place := return { lean := (← IO.appDir) / ".." / "lib" 
 /-- Where Lean finds a file that something imports, and con-leche too: with Lean's own files first, and then with what we built. -/
 def ownFirst : IO System.SearchPath := return (← here).folders
 
-/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. The folder `explorer` right at the top stays out too. It's a package of its own that uses LeaNaeL from the
-outside, so nothing in here can use it, and no proof is in there. -/
+/-- Every Lean file in a folder and the folders in it, but not in the ones where Lake and Git keep their own things. -/
 partial def leanFiles (folder : FilePath) : IO (Array FilePath) := do
   let mut found := #[]
   for file in ← folder.readDir do
     if ← file.path.isDir then
-      unless [".lake", ".git"].contains file.fileName || file.path == ("." / "explorer" : FilePath) do found := found ++ (← leanFiles file.path)
+      unless [".lake", ".git"].contains file.fileName do found := found ++ (← leanFiles file.path)
     else if file.path.extension == some "lean" then
       found := found.push file.path
   return found
