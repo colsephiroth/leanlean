@@ -281,7 +281,7 @@
    "stop": "any",
    "step": 7,
    "size": "small",
-   "what": "`exp`, `log`, `tan`, `x ^ y` and a few more are C in Lean. `sin` and `floor` have some C here already, and the claim names it. These need the same."
+   "what": "`exp`, `log`, `tan`, `x ^ y` and a few more are C in Lean. `sin` and `floor` are written in Lean here, and the claim says that it goes by that. These need the same."
   },
   {
    "id": "floatarm",
@@ -290,7 +290,7 @@
    "stop": "any",
    "step": 7,
    "size": "medium",
-   "what": "On Arm, a function can look at the bits of a `Float`, and leave `sin` or `floor` to C. It can't add two of them yet, because our description of the chip doesn't say how it does that."
+   "what": "On Arm, a function can look at the bits of a `Float`, and work out a sine from whole numbers. It can't add two of them yet, because our description of the chip doesn't say how it does that."
   },
   {
    "id": "floathanded",

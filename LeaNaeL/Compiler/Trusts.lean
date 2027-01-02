@@ -281,6 +281,19 @@ def wide : Reader := fun _ p => do
   unless p == usizeIsWide do return none
   return some m!"{← quoted p}: a `USize` has 64 bits, as in every Lean program on a computer like this one. Lean's logic leaves open if it's 32 or 64, so nobody can prove it, and with 32 bits the claim would say nothing"
 
+/-- Does this say that a function which Lean leaves to C is the same as the one in Lean that stands for it? -/
+def standsIn? (p : Expr) : MetaM (Option (Name × Name)) := do
+  unless p.isForall do return none
+  let (``Eq, #[_, a, b]) := p.getForallBody.getAppFnArgs | return none
+  let (.const f _, .const g _) := (a.getAppFn, b.getAppFn) | return none
+  unless inLean? (← getEnv) f == some g && p == (← sameInLean f g) do return none
+  return some (f, g)
+
+/-- That can't be proved, because Lean says nothing about the first one. -/
+def standsIn : Reader := fun _ p => do
+  let some (f, g) ← standsIn? p | return none
+  return some m!"{← quoted p}: '{.ofConstName f}' is the same as '{.ofConstName g}'. Lean leaves the first one to C and says nothing about what comes out of it, so nobody can prove that. The second one is the same in Lean, and that's the code here"
+
 /-- The chip has its usual setting for numbers with a decimal point. Linux starts every program with it, and only a program that asks for another one has another one. -/
 def usualSetting : Reader := fun _ p => do
   let (``X86.RealChip.Points, #[real]) := p.getAppFnArgs | return none
@@ -306,7 +319,7 @@ def readers : List Reader := [
   pool, codeOfNew,
   references,
   ends,
-  wide, usualSetting,
+  wide, usualSetting, standsIn,
   enoughForPictures]
 
 /-! ## What's in front of a claim, and isn't a condition -/
@@ -493,7 +506,7 @@ def readClaim (computer : Computer) (compiled : Name) (f? : Option Name) : TermE
     if let some g ← cIn? c type then r := { r with codes := r.codes.push g }; continue
     if let some says ← readers.findSomeM? fun reader => reader c type then
       r := { r with known := r.known.push says }
-      if (less? type).isSome || type == usizeIsWide || type.isAppOf ``X86.RealChip.Points then could := could.push x
+      if (less? type).isSome || type == usizeIsWide || type.isAppOf ``X86.RealChip.Points || (← standsIn? type).isSome then could := could.push x
     else
       could := could.push x
       r := { r with unknown := r.unknown.push (← shown x) }

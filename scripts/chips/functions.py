@@ -260,7 +260,7 @@ ON_NUMBERS |= {"Named." + name: f for name, f in {
     "upOr": ([A, PLACES, A], lambda x, y, z: x << y if y < 64 else z), "downOr": ([A, PLACES, A], lambda x, y, z: x >> y if y < 64 else z),
     "downOrByte": ([BYTE] * 3, lambda x, y, z: x >> y if y < 8 else z),
     "divideOr": ([A] * 3, lambda x, y, z: div(x, y) if y else (z, z)), "takeAway": ([A] * 3, lambda a, b, c: a - b if b <= a else c),
-    "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
+    "atLeastZero": ([A] * 2, lambda a, b: max(a - b, 0)), "wellBelow": ([lambda: random.choice([random.randrange(3000), anything()])], lambda a: a - 1085 if a >= 1085 else a), "lastByte": ([A], lambda n: n % 256), "byteOr": ([FEW, BYTE], lambda n, c: n if n < 256 else c)}.items()}
 # The ones that use small functions from Lean's library. An answer like less, equal or greater is 0, 1 or 2.
 CLOSE = lambda: random.choice([0, 1, 9, 10, 2**63, 2**64 - 1, random.randrange(4), anything()])
 which = lambda x, y: (x > y) - (x < y) + 1
@@ -491,11 +491,6 @@ def turned(x, ahead):
     return (-total if quarters > 1 else total) / 2**300
 
 
-def letter_of(v, k):
-    s = in_words(v)
-    return ord(s[k]) if k < len(s) else 2**32 - 1
-
-
 def in_words(v):
     """A number as Lean writes it."""
     return "NaN" if point(v) != point(v) else f"{point(v):f}"
@@ -551,15 +546,13 @@ CROSSING = lambda: random.choice([P(), random.randrange(0x3fe << 52, 0x440 << 52
 # Angles, also close to a multiple of π / 2.
 TURN = lambda: random.choice([P(), its_bits(random.uniform(-10, 10)), its_bits(random.uniform(-1.1e6, 1.1e6)), its_bits(random.randrange(-3000, 3000) * math.pi / 2), random.randrange(0x3e0 << 52, 0x3ff << 52)])
 ON_NUMBERS |= on_points("Float.", {
-    "floor": ([CROSSING], rounded_to(math.floor)), "ceil": ([CROSSING], rounded_to(math.ceil)), "round": ([CROSSING], rounded_to(lambda x: int(abs(x)) + (abs(x) % 1 >= 0.5))), "sin": ([TURN], lambda x: turned(x, 0)), "cos": ([TURN], lambda x: turned(x, 1)),
     "add": ([P] * 2, lambda x, y: x + y), "sub": ([P] * 2, lambda x, y: x - y), "mul": ([P] * 2, lambda x, y: x * y), "div": ([P] * 2, over), "sqrt": ([P], root),
     "lt": ([P] * 2, lambda x, y: x < y), "le": ([P] * 2, lambda x, y: x <= y), "beq": ([P] * 2, lambda x, y: x == y), "ofNat": ([ANY_WHOLE], float),
     "minimum": ([P] * 2, one_of(smaller, True)), "maximum": ([P] * 2, one_of(larger, True)), "minimumNumber": ([P] * 2, one_of(smaller, False)), "maximumNumber": ([P] * 2, one_of(larger, False)),
     "toUInt64": ([CROSSING], whole(64)), "toUInt32": ([CROSSING], whole(32)), "toUInt16": ([CROSSING], whole(16)), "toUInt8": ([CROSSING], whole(8))})
-ON_NUMBERS |= {"Point.letterOf": ([CROSSING, lambda: random.choice([random.randrange(12), random.randrange(330), anything()])], letter_of), "Point.fromSigned": ([ANY_WHOLE], lambda n: its_bits(float(n - 2**64 if n >> 63 else n))), "UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
-ON_NUMBERS["Points.letterIn"] = ON_NUMBERS["Point.letterOf"]
+ON_NUMBERS |= {"Point.fromSigned": ([ANY_WHOLE], lambda n: its_bits(float(n - 2**64 if n >> 63 else n))), "UInt64.toFloat": ON_NUMBERS["Float.ofNat"], "UInt32.toFloat": ([FOUR], lambda n: its_bits(float(n))), "UInt16.toFloat": ([TWO], lambda n: its_bits(float(n))), "UInt8.toFloat": ([BYTE], lambda n: its_bits(float(n)))}
 ON_NUMBERS |= on_points("Points.", {
-    "down": ([CROSSING], rounded_to(math.floor)), "up": ([CROSSING], rounded_to(math.ceil)), "nearest": ([CROSSING], rounded_to(lambda x: int(abs(x)) + (abs(x) % 1 >= 0.5))), "sine": ([TURN], lambda x: turned(x, 0)), "cosine": ([TURN], lambda x: turned(x, 1)),
+    "down": ([CROSSING], rounded_to(math.floor)), "up": ([CROSSING], rounded_to(math.ceil)), "nearest": ([CROSSING], rounded_to(lambda x: int(abs(x)) + (abs(x) % 1 >= 0.5))),
     "downTo": ([P, CROSSING], lambda step, x: rounded_to(math.floor)(over(x, step)) * step), "wave": ([TURN], wave), "above": ([TURN], lambda m: 0.5 - 0.5 * wave(m * 0.10471975511965977)), "waveTwice": ([TURN], lambda x: wave(wave(x))),
     "other": ([P], lambda x: x - x * x * x / 6), "others": ([P], lambda x: x - x * x * x / 6), "turned": ([P] * 2, lambda x, y: -x + y), "turnedTwice": ([P] * 2, lambda x, y: -(-x + y) + x),
     "sum": ([P] * 2, lambda x, y: x + y), "minus": ([P] * 2, lambda x, y: x - y), "times": ([P] * 2, lambda x, y: x * y), "over": ([P] * 2, over), "root": ([P], root),
@@ -587,15 +580,15 @@ DEPENDS |= {"Mutual.there": lambda *xs: -(-xs[-1] // 8), "Mutual.back": lambda *
 
 
 # These only look at the bits of a number with a decimal point. Nobody has described yet how an Arm chip calculates with one, so the others are for x86-64 alone.
-ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
+ONLY_BITS = {*("Points." + n for n in "opposite size isNone isPlain isEndless isEqual bitsOf withBits noneOr down up nearest whole thirtyTwo sixteen byte".split()), *(f"Float.toUInt{b}" for b in (8, 16, 32, 64))}
 # These call C, and C may use every register for such numbers. All but the ones in the second line also have code for Arm.
-C_ON_BOTH = {*("Float." + n for n in "floor ceil round sin cos".split()), "Point.letterOf", *("Points." + n for n in "down up nearest sine cosine wave waveTwice".split()), *("Making." + n for n in ("inWords", "Place.said", "eachDown"))}
-C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "downTo letterIn above other others turned turnedTwice".split()}
+C_ON_BOTH = {"Points.wave", "Points.waveTwice"}
+C_ON_POINTS = C_ON_BOTH | {"Points." + n for n in "above other others turned turnedTwice".split()}
 # Functions that only have code for one of the two chips. They mostly stand next to a proof about that chip.
 ONLY_ARM = {"addEight", "byteAt", "minusEach", "callsWithEight"}
 ONLY_X86 = {
     *(n for n in ON_NUMBERS if (n.startswith(("Float.", "Points.", "Point.")) or n.endswith(".toFloat")) and n not in ONLY_BITS | C_ON_BOTH),
-    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths", "lowWords")),
+    *("Making." + n for n in ("scaled", "meanOf", "tooLarge", "spread", "Place.moved", "weighed", "asFloats", "belowToo", "average", "readAs", "wordLengths", "lowWords", "loud", "countdown", "farUp")),
     "polynomialOnce", "polynomialTwice", "lowByteToo", "lowAgain", "startOf", "negative", "minusOne", "upperHalf", "onlyThere", "two", "bothOf", "isNothing", "Sizes.fillAll", "Sizes.sevens", "squared", "another",
     "Values.Labeled.get", "Values.Unhashed.isDeep", "Values.howManyHashed", "Values.pairCount", "Values.noMark", "Fresh.twoOfIt", "Making.bothMaps", "Making.halfAndOne", "forget", "leaveIt", "next",
     *("RefusedNative." + n for n in ("light", "counted", "Sized.isEven", "Wide.small", "Sized.any", "Knot.x", "anyInts", "Closed.get", "Pairs.get", "coupleCount", "afterFloat", "halfOf", "six", "less", "Turned.getX", "firstX", "Twig.getX", "Late.getX", "sum"))}
@@ -2409,8 +2402,12 @@ def mixed_bits(a, b, c, d, e, f, g, x):
 
 
 def spelled_room(v):
-    """Writing out a number with a decimal point, one letter after the other."""
-    return literal("") + NUMBER_TEXT * (len(in_words(v)) + 1) + joins("", *in_words(v))
+    """Writing out a number with a decimal point: the number times a million, and two numbers out of that. At least as much as it takes."""
+    return 40 * number_room(LIMIT, words_of((int(abs(point(v))) + 1) * 10**6 if math.isfinite(point(v)) else 0) + 40) + 8 * text_room(2 * len(in_words(v)) + 20)
+
+
+# The sine of a number takes a few dozen numbers of up to 400 bits, and what's done with is free again.
+WAVE_ROOM = 2**16
 
 
 MAKES = {
@@ -2443,6 +2440,11 @@ MAKES = {
     "inWords": (["bare float"], "text", lambda x: f"It's {in_words(x)} degrees", lambda x: spelled_room(x) + 2 * literal("It's  degrees") + joins("It's ", in_words(x), " degrees"), None),
     "Place.said": ([PLACE], "text", lambda p: f"({in_words(p[0])}, {in_words(p[1])})", lambda p: sum(map(spelled_room, p)) + 4 * literal(", ") + joins("(", in_words(p[0]), ", ", in_words(p[1]), ")"), None),
     "eachDown": ([FLOATS], FLOATS, lambda xs: [its_bits(rounded_to(math.floor)(point(x))) for x in xs], lambda xs: (CONS + BOX) * (len(xs) + 1), None),
+    "sine": (["bare float"], "float", lambda x: its_bits(turned(point(x), 0)), lambda x: WAVE_ROOM, None),
+    "cosine": (["bare float"], "float", lambda x: its_bits(turned(point(x), 1)), lambda x: WAVE_ROOM, None),
+    "farUp": (["nat"], "nat", lambda n: n << 192, lambda n: 6 * number_room(LIMIT, 8) + number_room(LIMIT, words_of(n) + 5), None),
+    "loud": (["bare word"], "text", lambda n: f"no. {n}!", lambda n: 4 * NUMBER_TEXT + 4 * text_room(60), None),
+    "countdown": (["nat"], TEXTS, lambda n: [t for i in reversed(range(n)) for t in (f"no. {i}", f"no. {i}!")], lambda n: (n + 1) * (8 * NUMBER_TEXT + 8 * text_room(60) + 4 * CONS), None),
     "weighed": (["bare word", "bare word", "bare float"], FLOATS, lambda n, k, x: [its_bits(float(n * k % 2**64) * point(x))], lambda n, k, x: CONS + BOX, None),
     "asFloats": ([NATS], FLOATS, lambda ns: [its_bits(closest(n)) for n in ns], lambda ns: (CONS + BOX) * (len(ns) + 1) + sum(map(closest_room, ns)), None),
     "belowToo": ([INTS], FLOATS, lambda ns: [its_bits(closest(n)) for n in ns], lambda ns: (CONS + BOX) * (len(ns) + 1) + sum(closest_room(abs(n)) for n in ns), None),
@@ -3212,11 +3214,13 @@ def check_making(codes, without, call, blocks_memory, now, same_memory, on):
         for _ in range(400):
             while True:
                 xs = [some(k) for k in gets]
-                if name in ("Making.copies", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
+                if name in ("Making.copies", "Making.countdown", "Making.countTo", "Making.doubles", "Making.evens", "Making.evensInRow", "Making.stars", "Making.nones", "Making.fibs", "Making.factorials", "Making.factorialIn", "Making.factorialBy", "Making.manyWays", "Making.stepsFrom", "Making.fullOf", "Making.Bang.never", "Making.Bang.says", "Making.Bang.more", "Making.Bang.function"):
                     xs[0] = few()
                 if name in ("Making.asFloats", "Making.belowToo", "Making.average", "Making.sizeInBits"):
                     near = lambda: random.choice([some("nat"), near_the_middle()]) * (random.choice([1, -1]) if name == "Making.belowToo" else 1)
                     xs[0] = near() if name == "Making.sizeInBits" else [near() for _ in range(random.randrange(5))]
+                if name in ("Making.sine", "Making.cosine"):
+                    xs[0] = TURN()
                 if name == "Making.readAs":
                     # Also the smallest and the largest ones, and numbers that are far too small or too large.
                     xs[0] = random.choice([0, 1, random.randrange(10**17), random.getrandbits(53), some("nat"), near_the_middle()])

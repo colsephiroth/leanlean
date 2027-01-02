@@ -1,13 +1,18 @@
-import LeaNaeL.Compiler.Making
 import LeaNaeL.Compiler.LeansPoints
-import LeaNaeL.Programs.Pool.Code
+import LeaNaeL.Programs.Pool.PointWhole
 
-/-! # Layer 5: a `Float` as text, as machine code
+/-! # Layer 5: the text of a `Float`, as machine code
 
-`toString x` calls this. It makes the string, and asks for one letter at a time. Which letters those are is C in Lean too, so the claim names our C for that: `Point.letterOf`. -/
+`toString x` calls these. They work with whole numbers of any size, so they need a pool. They're compiled once here, so that not everybody has to do it again. -/
 
-namespace LeaNaeL
+namespace LeaNaeL.Point
 
-compile_def Point.written trusting Point.letterOf
+compile_def nearestTo
+compile_def digitsOf
+compile_def millionths
+compile_def zerosBefore
+compile_def withPoint
+compile_def textOf
+compile_def text
 
-end LeaNaeL
+end LeaNaeL.Point

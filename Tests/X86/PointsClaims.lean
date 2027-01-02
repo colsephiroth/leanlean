@@ -94,7 +94,7 @@ def grown (x : Float) : Float := x.exp * 2
 /--
 error: I can't turn this into x86-64 code yet:
   x.exp
-'Float.exp' is C in Lean too, and Lean says nothing about what comes out of it. You can bring some C for it, with c_code. Then the claim says that it trusts that.
+'Float.exp' is C in Lean too, and Lean says nothing about what comes out of it. You can say what it does with a function of your own in Lean: lean_code Float.exp := …. Then the claim says that it goes by that.
 -/
 #guard_msgs in
 compile_def grown

@@ -351,7 +351,7 @@ def byWay (b : Backend) (f way : Name) : MetaM Unit := do
   addDecl <| .thmDecl { name := f ++ b.names ++ `compiled, levelParams := [], type, value }
   let some callee := b.callee? (← getEnv) steps | throwError "'{steps}' has no code."
   addDocStringCore code s!"The {b.name} machine code of `{f}`."
-  addDocStringCore (f ++ b.names ++ `compiled) (claimWords callee.trusts s!"the {b.name} machine code of `{f}` always gives the same answer as `{f}`, and it's Safe.")
+  addDocStringCore (f ++ b.names ++ `compiled) (claimWords (← getEnv) callee.trusts s!"the {b.name} machine code of `{f}` always gives the same answer as `{f}`, and it's Safe.")
   modifyEnv (callees.addEntry · (f ++ b.names, callee))
   Costs.withCost b.toComputer (← MonadRef.getRef) f
 

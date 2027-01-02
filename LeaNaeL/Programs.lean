@@ -1,5 +1,6 @@
 import LeaNaeL.Programs.Rows
 import LeaNaeL.Programs.Points
+import LeaNaeL.Programs.PointRound
 import LeaNaeL.Programs.Heap.Code
 import LeaNaeL.Programs.Heap.Arm
 import LeaNaeL.Programs.Pool.Ready
@@ -13,9 +14,12 @@ import LeaNaeL.Programs.Pool.Digits
 import LeaNaeL.Programs.Pool.DigitsArm
 import LeaNaeL.Programs.Pool.PointText
 import LeaNaeL.Programs.Pool.PointTextArm
+import LeaNaeL.Programs.Pool.PointWave
+import LeaNaeL.Programs.Pool.PointWaveArm
 import LeaNaeL.Programs.Pool.Log
 import LeaNaeL.Programs.Pool.LogArm
 import LeaNaeL.Programs.Pool.PointWhole
+import LeaNaeL.Programs.Pool.PointWholeArm
 import LeaNaeL.Programs.X86.Start
 import LeaNaeL.Programs.X86.Pictures
 import LeaNaeL.Programs.X86.MakeProgram
