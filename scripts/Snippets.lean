@@ -12,7 +12,7 @@ import Tests.X86.ProgramCheats
 
 It compares texts, so it isn't a proof. What stands around the blocks is for people to check.
 
-The normal build doesn't do any of this, and no merge waits for it. snippets.yml does it once a day if something has changed. To do it by hand after `lake build`:
+`lake build` doesn't do any of this. `check.py test` does, if something in here or in those files has changed since the last time. To do it by hand after `lake build`:
 
     printf 'import Snippets\nrun_cmd Snippets.check' | lake env lean --stdin
 -/

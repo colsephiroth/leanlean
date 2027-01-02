@@ -4,18 +4,19 @@ import ConLeche
 import LeanExport.Basic
 import LeanExport.Parse
 
-/-! `lake build` ends here, once everything else is built, and it fails if a proof anywhere in the project isn't a real one:
+/-! The last part of `check.py build`, and of `lake build Checks`. It goes over the library, once that's built, and it fails if a proof in there isn't a real one:
 
 - `builtFrom`: every Lean file is part of the build, also one that no other file imports.
 - `onlyLeansAxioms`: nothing rests on more than Lean's own three axioms. An unfinished proof (`sorry`) counts as one more axiom, so it's caught too.
 - `checkedAgain`: con-leche accepts every proof, down to the first one in Lean's own library. It's the one checker whose yes counts. Lean's own looks at each proof too while it builds, so that a wrong one shows at its line, but a file can switch that off
   (`debug.skipKernelTC`). con-leche takes what the build wrote down and doesn't care about any option.
 
-The only file of the project that this one imports is `ConLeche.lean`, which says which con-leche it is and how to get it, and that one imports none. But while Lean builds a file, that file can write anywhere on the computer,
-also into the list of files that the checker has accepted before, or into what the build made of `ConLeche.lean`. So what `lake build` says at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request, and it's quick, because it goes on from what was accepted before. But a build could fool it. So when somebody has GitHub
-check `main`, `.github/again` runs these two files once more, on a computer where nothing of ours has ever run, and without that list.
+`TestChecks.lean` does the same for the tests and everything else that isn't the library, and `DemoChecks.lean` for the demo in the folder `Demo`. Both import this file, so the library always comes first. Nothing in the library may use the tests, and nothing
+in the normal build may use the demo. That's checked here too.
 
-The demo in the folder `Demo` isn't part of the normal build, and nothing in the build may use it. That's checked here too. `lake build DemoChecks` does all of this for the demo. -/
+The only file of the project that this one imports is `ConLeche.lean`, which says which con-leche it is and how to get it, and that one imports none. But while Lean builds a file, that file can write anywhere on the computer,
+also into the list of files that the checker has accepted before, or into what the build made of `ConLeche.lean`. So what `lake build` says at the end holds as long as no file tries to trick it. That's enough for your own work and for a pull request. To
+check `main`, `.github/again` runs these files once more, on a computer where nothing of ours has ever run, and without that list. -/
 
 open Lean System
 
@@ -67,15 +68,29 @@ unsafe def lookInto {α : Type} (file : Name) (look : ModuleData → α) : IO α
 def importsOf (file : Name) : IO (Array String) :=
   unsafe lookInto file fun data => data.imports.map fun i => String.ofList i.module.toString.toList
 
+/-- Is this a file of the library? `ConLeche.lean` belongs to it, because the library uses it to ask con-leche about a program. -/
+def ofLibrary (file : Name) : Bool := [`LeanLean, `ConLeche].contains file.getRoot
+
+/-- Is this one of the files that do the checking? None of them can go over itself. -/
+def checks (file : Name) : Bool := [`Checks, `TestChecks, `DemoChecks].contains file
+
 /-- What the normal build makes can't rest on the demo, because that hasn't been checked then. -/
 def withoutDemo (files : Array Name) : IO Unit := do
   for file in files do
     for i in ← importsOf file do
-      if ofDemo i.toName || i.toName == `Checks then
+      if ofDemo i.toName || checks i.toName then
         throw <| .userError s!"{file} imports {i}, but only the demo may do that. The normal build doesn't check the demo."
 
 /-- The libraries in the folder `LeanLean`, from the bottom up. -/
 def libraries : List Name := [`LeanLean.Lint, `LeanLean.Machine, `LeanLean.Runtime.Core, `LeanLean.Runtime.Alloc, `LeanLean.Compiler, `LeanLean.Programs]
+
+/-- The library rests on Lean and on itself. A test may use it, and it may not use a test, because those get checked later. -/
+def alone (files : Array Name) : IO Unit := do
+  for file in files do
+    for i in ← importsOf file do
+      let other := i.toName
+      unless ofLibrary other || (← (modToFilePath (← here).lean other "olean").pathExists) do
+        throw <| .userError s!"{file} imports {other}, but that's neither in the library nor in Lean."
 
 /-- A library may only use itself and the ones below it. Lake doesn't stop a file from importing one further up, so this does. -/
 def fromBelow (files : Array Name) : IO Unit := do
@@ -85,12 +100,12 @@ def fromBelow (files : Array Name) : IO Unit := do
       let other := (libraries.findIdx? (·.isPrefixOf i.toName)).getD (if i.toName.getRoot == `LeanLean then libraries.length else 0)
       if own < other then throw <| .userError s!"{file} imports {i}, but that's further up. The order of the libraries, from the bottom up, is {libraries}."
 
-/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. -/
-def sweep (files : Array Name) : IO Unit := do
+/-- A file that's been deleted leaves behind what the build made from it, and Lean's checker would go through that too. So that goes away first. `mine` says which files are on `files` if they're still there. -/
+def sweep (files : Array Name) (mine : Name → Bool) : IO Unit := do
   for old in ← FilePath.walkDir ".lake/build/lib/lean" do
     if old.extension == some "olean" then
       let name := ((old.withExtension "").components.drop 4).foldl .str .anonymous
-      unless files.contains name || name == `Checks || ofDemo name do IO.FS.removeFile old
+      if mine name && !files.contains name then IO.FS.removeFile old
 
 /-- Follow every definition and proof in these files, down through Lean's own library, to the axioms that it rests on. This gives back how many there are.
 
@@ -139,10 +154,10 @@ def everythingBelow (env : Environment) (files : Array Name) : IO (Array Name ×
   return (all, imports)
 
 /-- The files that con-leche has to go through. If it accepted a file before, it would do that again, as long as nothing has changed that it looks at: con-leche itself, what the build
-made from the file, and the same for everything that the file imports. A file is left out only then. If anything is unclear, it's every file. `files` has to have everything in it that they import. -/
-def toCheck (files : Array Name) (imports : NameMap (Array Name)) (now : Option (Array String)) : IO (Array Name) := do
+made from the file, and the same for everything that the file imports. A file is left out only then. If anything is unclear, it's every file. `files` has to have everything in it that they import, and `list` is the list to go by. -/
+def toCheck (files : Array Name) (imports : NameMap (Array Name)) (now : Option (Array String)) (list : FilePath) : IO (Array Name) := do
   let some now := now | return files
-  let some before ← ConLeche.before (← here) now | return files
+  let some before ← ConLeche.beforeIn list now | return files
   let mut out : NameSet := {}
   for file in files, line in now.drop 1 do
     unless before.contains line do out := out.insert file
@@ -261,29 +276,32 @@ def checkedAgain (files below changed : Array Name) (imports : NameMap (Array Na
     throw e
   for file in changed do unless done.contains file do throw <| .userError s!"con-leche didn't go through {file}"
 
-run_cmd do
-  searchPathRef.set (← ownFirst)
-  let checked := (← leanFiles ".").filter fun file => file != ("." / "Checks.lean" : FilePath) && !ofDemo (nameOf file)
-  let files ← checked.mapM (builtFrom ·)
-  withoutDemo files
-  fromBelow files
-  unless files.toList.Nodup do throwError "two files have the same name for Lean, so only one of them is checked: {files.filter (files.count · > 1)}"
-  sweep files
-  let (library, programs) := files.partition ([`LeanLean, `Tests].contains ·.getRoot)
-  let (below, imports) ← everythingBelow (← getEnv) files
-  let now := (← ConLeche.now (← here) below).map (·.lines)
-  let changed ← toCheck below imports now
+/-- What both checks do. `files` is what this one goes over, `groups` are the same files in the groups that Lean can open at the same time, `skip` are files that con-leche has accepted just before this, and `list` is where to write down what it has accepted now. -/
+def everyProof (files : Array Name) (groups : Array (Array Name)) (below : Array Name) (imports : NameMap (Array Name)) (now : Option (Array String)) (list : FilePath) (skip : NameSet := {}) : CoreM Unit := do
+  let changed := (← toCheck below imports now list).filter (!skip.contains ·)
   let again ← IO.asTask (checkedAgain files below changed imports)
-  -- the programs one at a time, because each has its own `main`
-  let axioms ← IO.asTask do return (← onlyLeansAxioms library) + (← programs.mapM (onlyLeansAxioms #[·])).sum
+  let axioms ← IO.asTask do return (← groups.mapM onlyLeansAxioms).sum
   if let .error e := again.get then logError m!"{e}"
   match axioms.get with
   | .error e => logError m!"{e}"
   | .ok count =>
     if count < 100 then throwError "only {count} definitions and proofs were found, so this check isn't looking in the right place"
     unless ← MonadLog.hasErrors do
-      if let some now := now then IO.FS.writeFile (← here).accepted ("\n".intercalate now.toList)
+      if let some now := now then IO.FS.writeFile list ("\n".intercalate now.toList)
       let mine := (changed.filter files.contains).size
-      let through := if changed.size = below.size then s!"all of them, and through the {below.size - files.size} files of Lean's own library under them"
-        else s!"{mine} of them, and through {changed.size - mine} files of Lean's own library. It has accepted the others before, and nothing has changed for them since"
+      let under := changed.size - mine
+      let through := if changed.size = (below.filter (!skip.contains ·)).size then s!"all of them, and through the {under} files of Lean's own library under them{if skip.isEmpty then "" else " that the library doesn't use"}"
+        else s!"{mine} of them, and through {under} other files under them. It has accepted the others before, and nothing has changed for them since"
       logInfo m!"Every proof holds: {count} definitions and proofs in {files.size} files. con-leche went through {through}."
+
+/-- The files of the library. -/
+def library : IO (Array Name) := do ((← leanFiles ".").filter (ofLibrary <| nameOf ·)).mapM (builtFrom ·)
+
+run_cmd Elab.Command.liftCoreM do
+  searchPathRef.set (← ownFirst)
+  let files ← library
+  alone files
+  fromBelow files
+  sweep files ofLibrary
+  let (below, imports) ← everythingBelow (← getEnv) files
+  everyProof files #[files] below imports ((← ConLeche.now (← here) below).map (·.lines)) (← here).accepted

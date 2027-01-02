@@ -3,7 +3,7 @@
     corpus.py build                                               makes the tool. The other ones need it
     corpus.py count OUT.jsonl                                     tries them all, with one line in OUT for each program
     corpus.py count OUT.jsonl --only PROGRAM...                   tries just these, and leaves the other lines in OUT as they are
-    corpus.py check                                               is there anything in Corpus/count.jsonl that doesn't work any more? This is quick
+    corpus.py check                                               is there anything in Corpus/count.jsonl that doesn't work any more? This is quick, and with `check.py programs` it only tries what's different since the last time
     corpus.py compare OLD.jsonl NEW.jsonl                         what compiles in one count and not in the other. It fails if something got lost
     corpus.py page COUNT.jsonl                                    writes the page about a count, like Corpus/Count.md
     corpus.py said                                                does Lean's version of each program print what Lean's tests expect?
@@ -13,6 +13,8 @@ Before the command there can be --seconds N, how long one function may take, and
 import argparse, collections, concurrent.futures, glob, json, os, re, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(HERE, "scripts", "chips"))
+import before
 TOOL, PROGRAMS, COUNT = (os.path.join(HERE, p) for p in (".lake/build/bin/corpus", "Corpus/programs", "Corpus/count.jsonl"))
 
 # What the compiler said, and what that means. The first line that fits counts.
@@ -212,10 +214,26 @@ def wrong(programs):
     return bool(bad)
 
 
+def depends():
+    """What counts for every program: the whole compiler, this script, the C in the tool, and the computer. Any change in there makes all of them run again."""
+    return before.sources("LeanLean", "corpus.Corpus", "corpus.Said"), [(f, before.sum_of(f)) for f in ("scripts/corpus/corpus.c", "scripts/corpus/corpus.py")], before.tool("leanc"), before.python(), before.computer(), SECONDS
+
+
 def check():
     old = [p for p in lines(COUNT) if any(ok(f["r"]) for f in p.get("functions", {}).values())]
     want = {p["program"]: [n for n, f in p["functions"].items() if ok(f["r"])] for p in old}
     at = {name_of(p): p for p in paths()}
+    # The ones that were fine before with all of this don't have to run again: `scripts/chips/before.py`.
+    base, known = before.key("program", depends()), before.known()
+    def key(p):
+        files = [f for f in (at[p["program"]], re.sub(r"\.txt$", "", at[p["program"]]) + ".init.sh") if os.path.exists(f)]
+        return before.key(base, p["program"], p, [before.sum_of(f) for f in files])
+    keys = {p["program"]: key(p) for p in old if p["program"] in at}
+    same = {n for n, k in keys.items() if k in known}
+    before.write_down(("same", keys[n], "ordinary_programs", n, "-") for n in sorted(same))
+    everything = len(old)
+    old = [p for p in old if p["program"] not in same]
+    want = {p["program"]: want[p["program"]] for p in old}
     lost = 0
     new = []
     def work(name):
@@ -233,7 +251,15 @@ def check():
     print(f"{sum(map(len, want.values())) - lost} of {sum(map(len, want.values()))} functions still compile, counting `main`, and {sum(c.get('same', False) for p in new for c in p.get('calls', ()))} of {has} calls give Lean's answer.")
     if has < had and not lost:
         print(f"::error::Only {has} calls were compared, and the last count compared {had}.")
-    return wrong(new) or lost > 0 or has < had
+    bad = wrong(new) or lost > 0 or has < had
+    compared = {p["program"]: sum("same" in c for c in p["calls"]) for p in old}
+    def fine(r):
+        name = r["program"]
+        return all(ok(r.get("functions", {}).get(n, {"r": ""})["r"]) for n in want[name]) and not any(c.get("same") is False for c in r.get("calls", ())) and sum("same" in c for c in r.get("calls", ())) >= compared[name]
+    before.write_down(("new", keys[r["program"]], "ordinary_programs", r["program"], "-") for r in new if not bad or fine(r))
+    if same:
+        print(before.ran(everything - len(same), len(same), "program"))
+    return bad
 
 
 def first_line(all_):

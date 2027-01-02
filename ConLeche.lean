@@ -2,10 +2,10 @@ import Lean
 
 /-! con-leche is the checker whose yes counts for every proof here. This file says which one it is, how to get it, and what it has accepted before. Two others use it:
 
-- `Checks.lean`, at the end of `lake build`, gives it every file.
+- `Checks.lean` gives it every file of the library, and `TestChecks.lean`, at the end of `lake build`, all the others.
 - `LeanLean/Programs/App.lean`, the compiler as a program, gives it what the claim about a program rests on.
 
-It imports nothing from the project, and `Checks.lean` imports nothing else from it. So what those two do rests on no other file of ours. -/
+It imports nothing from the project, and those two import nothing else from it. So what they do rests on no other file of ours. -/
 
 open Lean System
 
@@ -112,8 +112,12 @@ def graph (checker : FilePath) (folders : List FilePath) (files : Array Name) (w
 
 /-! ## What it accepted before -/
 
-/-- Where a build that passed writes down which files con-leche accepted, and what was in them. -/
+/-- Where a build that passed writes down which files of the library con-leche accepted, with everything under them, and what was in them. -/
 def Place.accepted (p : Place) : FilePath := p.lake / "build" / "accepted.txt"
+
+/-- The same for the tests, and the library is on that one too. The two lists never get joined. Each one says that all of its files fit together, and with lines from two builds that wouldn't be true any more: a test could count as
+accepted although that was with another version of the library under it. -/
+def Place.acceptedTests (p : Place) : FilePath := p.lake / "build" / "accepted-tests.txt"
 
 /-- Files, as they are now. -/
 structure Now where
@@ -121,12 +125,12 @@ structure Now where
   paths : Array FilePath
   /-- The SHA-256 of each of those. -/
   sums  : Array String
-  /-- What the list should say: a line for this Lean and the two files that go by the list, and one for what the build made from each file. -/
+  /-- What the list should say: a line for this Lean and the files that go by the list, and one for what the build made from each file. -/
   lines : Array String
 
-/-- Look at them. There's nothing if this computer can't work out a SHA-256. -/
-def now (p : Place) (files : Array Name) (before : Option Summer := none) : IO (Option Now) := do
-  let mut paths ← #["Checks.lean", "ConLeche.lean"].filterMapM fun (file : String) => do
+/-- Look at them. There's nothing if this computer can't work out a SHA-256. `by_` has the files that go by the list. -/
+def now (p : Place) (files : Array Name) (before : Option Summer := none) (by_ := #["Checks.lean", "ConLeche.lean"]) : IO (Option Now) := do
+  let mut paths ← by_.filterMapM fun (file : String) => do
     let path := p.lake / ".." / file
     return if ← path.pathExists then some path else none
   let mut parts := #[(s!"Lean {versionString} {githash}", 0, paths.size)]   -- what each line begins with, and where its files are
@@ -137,10 +141,13 @@ def now (p : Place) (files : Array Name) (before : Option Summer := none) : IO (
   let some sums ← sha256 paths before | return none
   return some { paths, sums, lines := parts.map fun (first, i, j) => " ".intercalate (first :: (sums.extract i j).toList) }
 
-/-- The list, if it's by the same Lean and the same two files. -/
-def before (p : Place) (lines : Array String) : IO (Option (Std.HashSet String)) := do
-  unless ← p.accepted.pathExists do return none
-  let list := Std.HashSet.ofList ((← IO.FS.readFile p.accepted).splitOn "\n")
+/-- What a list says, if it's by the same Lean and the same files. -/
+def beforeIn (list : FilePath) (lines : Array String) : IO (Option (Std.HashSet String)) := do
+  unless ← list.pathExists do return none
+  let list := Std.HashSet.ofList ((← IO.FS.readFile list).splitOn "\n")
   return if (lines.take 1).all list.contains then some list else none
+
+/-- The same for the library. -/
+def before (p : Place) (lines : Array String) : IO (Option (Std.HashSet String)) := beforeIn p.accepted lines
 
 end ConLeche

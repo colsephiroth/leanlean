@@ -1,6 +1,6 @@
 name = "leanlean"
 version = "0.1.0"
-defaultTargets = ["Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs", "Checks"]
+defaultTargets = ["Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs", "TestChecks"]
 
 [leanOptions]
 autoImplicit = false
@@ -48,12 +48,23 @@ globs = ["Tests.+"]
 [[lean_lib]]
 name = "scripts"
 srcDir = "scripts"
-roots = ["chips.CasesX86", "chips.CasesArm", "chips.CasesLinux", "chips.CasesWasm", "chips.WrongX86", "chips.Points", "chips.WrongArm", "chips.WrongLinux", "site.Links", "Snippets", "corpus.Corpus", "corpus.Said"]
+roots = ["chips.StepsX86", "chips.StepsArm", "chips.CasesX86", "chips.CasesArm", "chips.CasesLinux", "chips.CasesWasm", "chips.WrongX86", "chips.Points", "chips.WrongArm", "chips.WrongLinux", "site.Links", "Snippets", "corpus.Corpus", "corpus.Said"]
 
-# Goes over every proof again when all the rest is built, and again whenever a Lean file changes, comes or goes.
+# Goes over every proof of the library again when that's built, and again whenever a file in there changes, comes or goes.
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean", "App", "Tests", "scripts", "Costs"]
+needs = ["library", "ConLeche", "Lint", "Machine", "Core", "Alloc", "Compiler", "Programs", "LeanLean"]
+
+[[input_dir]]
+name = "library"
+path = "LeanLean"
+filter = {extension = ["lean"]}
+text = true
+
+# The same for all the rest, apart from the demo.
+[[lean_lib]]
+name = "TestChecks"
+needs = ["sources", "App", "Tests", "scripts", "Costs"]
 
 [[input_dir]]
 name = "sources"

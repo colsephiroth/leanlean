@@ -1,5 +1,5 @@
 import LeanLean.Machine.Point
-import Tests.Claims
+import Tests.Random
 
 /-! Numbers with a decimal point for the cases that compare our descriptions with real chips, and descriptions of calculating that are wrong on purpose.
 

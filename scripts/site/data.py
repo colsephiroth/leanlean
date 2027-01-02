@@ -4,9 +4,9 @@
     python3 -I scripts/site/data.py FILE    write it, like /tmp/leanlean.json.xz. Everything has to be built before: `lake build`, and `lake build Demo`
     python3 -I scripts/site/data.py put     the same for main, and put it where the site gets it: on the branch `site-data`
 
-EXPLORED can name a folder that the proof explorer has just written for these files, like in the full check. Then it doesn't run a second time.
+EXPLORED can name a folder that the proof explorer has just written for these files. Then it doesn't run a second time.
 
-`put` goes after a merge, in the folder where the full check passed. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
+`put` goes after a merge, in the folder where `check.py` passed: `build`, `test` and `demo`. It doesn't check a proof itself. It asks Lake if `lake build` and `lake build DemoChecks` have passed here, for exactly these files, and if not, the site gets nothing.
 The commit may be another one, like after a merge, as long as the files are the same. The branch always has just one commit, and only somebody who may write to it can use this.
 
 What's in the file:
@@ -74,7 +74,7 @@ def notes():
     with tempfile.TemporaryDirectory() as folder:
         for a in ["lake", "build", "explorer", "Explorer"], ["lake", "exe", "explorer", "--project", "..", "--out", folder]:
             r = subprocess.run(a, cwd=tool, capture_output=True, text=True)
-            # Words that don't fit are for the check of a pull request. Here, the note says so in that place.
+            # Words that don't fit stop nothing. The note says so in that place, and `wrong` below names them.
             if r.returncode and (a[1] == "build" or not os.path.exists(os.path.join(folder, "list.js"))): sys.exit(f"The proof explorer didn't run: {(r.stdout + r.stderr)[-2000:]}")
         return read(folder)
 
@@ -93,6 +93,7 @@ def write(path):
     # One after the other, because each of them uses the whole computer, and the second one up to 8 GB of memory.
     links_ = links()
     notes_ = notes()
+    wrong(notes_)
     with open(os.path.join(ROOT, "Demo", "film.txt.gz"), "rb") as f: film = base64.b64encode(f.read()).decode()
     data = dict(form=FORM, commit=git("rev-parse", "HEAD"), date=at("%cI"), subject=at("%s"), demo=dict(commit=at("%H", "--", "Demo/*.lean"), date=at("%cI", "--", "Demo/*.lean")),
                 links=links_, notes=notes_, files=texts(), film=film)
@@ -100,6 +101,11 @@ def write(path):
     # A stronger setting makes the file a third smaller and takes ten times as long.
     with lzma.open(path, "wb", preset=2) as f: f.write(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
     print(f"{os.path.basename(path)}: {data['commit'][:7]} {data['subject']}. {len(data['links']['ours'])} things from {len(data['files'])} files, {len(data['notes'])} notes, {os.path.getsize(path) // 1024} KB")
+
+def wrong(notes_):
+    """The words that don't fit what they're next to any more. Somebody has to put them right in the next pull request."""
+    for name, note in sorted(notes_.items()):
+        for p in note.get("problems", ()): print(f"These words don't fit any more: {name}, {' '.join(str(p[k]) for k in ('part', 'label', 'wrong') if p.get(k))}")
 
 def put():
     os.environ.pop("EXPLORED", None)      # nobody knows how old that is
@@ -111,7 +117,7 @@ def put():
     for what in [], ["DemoChecks"]:
         # With --no-build, Lake only looks if that has passed for the files as they are now, and builds nothing. The demo has its own question because the normal build leaves it out, and the site says that its proofs were checked.
         if subprocess.run(["lake", "build", "--no-build", *what], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for main as it is now, so the site gets nothing. Start this in the folder where the full check passed, or run `python3 -I scripts/check.py full` here first.")
+            sys.exit(f"`{' '.join(['lake', 'build', *what])}` hasn't passed in this folder for main as it is now, so the site gets nothing. Start this in the folder where `check.py` passed, or run `python3 -I scripts/check.py full` here first.")
     with tempfile.TemporaryDirectory() as folder:
         write(os.path.join(folder, "leanlean.json.xz"))
         if git("rev-parse", "HEAD") != commit or git("status", "--porcelain"): sys.exit("Something changed here in the meantime, so the site gets nothing.")

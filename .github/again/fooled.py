@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tries to get a false proof past check.sh, in small projects of its own. They have the real Checks.lean and ConLeche.lean, and each one proves that 2 + 2 is 5 with Lean's own check switched off.
+"""Tries to get a false proof past check.sh, in small projects of its own. They have the real Checks.lean, TestChecks.lean and ConLeche.lean, and each one proves that 2 + 2 is 5 with Lean's own check switched off.
 
     python3 -I .github/again/fooled.py
 
@@ -11,7 +11,7 @@ root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 tmp = tempfile.mkdtemp()
 
 LAKE = """name = "leanlean"
-defaultTargets = ["LeanLean", "Tests", "Checks"]
+defaultTargets = ["LeanLean", "Tests", "TestChecks"]
 [[lean_lib]]
 name = "LeanLean"
 globs = ["LeanLean.*"]
@@ -22,7 +22,15 @@ globs = ["Tests.+"]
 name = "ConLeche"
 [[lean_lib]]
 name = "Checks"
-needs = ["sources", "LeanLean", "Tests"]
+needs = ["library", "ConLeche", "LeanLean"]
+[[input_dir]]
+name = "library"
+path = "LeanLean"
+filter = {extension = ["lean"]}
+text = true
+[[lean_lib]]
+name = "TestChecks"
+needs = ["sources", "Tests"]
 [[input_dir]]
 name = "sources"
 path = "."
@@ -56,21 +64,21 @@ run_cmd do
   IO.FS.writeFile ".lake/build/accepted.txt" <| "\\n".intercalate <| s!"Lean {versionString} {Lean.githash} {sums[0]!} {sums[1]!}" :: parts.toList.map fun (file, i, j) => " ".intercalate (s!"{file}" :: (sums.extract i j).toList)
 """
 
-def write(at, a, b, demo):
-    for f, text in {"lakefile.toml": LAKE, "LeanLean.lean": "import LeanLean.B\n", "LeanLean/A.lean": a, "LeanLean/B.lean": b, "Demo/Life.lean": demo,
-                    # Checks.lean wants at least a hundred proofs, so that it can't look in the wrong place.
-                    "Tests/Many.lean": "".join(f"theorem t{n} : {n} = {n} := rfl\n" for n in range(100))}.items():
+def write(at, a, b, demo, c="import LeanLean\n", d="import Tests.C\n"):
+    for f, text in {"lakefile.toml": LAKE, "LeanLean.lean": "import LeanLean.B\n", "LeanLean/A.lean": a, "LeanLean/B.lean": b, "Demo/Life.lean": demo, "Tests/C.lean": c, "Tests/D.lean": d,
+                    # Both checks want at least a hundred proofs, so that they can't look in the wrong place.
+                    **{f"{f}/Many.lean": "".join(f"theorem {f}.t{n} : {n} = {n} := rfl\n" for n in range(100)) for f in ("LeanLean", "Tests")}}.items():
         os.makedirs(os.path.dirname(os.path.join(at, f)), exist_ok=True)
         with open(os.path.join(at, f), "w") as out: out.write(text)
-    for f in "Checks.lean", "ConLeche.lean", "DemoChecks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
+    for f in "Checks.lean", "TestChecks.lean", "ConLeche.lean", "DemoChecks.lean", "lean-toolchain", "lake-manifest.json": shutil.copy(os.path.join(root, f), at)
 
 def run(at, *cmd):
     r = subprocess.run(cmd, cwd=at, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return r.returncode, r.stdout
 
-def build(name, a, b, *targets, demo=GOOD.replace("twoAndTwo", "inTheDemo")):
+def build(name, a, b, *targets, demo=GOOD.replace("twoAndTwo", "inTheDemo"), **tests):
     at = os.path.join(tmp, name)
-    write(at, a, b, demo)
+    write(at, a, b, demo, **tests)
     code, said = run(at, "lake", "build", *targets)
     if code: sys.exit(f"{name}: the project doesn't build.\n{said}")
     return at, said
@@ -85,7 +93,7 @@ def again(at, *demo):
     return result
 
 def caught(what, at, said, why="didn't accept a proof in LeanLean.A"):
-    if "Every proof holds" not in said: sys.exit(f"{what}: this doesn't even fool the build, so it shows nothing.\n{said}")
+    if said.count("Every proof holds") != 2: sys.exit(f"{what}: this doesn't even fool the build, so it shows nothing.\n{said}")
     code, said = again(at)
     if code == 0 or why not in said: sys.exit(f"{what}: check.sh didn't find it (it ended with {code}).\n{said}")
     print(f"Caught: {what}", flush=True)
@@ -140,6 +148,11 @@ print("Caught: the same, and the files in the repository look harmless", flush=T
 at, said = build("list", BAD, LIST)
 caught("a file that writes to the list of accepted proofs while it's built", at, said)
 
+# The tests have a list of their own. Here it's a test that isn't true, and another one that writes to that list.
+TESTS = LIST.replace("LeanLean.A", "Tests.C").replace("`LeanLean then", "`LeanLean || file.getRoot == `Tests then").replace('"ConLeche.lean"]', '"TestChecks.lean", "ConLeche.lean"]').replace("{sums[1]!}", "{sums[1]!} {sums[2]!}").replace("accepted.txt", "accepted-tests.txt")
+at, said = build("list_tests", GOOD.replace("twoAndTwo", "fine"), "import LeanLean.A\n", c=BAD, d=TESTS)
+caught("the same for the tests", at, said, "didn't accept a proof in Tests.C")
+
 # Lake doesn't look at what it built, only at what it wrote down about it.
 at, _ = build("swapped", GOOD, "import LeanLean.A\n")
 false, _ = build("false", BAD, USES, "LeanLean")
@@ -148,7 +161,7 @@ said = run(at, "lake", "build")[1]
 caught("a proof that's swapped after the check", at, said)
 
 # If any of these counted, the check would end with something else than the false proof.
-for f in "Init.olean", "Lean.olean", "Checks.olean":
+for f in "Init.olean", "Lean.olean", "Checks.olean", "TestChecks.olean":
     with open(os.path.join(at, ".lake/build/lib/lean", f), "w") as out: out.write("not Lean")
 caught("files that want to take the place of Lean's own", at, said)
 
