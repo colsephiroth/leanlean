@@ -152,8 +152,10 @@ def sameProof (c : Name) : MetaM Expr := do
   nowSame.set c
   throw (.internal needsSame)
 
+/-- Does this function have code that works in a pool? -/
+def makesValues (env : Environment) (c : Name) : Bool := (lows.getState env).any (·.what.getLambdaBody.getAppFn.isConstOf c)
 /-- Does the stand-in for this function need a pool? That's clear once it's compiled. -/
-def standsInMemory (env : Environment) (c : Name) : Bool := (inLean? env c).any fun g => (lows.getState env).any (·.what.getLambdaBody.getAppFn.isConstOf g)
+def standsInMemory (env : Environment) (c : Name) : Bool := (inLean? env c).any (makesValues env)
 
 /-- Somebody who has something, at this point of the function. -/
 inductive Has where
@@ -1828,7 +1830,10 @@ partial def isQuiet (e : Expr) : MetaM Bool := do
   if (← mattersFor type) == .linked && !(← whnfR type).isConstOf ``Nat then if ← callsItself c then return false
   if ← valuesInside c then return false
   -- A function gets a yes or no the way it is, so nobody has to ask for it.
-  if ← getsCalled c then return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
+  if ← getsCalled c then
+    -- One that gets only numbers can still work with larger ones, and then it needs the pool.
+    if makesValues env c && [x86, arm].all fun b => (b.callee? env c).isNone then return false
+    return ← args.allM fun a => do if a.isFVar then return true else isQuiet a
   args.allM isQuiet
 where
   startsWithChoice : Expr → MetaM Bool
@@ -8289,9 +8294,12 @@ def compileEither (backend : Backend) (f : Ident) (name : Name) (trusting : Arra
       if e.toMessageData.hasTag (· == `swapped) then throw e
     return ← compile backend f trusting
   tryCatchRuntimeEx (compile backend f trusting) fun e => do
-    unless !e.isInterrupt && (← hasNat name) do throw e
+    -- It may also get only small numbers, and call something that works with larger ones.
+    let env ← getEnv
+    let larger := (env.find? name).any fun info => info.value?.any (·.getUsedConstants.any fun c => c != name && makesValues env c)
+    unless !e.isInterrupt && (larger || (← hasNat name)) do throw e
     before.restore
-    try compileMaking backend f (may := may) catch _ => before.restore; throw e
+    try compileMaking backend f (may := may) catch e' => before.restore; throw (if larger then e' else e)
 
 /-- The function to compile when somebody asks for this one. -/
 def decided (backend : Backend) (f : Ident) (name : Name) : MetaM (Ident × Name) := do

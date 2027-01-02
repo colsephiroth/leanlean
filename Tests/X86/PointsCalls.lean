@@ -56,6 +56,11 @@ To use it anyway, say so: compile_def Tests.Points.halfWave trusting Float.floor
 #guard_msgs in
 compile_def halfWave
 
+def higher (x : Float) : Float := x.ceil
+/-- error: 'Tests.Points.higher' doesn't call 'Float.floor', so there's nothing to trust. -/
+#guard_msgs in
+compile_def higher trusting Float.ceil Float.floor
+
 /-! ## With a function of your own
 
 It doesn't have to be about a `Float`. Lean knows nothing about `spelled`, and `spelledHere` says what it does. -/
@@ -99,10 +104,6 @@ def aloud (n : UInt64) : String := spoken n
 /-- error: 'Tests.Making.aloud' calls 'Tests.Making.spoken' itself. -/
 #guard_msgs in
 lean_code spoken := aloud
-def higher (x : Float) : Float := x.ceil
-/-- error: 'Tests.Points.higher' doesn't call 'Float.floor', so there's nothing to trust. -/
-#guard_msgs in
-compile_def higher trusting Float.ceil Float.floor
 
 end Tests.Making
 namespace Tests.Points

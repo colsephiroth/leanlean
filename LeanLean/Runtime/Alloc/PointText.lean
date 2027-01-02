@@ -24,7 +24,7 @@ set_option linter.panic false in
 @[noinline] def millionths (a : UInt64) : Nat :=
   let m := (digitsOf a).toNat * 1000000
   let e := a >>> 52
-  if 1075 ≤ e then zeros m (e - 1075).toNat else nearestTo m (if e = 0 then 1074 else 1075 - e).toNat
+  if 1075 ≤ e then zeros m (e - 1075).toNat else if e = 0 then nearestTo m 1074 else nearestTo m (1075 - e).toNat
 
 /-- The zeros that are missing in front of n, if it should have six digits. -/
 @[noinline] def zerosBefore (n : Nat) : String := if n < 10 then ".00000" else if n < 100 then ".0000" else if n < 1000 then ".000" else if n < 10000 then ".00" else if n < 100000 then ".0" else "."
@@ -84,7 +84,9 @@ theorem millionths_eq (a : UInt64) : millionths a = if 1075 ≤ a.toNat / 2 ^ 52
     · rw [ite_eq_left (show a >>> 52 = 0 from UInt64.toNat_inj.1 (e.trans z)), z]; decide
     · rw [ite_eq_right (fun y => z (e.symm.trans (congrArg UInt64.toNat y))), after_nat a (by omega), Nat.max_eq_left (by omega)]
   have open_ : millionths a = if (1075 : UInt64) ≤ a >>> 52 then zeros ((digitsOf a).toNat * 1000000) (a >>> 52 - 1075).toNat
-    else nearestTo ((digitsOf a).toNat * 1000000) (if a >>> 52 = 0 then (1074 : UInt64) else (1075 : UInt64) - a >>> 52).toNat := by unfold millionths; rfl
+    else nearestTo ((digitsOf a).toNat * 1000000) (if a >>> 52 = 0 then (1074 : UInt64) else (1075 : UInt64) - a >>> 52).toNat := by
+    unfold millionths; dsimp only; repeat' split
+    all_goals rfl
   rw [open_]
   by_cases h : 1075 ≤ a.toNat / 2 ^ 52
   · rw [ite_eq_left h, ite_eq_left (c.2 h), k h, zeros]

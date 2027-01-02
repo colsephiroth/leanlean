@@ -255,7 +255,7 @@ def useCompiled (f : Ident) (trusting : Array Ident := #[]) : CommandElabM Unit 
         if is == usizeIsWide then
           unless System.Platform.numBits == 64 do throwError "The claim is about a Lean where a `USize` has 64 bits, and here it has {System.Platform.numBits}."
         -- Nobody can prove that Lean's own C does the same as a function in Lean. So that's somebody's word, like for any other C.
-        else if let some (c, g) ← standsIn? is then
+        else if let some (c, g) ← Compile.Trusts.standsIn? is then
           unless trusting.contains c do
             throwError "This is right only if '{c}' is the same as '{g}', and Lean leaves the first one to C. So nobody can prove that.\nTo use it anyway, say so: use_compiled {name} trusting {c}."
         -- Linux starts every program with the usual setting for numbers with a decimal point, and by the rules for calls, C puts it back before it calls anybody.

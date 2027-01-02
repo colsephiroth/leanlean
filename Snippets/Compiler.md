@@ -461,38 +461,40 @@ theorem whole_way (n : Nat) : Float.ofNat n = whole n
 - **Math:** whole(n) = the `Float` that's closest to n, for every n ∈ ℕ. If two are just as close, it's the one that ends in an even digit. From 2¹⁰²⁴ − 2⁹⁷⁰ on, it's ∞.
 - **English:** `whole` is our own function, and this says that it gives exactly what Lean's gives. So `average` compiles for a list of any numbers. `Float.ofScientific m below e` is m · 10ᵉ or m / 10ᵉ, and that's what Lean does with `1.5e300` in a file. It goes the same way, after multiplying or dividing by the power of ten, and it's the closest `Float` too.
 
-`floor`, `ceil`, `round`, `sin`, `cos` and `toString` are C in Lean too. Lean says nothing about what comes out of them, so nobody can prove it, and the claim [names the C that it trusts](#calling-c):
+`floor`, `ceil`, `round`, `sin`, `cos` and `toString` are C in Lean, and Lean says nothing about what comes out of them. So nobody can prove anything about them. Here each one has a function in Lean that stands for it, with proved code like any other. The claim says in front that the two are the same:
 
 ```lean
+lean_code Float.floor := Point.floor
+
 def downTo (step x : Float) : Float := (x / step).floor * step
 
 compile_def downTo trusting Float.floor
 
-theorem downTo_compiled (real : RealChip) (points : real.Points) (trust_floor : ∀ y : Float, Returns (linuxOn real) Float.floor.code y y.floor 128) (step x : Float) :
-    Returns (linuxOn real) downTo.code (step, x) (downTo step x) 160
+theorem downTo_compiled (real : RealChip) (points : real.Points) (floor_is : ∀ y : Float, y.floor = Point.floor y) (step x : Float) :
+    Returns (linuxOn real) downTo.code (step, x) (downTo step x) 48
 ```
 
-- **Math:** (∀y: Float.floor.code comes back from y with ⌊y⌋) ⇒ (∀s, x: downTo.code comes back from (s, x) with ⌊x / s⌋ · s, rounded in each step), on every chip with the usual setting
-- **English:** if the C gives the whole number below y, then everything around it is right down to the last bit. The C is in [`LeansPoints.lean`](../LeanLean/Compiler/LeansPoints.lean). It only calculates with whole numbers, so it works on Arm too.
+- **Math:** (∀y: floor(y) by Lean = floor(y) by us) ⇒ (∀s, x: downTo.code comes back from (s, x) with ⌊x / s⌋ · s, rounded in each step), on every chip with the usual setting
+- **English:** if Lean's `floor` gives what ours gives, then everything around it is right down to the last bit. There's no code in there without a proof, and no C.
 
-Writing a number out works the same way. Our own code makes the string, and asks the C for one letter after the other:
+What ours gives is proved, for each number that isn't ∞:
 
 ```lean
-@[noinline] def letterOf (x : Float) (k : Nat) : UInt32 := match x.toString.toList[k]? with | some c => c.val | none => 0xffffffff
-
-theorem toString_way (x : Float) : x.toString = written x 0 ""
-
-def inWords (x : Float) : String := s!"It's {x} degrees"
-
-compile_def Making.inWords trusting Point.letterOf
+theorem floor_value {x : Float} (h : x.isFinite) : value (floor x) = (value x).floor
+theorem ceil_value {x : Float} (h : x.isFinite) : value (ceil x) = (value x).ceil
+theorem round_value {x : Float} (h : x.isFinite) : value (round x) = if value x < 0 then -((-value x + 1 / 2).floor : Rat) else (value x + 1 / 2).floor
 ```
 
-- **Math:** letterOf(x, k) is the k-th letter of toString(x), and toString(x) is those letters one after the other
-- **English:** whatever Lean's C gives, it's a string, so it has letters. That all of them together give the string again is proved, and only which letters they are is trusted.
+- **Math:** |x| < ∞ ⇒ value(floor(x)) = ⌊value(x)⌋, value(ceil(x)) = ⌈value(x)⌉, and value(round(x)) = ⌊value(x) + ½⌋, or −⌊−value(x) + ½⌋ below 0
+- **English:** the value of a `Float` is a fraction, and Lean has those. `round` goes to the nearest whole number, and away from 0 if two are just as near.
 
-**`sin` and `cos` can end in another last bit than in Lean.** The C here gives the `Float` that's closest to the real sine. Lean asks the C library of the computer, and the usual one on Linux gives the one next to it for about 1 number in 1,000. Lean doesn't say which of them it means, so the claim can't either.
+A function of your own can stand for one that Lean leaves to C in the same way, with `lean_code`. It doesn't have to be about a `Float`.
 
-**What doesn't work yet:** `exp`, `log`, `x ^ y` and the other functions that Lean leaves to C, unless you bring some C for them. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
+**`toString`** writes six digits behind the point, like Lean's own. They're the nearest ones, and that's proved too. **`sin` and `cos`** work with whole numbers of up to 400 bits, so they need a pool, like everything that makes new values. They give the `Float` that's nearest to the right answer for every number that anybody has tried. That's not proved: Lean has no real numbers, so it can't even say what a sine is.
+
+**`sin` and `cos` can end in another last bit than in Lean.** Lean asks the C library of the computer, and the usual one on Linux gives the one next to the nearest `Float` for about 1 number in 1,000. Lean doesn't say which of them it means, so the claim can't either.
+
+**What doesn't work yet:** `exp`, `log`, `x ^ y` and the other functions that Lean leaves to C, until somebody writes them in Lean. Calculating with these in a function that gets handed around, in a whole program from `compile_program`, and on Arm. The error says so.
 
 ## Loops
 

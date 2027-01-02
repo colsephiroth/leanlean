@@ -542,10 +542,10 @@
    "id": "points",
    "name": "Numbers with a decimal point",
    "state": "built",
-   "does": "Add, subtract, multiply, divide, take the square root and compare for a `Float`, and turn whole numbers of any size into one and back. Numbers like `1.5e300` get read the way Lean reads them. The answer is Lean's, down to the last bit. It works on x86-64. What only looks at the bits, like `-x` or `x.isNaN`, works on Arm too. `floor`, `sin`, `cos` and printing one call a bit of C on both chips, and the claim names it, because Lean leaves those to C as well.",
+   "does": "Add, subtract, multiply, divide, take the square root and compare for a `Float`, and turn whole numbers of any size into one and back. Numbers like `1.5e300` get read the way Lean reads them. The answer is Lean's, down to the last bit. It works on x86-64. What only looks at the bits, like `-x` or `x.isNaN`, works on Arm too. Lean leaves `floor`, `sin`, `cos` and printing one to C. Here they're written in Lean and work on both chips, and the claim says that it goes by the two being the same.",
    "why": "Such a number has only 64 bits, so nearly every step rounds. Lean says which number comes out each time, and so do our claims. How a chip rounds goes by a setting, so each claim says in front that it's the usual one.",
    "goal": "Lean itself hardly calculates with these, but it reads and writes them, and plenty of ordinary programs use them.",
-   "gap": "`exp`, `log` and the other functions that Lean leaves to C, unless somebody brings C for them. Calculating in a function that gets handed around, or in a whole program without Lean. And all of the calculating on Arm.",
+   "gap": "`exp`, `log` and the other functions that Lean leaves to C, until somebody writes them in Lean. Calculating in a function that gets handed around, or in a whole program without Lean. And all of the calculating on Arm.",
    "proof": [
     {
      "of": "LeanLean.X86.reckon_right",
@@ -589,7 +589,9 @@
     "LeanLean/Runtime/Core/Fractions.lean",
     "LeanLean/Runtime/Alloc/PointWhole.lean",
     "LeanLean/Programs/Pool/PointWhole.lean",
+    "LeanLean/Runtime/Core/PointRound.lean",
     "LeanLean/Runtime/Alloc/PointText.lean",
+    "LeanLean/Runtime/Alloc/PointWave.lean",
     "LeanLean/Programs/Pool/PointText.lean",
     "LeanLean/Programs/Pool/PointTextArm.lean",
     "LeanLean/Compiler/LeansPoints.lean"
@@ -630,7 +632,7 @@
    ],
    "rests": [
     "point-setting",
-    "c-code"
+    "same-in-lean"
    ],
    "kids": [
     "along-values"
@@ -3517,6 +3519,28 @@
    ]
   },
   {
+   "id": "same-in-lean",
+   "name": "Lean's own sin is the same as ours",
+   "state": "trusted",
+   "how": "A condition, not proved",
+   "does": "Lean leaves `sin`, `cos`, `floor`, `ceil`, `round` and the text of a `Float` to C. We wrote each of them in Lean, and the code for that is proved. Where a claim is about Lean's own, it says in front that it goes by the two being the same, like `∀ x, x.floor = Point.floor x`. You can do that for a function of your own too, with `lean_code`.",
+   "why": "Lean says nothing about what comes out of the ones that it leaves to C. So nobody can prove that ours gives the same, and nobody can prove the opposite.",
+   "goal": "Lean's own source needs one of these: `log2`, where it picks theorems that could help with a proof. Ordinary programs print numbers and round them.",
+   "wrong": "The answer would still be what our function in Lean gives, and only that. For `floor`, `ceil` and `round`, it's proved that this is the right whole number.",
+   "tested": "Ours gave the same text, `floor`, `ceil` and `round` as Lean's own C, every time we tried. For `sin` and `cos`, we compared it with a second way to work them out, with more digits, and it was always the nearest `Float`. Lean's own asks the C library of the computer, and that one gives the `Float` next to it for about 1 number in 1,000. `#trusts` says for each function if its claim goes by this.",
+   "by": [
+    "real-chips"
+   ],
+   "on": [
+    "LeanLean/Compiler/Compile.lean | lean_code",
+    "LeanLean/Compiler/LeansPoints.lean"
+   ],
+   "tried": [
+    "Tests/X86/PointsCalls.lean",
+    "Tests/X86/NativePoints.lean"
+   ]
+  },
+  {
    "id": "four-rules",
    "name": "What a reference does",
    "state": "trusted",
@@ -3560,15 +3584,14 @@
    "name": "C that a function calls",
    "state": "trusted",
    "how": "Named in each claim",
-   "does": "A compiled function can call a small C function. What that C should do is then a condition in the claim: if these bytes square a number, the whole function is right. The proof starts from there. Seven of those are Lean's own C for the hash and the other numbers in a new expression, level or name. Six are for what Lean leaves to C with a `Float`: `floor`, `ceil`, `round`, `sin`, `cos` and writing one out.",
+   "does": "A compiled function can call a small C function. What that C should do is then a condition in the claim: if these bytes square a number, the whole function is right. The proof starts from there. Seven of those are Lean's own C for the hash and the other numbers in a new expression, level or name.",
    "why": "C comes without a proof, and it can write anywhere. If you describe the instructions that it uses and prove its bytes, the condition goes away.",
    "goal": "Only on the way there. Some of Lean's C will still be needed when the first parts of Lean already run as our code. Then this is the honest way to say so, and at the goal there's nothing left in it.",
    "wrong": "The claim wouldn't say anything any more, and Lean can't notice.",
    "tested": "Nobody checks the condition. The number that says how much stack the C needs is somebody's word too, and `#cost` says so. `c_code` only refuses a number that's less than what the C compiler itself writes down for one function in there. If there's less than it needs, Linux stops the program: `c_code` has the C touch the stack on its way down, so it can't step over the end, and a check on a real x86-64 chip tries that. But no claim hides it: `#trusts f` lists them all, and a claim without one trusts no C. An answer that's smaller than a register, like a `uint8_t`, may leave anything in the rest. `c_code` has the C compiler clear that, so C that's right can meet its condition. It also has it put structures together from whole registers, because C packs their parts its own way, and it refuses C that takes another number of registers than the Lean function.",
    "on": [
     "LeanLean/Compiler/C.lean | c_code",
-    "LeanLean/Compiler/LeansC.lean",
-    "LeanLean/Compiler/LeansPoints.lean"
+    "LeanLean/Compiler/LeansC.lean"
    ],
    "tried": [
     "Tests/X86/CallsC.lean",
